@@ -111,11 +111,21 @@ async def brief_det(state: PlanGraphState, g: GraphContext) -> NodeResult:
     return NodeResult(status=AgentStatus.SUCCEEDED)
 
 
+async def brief_llm(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """Agentic planner (deterministic fallback inside `_plan`)."""
+    g.job.brief = await g.orch._plan(g.job, g.req, g.ctx)  # noqa: SLF001
+    status, code = _agent_outcome(g, AgentName.PLANNER)
+    return NodeResult(status=status, error_code=code)
+
+
 def make_spec_node(cls: type[BaseSpecialist]) -> Callable[[PlanGraphState, GraphContext], Awaitable[NodeResult]]:
-    """hybrid / deterministic specialist (rule builder with fallback); the agentic variant is added in T37."""
+    """hybrid / deterministic: the rule builder with fallback; agentic: cache, tool loop, fallback."""
 
     async def body(state: PlanGraphState, g: GraphContext) -> NodeResult:
-        await g.orch._run_deterministic_specialist(cls, g.ctx, g.req, g.job)  # noqa: SLF001
+        if state.get("mode") == "agentic":
+            await g.orch._run_specialist(cls, g.ctx, g.req, g.job)  # noqa: SLF001
+        else:
+            await g.orch._run_deterministic_specialist(cls, g.ctx, g.req, g.job)  # noqa: SLF001
         status, code = _agent_outcome(g, cls.agent_name)
         return NodeResult(status=status, error_code=code)
 
@@ -251,6 +261,19 @@ STEP_NODES: dict[str, str] = {
     STEP_SYNTH: "enrich_synth",
     STEP_FLIGHTS_SUMMARY: "enrich_flights_summary",
 }
+
+
+async def synth_llm(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """Agentic synthesizer (returns None on failure: the basic summary is used)."""
+    g.holder.draft = await g.orch._synthesize(g.job, g.req, g.ctx, g.holder.budget)  # noqa: SLF001
+    status, code = _agent_outcome(g, AgentName.SYNTHESIZER)
+    return NodeResult(status=status, error_code=code)
+
+
+async def assemble_agentic(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    h = g.holder
+    h.result = g.orch._assemble(g.job, g.req, h.draft, h.budget)  # noqa: SLF001
+    return NodeResult()
 
 
 async def assemble_hybrid(state: PlanGraphState, g: GraphContext) -> NodeResult:

@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from app.config import PipelineMode
 from app.jobs.store import Job
 from app.orchestration.graph.build import RECURSION_LIMIT, build_graph
 from app.orchestration.graph.context import GraphContext
@@ -27,9 +26,6 @@ class GraphOrchestrator(Orchestrator):
     async def run(self, job: Job) -> None:
         req = job.request
         assert req is not None
-        if self.settings.pipeline_mode == PipelineMode.AGENTIC:
-            await super().run(job)  # replaced by the agentic branch of the graph in T37
-            return
         gctx = GraphContext(job=job, req=req, ctx=self._ctx(job), svc=self.svc, orch=self)
         # No callbacks, no tags, no metadata: nothing user-derived goes into the LangGraph config.
         config: dict[str, Any] = {"callbacks": [], "recursion_limit": RECURSION_LIMIT}

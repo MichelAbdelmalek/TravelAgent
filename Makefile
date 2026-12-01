@@ -9,6 +9,8 @@ COMPOSE_HOST := docker compose -f docker-compose.yml -f docker-compose.host-llm.
 
 MAVEN_IMAGE  ?= maven:3.9.11-eclipse-temurin-21
 REPO         := $(CURDIR)
+# Tag of the python test image; override (AGENT_TEST_IMAGE=...) so parallel checkouts do not overwrite each other's tag.
+AGENT_TEST_IMAGE ?= travelagent-agent:test
 
 .PHONY: help init check-env build up up-gpu up-hostllm pull-models logs ps down clean \
         test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm
@@ -52,25 +54,25 @@ clean: ## stop and remove containers AND volumes (deletes downloaded models)
 test: test-py test-java ## run all tests in containers
 
 test-py: ## python tests (in a container; repo mounted read-only so ../contracts is visible)
-	docker build --target test -t travelagent-agent:test ./agent
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
 	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent \
-	  -e PYTHONDONTWRITEBYTECODE=1 travelagent-agent:test pytest -q -p no:cacheprovider
+	  -e PYTHONDONTWRITEBYTECODE=1 $(AGENT_TEST_IMAGE) pytest -q -p no:cacheprovider
 
 test-java: ## java tests (in a Maven container; repo mounted so ../contracts is visible)
 	docker run --rm -v "$(REPO)":/repo -w /repo/web -v travelagent_m2:/root/.m2 $(MAVEN_IMAGE) mvn -B test
 
 lint: ## ruff + mypy (in a container)
-	docker build --target test -t travelagent-agent:test ./agent
-	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent travelagent-agent:test \
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent $(AGENT_TEST_IMAGE) \
 	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app"
 
 audit-py: ## pip-audit of the hash-locked agent requirements only (in a container)
-	docker build --target test -t travelagent-agent:test ./agent
-	docker run --rm -v "$(REPO)":/repo:ro -w /repo/agent travelagent-agent:test pip-audit -r requirements.txt
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm -v "$(REPO)":/repo:ro -w /repo/agent $(AGENT_TEST_IMAGE) pip-audit -r requirements.txt
 
 audit: ## dependency audits (in containers)
-	docker build --target test -t travelagent-agent:test ./agent
-	docker run --rm -v "$(REPO)":/repo:ro -w /repo/agent travelagent-agent:test pip-audit -r requirements.txt
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm -v "$(REPO)":/repo:ro -w /repo/agent $(AGENT_TEST_IMAGE) pip-audit -r requirements.txt
 	docker run --rm -v "$(REPO)":/repo -w /repo/web -v travelagent_m2:/root/.m2 $(MAVEN_IMAGE) mvn -B -Paudit verify
 
 lock: ## regenerate fully pinned, hashed agent/requirements.txt (in a container)
