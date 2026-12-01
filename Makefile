@@ -11,7 +11,7 @@ MAVEN_IMAGE  ?= maven:3.9.11-eclipse-temurin-21
 REPO         := $(CURDIR)
 
 .PHONY: help init check-env build up up-gpu up-hostllm pull-models logs ps down clean \
-        test test-py test-java lint audit lock hmac-vectors bench-llm probe-llm
+        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -63,6 +63,10 @@ lint: ## ruff + mypy (in a container)
 	docker build --target test -t travelagent-agent:test ./agent
 	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent travelagent-agent:test \
 	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app"
+
+audit-py: ## pip-audit of the hash-locked agent requirements only (in a container)
+	docker build --target test -t travelagent-agent:test ./agent
+	docker run --rm -v "$(REPO)":/repo:ro -w /repo/agent travelagent-agent:test pip-audit -r requirements.txt
 
 audit: ## dependency audits (in containers)
 	docker build --target test -t travelagent-agent:test ./agent
