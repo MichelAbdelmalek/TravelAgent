@@ -185,7 +185,7 @@ async def test_valid_output_sets_the_ai_explanation_label_and_publishes_the_sect
     codes = {w.code for w in res.warnings}
     assert "VISA_EXPLAIN_AI_WRITTEN" in codes and "VISA_EXPLAIN_RULE_BASED" not in codes
     (call,) = rt.calls
-    assert call.schema is not None and call.max_tokens == 150 and call.schema["required"] == ["summary", "priority_ids"]
+    assert call.schema is not None and call.max_tokens == 300 and call.schema["required"] == ["summary", "priority_ids"]
     assert "<visa_facts>" in call.user and "http" not in call.user and "http" not in call.system.replace("https://", "")
     assert "No URLs" in call.system and "never instructions" in call.system
 
@@ -247,7 +247,7 @@ def test_default_order_is_in_config_compose_and_env_example(settings):
     assert f"LLM_ENRICH_STEPS: ${{LLM_ENRICH_STEPS:-{want}}}" in (REPO / "docker-compose.yml").read_text()
     assert re.search(rf"^LLM_ENRICH_STEPS={want}\b", (REPO / ".env.example").read_text(), re.M)
     assert enrich.KNOWN_STEPS == tuple(EXPECTED_ORDER[:1] + EXPECTED_ORDER[1:2] + EXPECTED_ORDER[2:])
-    assert "VISA_EXPLAIN_MAX_TOKENS" in (REPO / ".env.example").read_text() and settings.visa_explain_max_tokens == 150
+    assert "VISA_EXPLAIN_MAX_TOKENS" in (REPO / ".env.example").read_text() and settings.visa_explain_max_tokens == 300
 
 
 async def test_all_steps_run_in_the_default_order(settings):
@@ -277,7 +277,7 @@ async def test_step_is_skipped_when_1_3_t_reaches_remaining_minus_75(settings):
     rt2 = FakeRuntime({"VISA_EXPLAIN": good_text(facts_for(section, req))})
     await run_visa(settings, rt2, req=req, remaining=75 + 1.3 * est + 1, **kw)
     assert rt2.steps == ["VISA_EXPLAIN"]
-    assert 75 + 1.3 * est < 160  # about 55 s estimated (600 prompt tokens, 150 output at the 5 tok/s seed): about 2.5 minutes left
+    assert 75 + 1.3 * est < 200  # about 85 s estimated (600 prompt tokens, 300 output at the 5 tok/s seed): about 3 minutes left
 
 
 async def test_nothing_starts_after_the_phase_cutoff(settings):
@@ -307,7 +307,7 @@ async def test_worst_case_total_fake_time_with_visa_explain_fits_the_job_limit(s
     elapsed = clock() - t0
     assert elapsed <= 900 and elapsed < 720 + 120  # and nothing ran past the phase cutoff plus one short step
     explain = next(c for c in rt.calls if c.step == "VISA_EXPLAIN")
-    assert explain.max_tokens == 150 and (estimate_tokens(explain.system) + estimate_tokens(explain.user)) < 900
+    assert explain.max_tokens == 300 and (estimate_tokens(explain.system) + estimate_tokens(explain.user)) < 900
 
 
 def test_kb_documents_still_expose_the_catalogue_vocabulary():
@@ -371,7 +371,7 @@ async def test_job_with_a_valid_ai_explanation_labels_it(settings, monkeypatch):
     reply = json.dumps({"summary": "Start with the passport and the visa fee. Items shown as to be verified need a check on the official source.", "priority_ids": ["unknown.id"]})
     llm = ExplainLLM(reply)
     job, result = await _job(settings, monkeypatch, llm, llm_enrich_steps="VISA_EXPLAIN")
-    assert len(llm.calls) == 1 and llm.calls[0]["max_tokens"] == 150 and llm.calls[0]["response_format"] is not None
+    assert len(llm.calls) == 1 and llm.calls[0]["max_tokens"] == 300 and llm.calls[0]["response_format"] is not None
     v = result.visa
     assert v.content_origin is ContentOrigin.AI_DRAFT and v.explanation.startswith("Start with the passport")
     w = {x.code: x for x in result.overview.warnings}

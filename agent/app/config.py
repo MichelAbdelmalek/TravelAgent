@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # VISA_EXPLAIN (A3.5, on by default by user decision) writes the short 'your document pack' text of the visa tab.
     llm_enrich_steps: str = "ITINERARY,VISA_EXPLAIN,DINING,SYNTH,FLIGHTS_SUMMARY,HOTELS"
     synth_max_tokens: int = 450
-    visa_explain_max_tokens: int = Field(default=150, ge=40, le=400)
+    visa_explain_max_tokens: int = Field(default=300, ge=40, le=400)
     flights_summary_max_tokens: int = 160
     synth_max_prompt_tokens: int = 1200
     # ---- per-tab LLM generation (A2.11.2)
