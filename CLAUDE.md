@@ -19,8 +19,8 @@ An agentic travel planner. The user enters travelers, countries, dates, budget a
 ## Current status (handoff)
 - Verified 2026-12-01: 710 Python tests and 148 Java tests pass; ruff and mypy clean. Both images build and the full stack runs in Docker (`make up`).
 - Default pipeline is `hybrid` (rule-based sections first, then short LLM text) with the non-thinking `qwen3:4b-instruct-2507-q4_K_M` on CPU. See `PLAN_AMENDMENT_FLIGHTS.md` (flights, hybrid mode, AI tabs) and `README.md` "Current status".
-- Amadeus Self-Service is shut down; the app uses web search plus deep links. LangGraph migration is planned in `PLAN_AMENDMENT_LANGGRAPH.md` and is not implemented on `main`.
-- Not done: hash-locked `agent/requirements.txt` (`make lock`), a clean `make audit` report, and a visual mobile check.
+- Amadeus Self-Service is shut down; the app uses web search plus deep links.
+- **Branch `langgraph` (T30-T41 of `PLAN_AMENDMENT_LANGGRAPH.md`; not merged, `main` is unchanged):** hash-locked deps (`make lock`, `--require-hashes --no-deps`, `make audit-py` clean), LangGraph orchestrator behind `ORCHESTRATOR=classic|graph` (default `classic`), tracing-off guard (`agent/app/telemetry_guard.py`), per-task model routing (`LLM_TASK_MODELS`, default = the single tested model), `make bench-tasks`. 934 Python tests pass on the branch; the orchestrator suites run on both orchestrators and `tests/test_graph_parity.py` compares them on the plan's 8 points. Java untouched. Not done: Docker E2E (T42), live bench run, default flip (T43), removing classic (T44), a visual mobile check. Python tests/lint: `make test-py AGENT_TEST_IMAGE=<own tag> && make lint AGENT_TEST_IMAGE=<own tag>` (the tag override stops parallel checkouts from overwriting each other's image).
 
 ## Rules
 - Security first. Secrets come from env only. No PII (names, DOB, nationality) in logs. Keep the HMAC between web and agent. Keep the SSRF guard in `agent/app/services/netguard.py` and `tools/web.py`. Keep the official-domain allowlist for visa fetches. Keep the URL provenance check and the output sanitization in the web app.
