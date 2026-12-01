@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -98,6 +98,7 @@ _RULE_BASED_TAB = {
 }
 
 OUTCOME_VALID, OUTCOME_INVALID, OUTCOME_SKIPPED = "valid", "invalid", "skipped"
+OUTCOME_FAILED = "failed"  # run_step only: a swallowed timeout / limit / unreachable / unexpected error
 UNRELIABLE_AFTER = 2
 
 SectionCallback = Callable[[Section, Any, list[str], Warning_], None]
@@ -135,6 +136,86 @@ class EnrichResult:
     steps_skipped: list[str] = field(default_factory=list)
 
 
+@dataclass
+class EnrichRun:
+    """Per-run holder for one enrichment pass. Request-derived objects live here (the graph keeps them in its run
+    context, never in serializable state); `control()` exposes the control-only view the router reads."""
+
+    req: PlanRequest
+    brief: TripBrief
+    sections: dict[Section, object]
+    budget: BudgetSection | None
+    job_warnings: list[Warning_]
+    on_section: SectionCallback | None
+    usd_per_unit: float | None
+    mode_allows_llm: bool
+    res: EnrichResult
+    queue: list[str]
+    flights: FlightSection | None
+    has_flights_text: bool
+    enabled_tabs: list[str]
+    invalid_streak: int = 0
+
+    def control(self) -> dict[str, Any]:
+        return {
+            "enrich_queue": list(self.queue),
+            "llm_unreachable": self.res.llm_unreachable,
+            "model_unreliable": self.res.model_unreliable,
+            "steps_skipped": list(self.res.steps_skipped),
+            "tab_reasons": dict(self.res.tab_reasons),
+        }
+
+
+@dataclass
+class GateDecision:
+    step: str | None  # the next step to run, or None when the queue is exhausted
+    queue: list[str]  # steps still queued after this decision
+    steps_skipped: list[str]
+    tab_reasons: dict[str, str]
+
+
+def next_enrich_step(
+    state: Mapping[str, Any],
+    past_cutoff: Callable[[], bool],
+    *,
+    enabled_tabs: Collection[str],
+    has_flights_text: bool,
+) -> GateDecision:
+    """The gate of the enrichment loop as a function of control data only (enums, booleans, step names).
+
+    It pops the queue head and, in this order: skips an unknown step; skips a tab the user did not request; marks the
+    step skipped when the LLM is unreachable; skips FLIGHTS_SUMMARY when there is no flights text; records
+    MODEL_UNRELIABLE as the reason for a tab after two invalid outputs; marks the step skipped once the LLM phase
+    cutoff has passed (`past_cutoff`, the job clock); otherwise returns it. Inputs are not modified."""
+    queue = list(state["enrich_queue"])
+    skipped = list(state["steps_skipped"])
+    reasons = dict(state["tab_reasons"])
+    unreachable = bool(state["llm_unreachable"])
+    unreliable = bool(state["model_unreliable"])
+    while queue:
+        step = queue.pop(0)
+        if step not in KNOWN_STEPS:
+            logger.info("enrich_step_unknown", extra={"event": "enrich_step_unknown"})
+            continue
+        is_tab = step in TAB_STEPS
+        if is_tab and step not in enabled_tabs:
+            continue  # the user did not ask for this section
+        if unreachable:
+            skipped.append(step)
+            continue
+        if step == STEP_FLIGHTS_SUMMARY and not has_flights_text:
+            continue  # nothing to explain
+        if is_tab and unreliable:
+            reasons[step] = CODE_MODEL_UNRELIABLE_REASON
+            continue
+        if past_cutoff():
+            logger.info("llm_step_skipped", extra={"event": "llm_step_skipped", "step": step, "reason": "phase_cutoff"})
+            skipped.append(step)
+            continue
+        return GateDecision(step, queue, skipped, reasons)
+    return GateDecision(None, queue, skipped, reasons)
+
+
 class Enricher:
     def __init__(self, ctx: AgentContext, scheduler: DeadlineScheduler) -> None:
         self.ctx = ctx
@@ -147,7 +228,8 @@ class Enricher:
         elapsed = self.settings.job_timeout_seconds - self.sched.remaining()
         return elapsed >= self.settings.llm_phase_cutoff_s
 
-    async def run(
+    # ------------------------------------------------------------------ composable pieces (also called by the graph)
+    def begin(
         self,
         req: PlanRequest,
         brief: TripBrief,
@@ -159,69 +241,84 @@ class Enricher:
         mode_allows_llm: bool = True,
         on_section: SectionCallback | None = None,
         usd_per_unit: float | None = None,
-    ) -> EnrichResult:
-        """`sections` is updated in place with every validated tab. `on_section(section, model, urls, warning)` is
-        called right after a tab validates (before the next step) so the caller can persist it.
-        `usd_per_unit` (USD per 1 unit of the budget currency) only feeds the budget_level enum sent to the model."""
-        res = EnrichResult(overview=overview)
+    ) -> EnrichRun:
         flights = sections.get(Section.FLIGHTS)
         flights = flights if isinstance(flights, FlightSection) else None
-        has_flights_text = flights is not None and bool(flights.picks_summary)
         wanted = req.options.sections
-        enabled_tabs = [s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted]
+        return EnrichRun(
+            req=req,
+            brief=brief,
+            sections=sections,
+            budget=budget,
+            job_warnings=job_warnings,
+            on_section=on_section,
+            usd_per_unit=usd_per_unit,
+            mode_allows_llm=mode_allows_llm,
+            res=EnrichResult(overview=overview),
+            queue=list(self.settings.enrich_steps) if mode_allows_llm else [],
+            flights=flights,
+            has_flights_text=flights is not None and bool(flights.picks_summary),
+            enabled_tabs=[s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted],
+        )
 
-        if mode_allows_llm:
-            invalid_streak = 0
-            for step in self.settings.enrich_steps:
-                if step not in KNOWN_STEPS:
-                    logger.info("enrich_step_unknown", extra={"event": "enrich_step_unknown"})
-                    continue
-                is_tab = step in TAB_STEPS
-                if is_tab and step not in enabled_tabs:
-                    continue  # the user did not ask for this section
-                if res.llm_unreachable:
-                    res.steps_skipped.append(step)
-                    continue
-                if step == STEP_FLIGHTS_SUMMARY and not has_flights_text:
-                    continue  # nothing to explain
-                if is_tab and res.model_unreliable:
-                    res.tab_reasons[step] = CODE_MODEL_UNRELIABLE_REASON
-                    continue
-                if self._past_cutoff():
-                    logger.info("llm_step_skipped", extra={"event": "llm_step_skipped", "step": step, "reason": "phase_cutoff"})
-                    res.steps_skipped.append(step)
-                    continue
-                outcome = OUTCOME_SKIPPED
-                try:
-                    if step == STEP_SYNTH:
-                        outcome = await self._synth(req, brief, sections, budget, job_warnings, res)
-                    elif step == STEP_FLIGHTS_SUMMARY:
-                        assert flights is not None
-                        outcome = await self._flights_summary(req, flights, res)
-                    else:
-                        outcome = await self._tab(step, req, brief, sections, res, on_section, usd_per_unit)
-                except LLMUnreachable:
-                    res.llm_unreachable = True
-                    logger.warning("llm_unreachable", extra={"event": "llm_unreachable", "step": step})
-                    continue
-                except (TimeoutError, TokenBudgetExceeded):
-                    logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit"})
-                    if is_tab:
-                        res.tab_reasons[step] = "TIMEOUT"
-                    continue  # a timeout is not an invalid output: it does not count towards MODEL_UNRELIABLE
-                except Exception as exc:  # noqa: BLE001 - any LLM failure keeps the rule-based text
-                    logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": type(exc).__name__})
-                    continue
-                if outcome == OUTCOME_SKIPPED:
-                    res.steps_skipped.append(step)
-                elif outcome == OUTCOME_VALID:
-                    invalid_streak = 0
-                else:
-                    invalid_streak += 1
-                    if invalid_streak >= UNRELIABLE_AFTER:
-                        res.model_unreliable = True
-                        logger.warning("model_unreliable", extra={"event": "model_unreliable", "step": step})
+    def route(self, run: EnrichRun) -> str | None:
+        """Pop queued steps until one may run now (the pure `next_enrich_step` rules); None when the queue is done.
+        Skip and reason bookkeeping is applied to the run's result exactly as the old inline loop did."""
+        res = run.res
+        decision = next_enrich_step(
+            run.control(),
+            self._past_cutoff,
+            enabled_tabs=run.enabled_tabs,
+            has_flights_text=run.has_flights_text,
+        )
+        run.queue = decision.queue
+        res.steps_skipped[:] = decision.steps_skipped
+        res.tab_reasons.clear()
+        res.tab_reasons.update(decision.tab_reasons)
+        return decision.step
 
+    async def run_step(self, run: EnrichRun, step: str) -> str:
+        """Run one routed step. Returns its outcome (valid / invalid / skipped, or `failed` after a swallowed error)
+        and updates `run` (invalid streak, MODEL_UNRELIABLE, LLM unreachable) with the table the old loop used."""
+        res = run.res
+        is_tab = step in TAB_STEPS
+        outcome = OUTCOME_SKIPPED
+        try:
+            if step == STEP_SYNTH:
+                outcome = await self._synth(run.req, run.brief, run.sections, run.budget, run.job_warnings, res)
+            elif step == STEP_FLIGHTS_SUMMARY:
+                assert run.flights is not None
+                outcome = await self._flights_summary(run.req, run.flights, res)
+            else:
+                outcome = await self._tab(step, run.req, run.brief, run.sections, res, run.on_section, run.usd_per_unit)
+        except LLMUnreachable:
+            res.llm_unreachable = True
+            logger.warning("llm_unreachable", extra={"event": "llm_unreachable", "step": step})
+            return OUTCOME_FAILED
+        except (TimeoutError, TokenBudgetExceeded):
+            logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit"})
+            if is_tab:
+                res.tab_reasons[step] = "TIMEOUT"
+            return OUTCOME_FAILED  # a timeout is not an invalid output: it does not count towards MODEL_UNRELIABLE
+        except Exception as exc:  # noqa: BLE001 - any LLM failure keeps the rule-based text
+            logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": type(exc).__name__})
+            return OUTCOME_FAILED
+        if outcome == OUTCOME_SKIPPED:
+            res.steps_skipped.append(step)
+        elif outcome == OUTCOME_VALID:
+            run.invalid_streak = 0
+        else:
+            run.invalid_streak += 1
+            if run.invalid_streak >= UNRELIABLE_AFTER:
+                res.model_unreliable = True
+                logger.warning("model_unreliable", extra={"event": "model_unreliable", "step": step})
+        return outcome
+
+    def finalize_warnings(self, run: EnrichRun) -> EnrichResult:
+        """The tail of the old `run`: skip, unavailable, MODEL_UNRELIABLE, AI-written and rule-based warnings."""
+        res = run.res
+        has_flights_text = run.has_flights_text
+        enabled_tabs = run.enabled_tabs
         w = res.warnings
         for step in res.steps_skipped:
             if not res.llm_unreachable:
@@ -257,6 +354,39 @@ class Enricher:
                 Warning_(severity=Severity.INFO, code=CODE_FLIGHTS_RULE_BASED, message="The flight explanation is rule-based (no AI text).")
             )
         return res
+
+    async def run(
+        self,
+        req: PlanRequest,
+        brief: TripBrief,
+        sections: dict[Section, object],
+        budget: BudgetSection | None,
+        overview: Overview,
+        job_warnings: list[Warning_],
+        *,
+        mode_allows_llm: bool = True,
+        on_section: SectionCallback | None = None,
+        usd_per_unit: float | None = None,
+    ) -> EnrichResult:
+        """`sections` is updated in place with every validated tab. `on_section(section, model, urls, warning)` is
+        called right after a tab validates (before the next step) so the caller can persist it.
+        `usd_per_unit` (USD per 1 unit of the budget currency) only feeds the budget_level enum sent to the model.
+        Composes begin / route / run_step / finalize_warnings, the same pieces the LangGraph nodes call."""
+        run = self.begin(
+            req,
+            brief,
+            sections,
+            budget,
+            overview,
+            job_warnings,
+            mode_allows_llm=mode_allows_llm,
+            on_section=on_section,
+            usd_per_unit=usd_per_unit,
+        )
+        if mode_allows_llm:
+            while (step := self.route(run)) is not None:
+                await self.run_step(run, step)
+        return self.finalize_warnings(run)
 
     # ------------------------------------------------------------------ steps
     async def _call(
