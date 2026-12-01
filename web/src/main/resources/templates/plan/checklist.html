@@ -3,7 +3,7 @@
 <body>
 <div th:fragment="content" th:with="c=${plan.checklist()}">
   <th:block th:replace="~{fragments/section-status :: banner('CHECKLIST')}"></th:block>
-  <div th:if="${c == null}" class="alert alert-secondary">No checklist is available for this plan.</div>
+  <div th:if="${c == null}" class="alert alert-secondary ta-empty">No checklist is available for this plan.</div>
 
   <th:block th:if="${c != null}">
     <h3 class="h5 section-title"><i class="bi bi-calendar-check" aria-hidden="true"></i>Before you go</h3>
@@ -20,14 +20,14 @@
         <div class="small" th:if="${links.view(t.link()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(t.link())})}"></th:block></div>
       </li>
     </ul>
-    <p class="text-body-secondary" th:if="${!fmt.notEmpty(c.timeline())}">No dated tasks were generated.</p>
+    <p class="text-body-secondary ta-no-tasks" th:if="${!fmt.notEmpty(c.timeline())}">No dated tasks were generated.</p>
 
     <h3 class="h5 section-title" th:if="${fmt.notEmpty(c.packingList())}"><i class="bi bi-luggage" aria-hidden="true"></i>Packing list</h3>
     <div class="row g-3 mb-4" th:if="${fmt.notEmpty(c.packingList())}">
       <div class="col-md-6 col-xl-4" th:each="p : ${c.packingList()}">
         <div class="card section-card h-100"><div class="card-body">
-          <h4 class="h6" th:text="${p.category()}">Documents</h4>
-          <div class="form-check" th:each="item : ${p.items()}">
+          <h4 class="h6 ta-pack-title" th:text="${p.category()}">Documents</h4>
+          <div class="form-check ta-pack-item" th:each="item : ${p.items()}">
             <label class="form-check-label doc-check"><input type="checkbox" class="form-check-input"/> <span class="doc-name" th:text="${item}">Passport</span></label>
           </div>
         </div></div>
@@ -36,7 +36,7 @@
 
     <div class="mb-4" th:if="${fmt.notEmpty(c.documentsToCarry())}">
       <h3 class="h5 section-title"><i class="bi bi-folder2-open" aria-hidden="true"></i>Documents to carry</h3>
-      <ul><li th:each="d : ${c.documentsToCarry()}" th:text="${d}">Document</li></ul>
+      <ul class="ta-carry"><li th:each="d : ${c.documentsToCarry()}" th:text="${d}">Document</li></ul>
     </div>
   </th:block>
 </div>

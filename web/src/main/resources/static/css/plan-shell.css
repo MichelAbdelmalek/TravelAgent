@@ -1,0 +1,74 @@
+/* U7 plan header, route row, sticky tabs, panes, overview, essentials, empty states, AI header (A4.3.6 to A4.3.9, A4.4.5).
+   Tokens only, logical properties, 4px grid. Loaded after app.css. No inline styles (strict CSP). */
+
+/* ---------- plan header: a ticket ---------- */
+.plan-header { background: var(--ta-card); color: var(--ta-ink); border: 1px solid var(--ta-line); border-radius: var(--ta-r-xl);
+  box-shadow: var(--ta-shadow-1); padding: var(--ta-s-5); margin-block-end: var(--ta-s-4); }
+.plan-header h1 { font-family: var(--ta-font-serif); font-weight: 400; font-size: var(--ta-fs-28); line-height: 1.21; color: var(--ta-ink); }
+.plan-header-dates, .plan-header-travelers { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); }
+.plan-header-dates .bi, .plan-header-travelers .bi { color: var(--ta-ink-3); }
+.plan-actions { gap: var(--ta-s-3) !important; }
+.plan-actions .btn { min-height: 36px; padding: 6px var(--ta-s-3); }
+@media (min-width: 768px) {
+  .plan-header { padding: var(--ta-s-6); }
+  .plan-header h1 { font-size: var(--ta-fs-32); line-height: 1.19; }
+  .plan-actions { gap: var(--ta-s-2) !important; }
+}
+
+/* route row: BEY ..... (o) CDG */
+.ta-route-row { display: flex; align-items: center; gap: var(--ta-s-2); margin-block: var(--ta-s-1) var(--ta-s-3); }
+.ta-route-row-line { position: relative; flex: 1 1 auto; max-inline-size: 160px; min-inline-size: var(--ta-s-8); margin-inline-end: var(--ta-s-2); }
+.ta-route-row-line::after { content: ""; position: absolute; inset-inline-end: -8px; top: 50%; inline-size: 8px; block-size: 8px;
+  margin-block-start: -4px; border: 2px solid var(--ta-accent); border-radius: 50%; background: var(--ta-card); box-sizing: border-box; }
+
+/* ---------- sticky tabs ---------- */
+.plan-tabs { position: sticky; top: 0; z-index: 1010; background: var(--ta-paper); border-bottom: 1px solid var(--ta-line);
+  margin-block-end: var(--ta-s-6); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.plan-tabs::-webkit-scrollbar { display: none; }
+.plan-tabs .nav-item { flex: 0 0 auto; }
+.plan-tabs .nav-link { display: inline-flex; align-items: center; white-space: nowrap; block-size: 48px; padding: 0 14px;
+  font-size: var(--ta-fs-14); font-weight: 500; color: var(--ta-ink-2); background: transparent; border: 0;
+  border-block-end: 2px solid transparent; border-radius: 0; margin-block-end: -1px; }
+.plan-tabs .nav-link .bi { font-size: var(--ta-fs-16); color: var(--ta-ink-3); }
+.plan-tabs .nav-link:hover { color: var(--ta-ink); }
+.plan-tabs .nav-link.active { color: var(--ta-ink); background: transparent; border-block-end-color: var(--ta-accent); }
+.plan-tabs .nav-link.active .bi { color: var(--ta-accent); }
+.plan-tabs .nav-link:focus-visible { outline: 2px solid var(--ta-accent); outline-offset: -2px; box-shadow: none; }
+@media (max-width: 767.98px) {
+  .plan-tabs { -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
+  [dir="rtl"] .plan-tabs { -webkit-mask-image: linear-gradient(to left, black 85%, transparent); mask-image: linear-gradient(to left, black 85%, transparent); }
+}
+
+/* ---------- panes and disclaimer ---------- */
+.plan-pane { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.tab-content > .fade { transition: opacity var(--ta-dur-2) var(--ta-ease); }
+@media (prefers-reduced-motion: reduce) { .tab-content > .fade { transition: none; } }
+.plan-disclaimer { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-3); max-inline-size: 72ch; }
+
+/* ---------- overview ---------- */
+.plan-dates-figure { font-variant-numeric: tabular-nums; }
+.plan-pane .plan-dates-figure + p { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); }
+.ta-cityplan td:last-child, .ta-cityplan th:last-child { text-align: end; }
+.plan-highlights { list-style: none; margin: 0; padding-inline-start: var(--ta-s-5); font-size: var(--ta-fs-16); line-height: 1.5; }
+.plan-highlights > li { position: relative; padding-block-end: var(--ta-s-1); }
+.plan-highlights > li::before { content: ""; position: absolute; inset-inline-start: -16px; top: 9px; inline-size: 6px; block-size: 6px;
+  border: 1.5px solid var(--ta-ink-3); border-radius: 50%; box-sizing: border-box; }
+
+/* ---------- essentials ---------- */
+.ta-emergency-number { font-family: var(--ta-font-mono); font-size: var(--ta-fs-16); font-weight: 500; font-variant-numeric: tabular-nums; }
+.plan-sources { font-size: var(--ta-fs-14); line-height: 1.43; }
+
+/* ---------- empty states (every tab appends ta-empty to its "No ... is available" note) ---------- */
+.ta-empty { min-block-size: 64px; padding-inline-start: 104px; display: flex; align-items: center;
+  background: var(--ta-card) url("img/empty-route.svg") no-repeat 16px 50% / 80px 32px; border-color: var(--ta-line); }
+[dir="rtl"] .ta-empty { padding-inline-start: var(--ta-s-4); padding-inline-end: 104px; background-position: right 16px top 50%; }
+
+/* ---------- AI header ---------- */
+.ai-header { margin-block-end: var(--ta-s-4); }
+.ai-header .ai-badge { display: inline-flex; align-items: center; gap: 6px; }
+.ai-header p { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); max-inline-size: 72ch; }
+
+@media (forced-colors: active) {
+  .ta-empty { background-image: none; }
+  .ta-route-row-line::after { border-color: CanvasText; }
+}

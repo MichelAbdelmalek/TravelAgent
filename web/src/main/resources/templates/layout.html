@@ -9,14 +9,21 @@
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}"/>
   <link rel="stylesheet" th:href="@{/webjars/bootstrap-icons/font/bootstrap-icons.min.css}"/>
   <link rel="stylesheet" th:href="@{/css/app.css}"/>
+  <link rel="stylesheet" th:href="@{/css/landing.css}"/>
+  <link rel="stylesheet" th:href="@{/css/wizard.css}"/>
+  <link rel="stylesheet" th:href="@{/css/status.css}"/>
+  <link rel="stylesheet" th:href="@{/css/plan-shell.css}"/>
+  <link rel="stylesheet" th:href="@{/css/plan-visa.css}"/>
+  <link rel="stylesheet" th:href="@{/css/plan-travel.css}"/>
+  <link rel="stylesheet" th:href="@{/css/plan-days.css}"/>
   <script th:src="@{/js/boot.js}"></script>
 </head>
 <body class="d-flex flex-column min-vh-100">
   <a class="visually-hidden-focusable skip-link" href="#main">Skip to main content</a>
 
-  <nav class="navbar navbar-expand-md navbar-dark ta-navbar" aria-label="Main navigation">
+  <nav class="navbar navbar-expand-md ta-navbar" aria-label="Main navigation">
     <div class="container">
-      <a class="navbar-brand fw-semibold" th:href="@{/}"><i class="bi bi-airplane-engines-fill me-2" aria-hidden="true"></i>TravelAgent</a>
+      <a class="navbar-brand" th:href="@{/}"><th:block th:replace="~{fragments/art :: mark}"></th:block>TravelAgent</a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
               aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
@@ -38,8 +45,9 @@
     <p>Page content goes here.</p>
   </main>
 
-  <footer class="ta-footer mt-auto py-4">
+  <footer class="ta-footer mt-auto">
     <div class="container small">
+      <div class="ta-route-rule" aria-hidden="true"></div>
       <p class="mb-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>
         <strong>Informational only.</strong>
         TravelAgent is not legal or immigration advice. Visa rules, fees, prices and availability change often;

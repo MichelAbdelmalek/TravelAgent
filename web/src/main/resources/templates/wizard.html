@@ -6,9 +6,10 @@
 </head>
 <body>
 <main id="main" class="container py-4" tabindex="-1">
+<div class="ta-narrow">
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">Plan your trip</h1>
-    <span th:if="${capabilities != null and capabilities.amadeusEnabled()}" class="badge text-bg-success">
+    <h1 class="h3 mb-0 ta-title">Plan your trip</h1>
+    <span th:if="${capabilities != null and capabilities.amadeusEnabled()}" class="badge text-bg-light border">
       <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Live prices</span>
     <span th:if="${capabilities != null and !capabilities.amadeusEnabled()}" class="badge text-bg-secondary"
           title="Flight and hotel prices are estimates; you get search links to compare and book.">
@@ -43,6 +44,7 @@
 
     <!-- ========== Step 1: travelers ========== -->
     <section class="wizard-step" data-step="1" aria-labelledby="step1-title">
+      <p class="ta-kicker">Step 1 of 6</p>
       <h2 id="step1-title" class="h4">Who is travelling?</h2>
       <p class="text-body-secondary">Add everyone in the party. Names stay on this server and are never sent to the AI;
         the planner only sees an age, nationalities, passport expiry and prior visas.</p>
@@ -60,6 +62,7 @@
 
     <!-- ========== Step 2: residence and route ========== -->
     <section class="wizard-step" data-step="2" aria-labelledby="step2-title">
+      <p class="ta-kicker">Step 2 of 6</p>
       <h2 id="step2-title" class="h4">Residence and route</h2>
       <div class="row g-3">
         <div class="col-md-6">
@@ -132,6 +135,7 @@
 
     <!-- ========== Step 3: dates ========== -->
     <section class="wizard-step" data-step="3" aria-labelledby="step3-title">
+      <p class="ta-kicker">Step 3 of 6</p>
       <h2 id="step3-title" class="h4">When?</h2>
       <fieldset class="mb-3">
         <legend class="visually-hidden">Date mode</legend>
@@ -188,6 +192,7 @@
 
     <!-- ========== Step 4: budget ========== -->
     <section class="wizard-step" data-step="4" aria-labelledby="step4-title">
+      <p class="ta-kicker">Step 4 of 6</p>
       <h2 id="step4-title" class="h4">Budget</h2>
       <div class="row g-3">
         <div class="col-md-4">
@@ -213,7 +218,7 @@
         </div>
         <fieldset class="col-12">
           <legend class="form-label fs-6">The budget covers <span class="text-danger" aria-hidden="true">*</span></legend>
-          <div class="d-flex flex-wrap gap-3">
+          <div class="d-flex flex-wrap gap-3 ta-chips">
             <div class="form-check" th:each="o : ${ref.budgetItems()}">
               <input type="checkbox" class="form-check-input" th:id="'covers-' + ${o.value()}" th:field="*{budget.covers}" th:value="${o.value()}"/>
               <label class="form-check-label" th:for="'covers-' + ${o.value()}" th:text="${o.label()}">Flights</label>
@@ -226,13 +231,14 @@
 
     <!-- ========== Step 5: diet and preferences ========== -->
     <section class="wizard-step" data-step="5" aria-labelledby="step5-title">
+      <p class="ta-kicker">Step 5 of 6</p>
       <h2 id="step5-title" class="h4">Food and preferences</h2>
 
       <div class="card mb-3"><div class="card-body">
         <h3 class="h6"><i class="bi bi-egg-fried me-1" aria-hidden="true"></i>Diet</h3>
         <fieldset class="mb-3">
           <legend class="form-label fs-6">Dietary needs</legend>
-          <div class="d-flex flex-wrap gap-3">
+          <div class="d-flex flex-wrap gap-3 ta-chips">
             <div class="form-check" th:each="o : ${ref.dietTags()}">
               <input type="checkbox" class="form-check-input" th:id="'diet-' + ${o.value()}" th:field="*{diet.tags}" th:value="${o.value()}"/>
               <label class="form-check-label" th:for="'diet-' + ${o.value()}" th:text="${o.label()}">Halal</label>
@@ -270,7 +276,7 @@
           </div>
           <fieldset class="col-12">
             <legend class="form-label fs-6">Travel styles</legend>
-            <div class="d-flex flex-wrap gap-3">
+            <div class="d-flex flex-wrap gap-3 ta-chips">
               <div class="form-check" th:each="o : ${ref.travelStyles()}">
                 <input type="checkbox" class="form-check-input" th:id="'style-' + ${o.value()}" th:field="*{preferences.travelStyles}" th:value="${o.value()}"/>
                 <label class="form-check-label" th:for="'style-' + ${o.value()}" th:text="${o.label()}">Culture</label>
@@ -308,7 +314,7 @@
           </div>
           <fieldset class="col-12">
             <legend class="form-label fs-6">Types</legend>
-            <div class="d-flex flex-wrap gap-3">
+            <div class="d-flex flex-wrap gap-3 ta-chips">
               <div class="form-check" th:each="o : ${ref.accommodationTypes()}">
                 <input type="checkbox" class="form-check-input" th:id="'atype-' + ${o.value()}" th:field="*{preferences.accommodation.types}" th:value="${o.value()}"/>
                 <label class="form-check-label" th:for="'atype-' + ${o.value()}" th:text="${o.label()}">Hotel</label>
@@ -317,7 +323,7 @@
           </fieldset>
           <fieldset class="col-12">
             <legend class="form-label fs-6">Must have</legend>
-            <div class="d-flex flex-wrap gap-3">
+            <div class="d-flex flex-wrap gap-3 ta-chips">
               <div class="form-check" th:each="o : ${ref.mustHaves()}">
                 <input type="checkbox" class="form-check-input" th:id="'must-' + ${o.value()}" th:field="*{preferences.accommodation.mustHave}" th:value="${o.value()}"/>
                 <label class="form-check-label" th:for="'must-' + ${o.value()}" th:text="${o.label()}">Wifi</label>
@@ -393,6 +399,7 @@
 
     <!-- ========== Step 6: review and consent ========== -->
     <section class="wizard-step" data-step="6" aria-labelledby="step6-title">
+      <p class="ta-kicker">Step 6 of 6</p>
       <h2 id="step6-title" class="h4">Review and confirm</h2>
       <div id="review-summary" class="mb-4" aria-live="polite">
         <noscript><p class="text-body-secondary">Review your answers above, then confirm below.</p></noscript>
@@ -428,8 +435,8 @@
       <div>
         <button type="button" class="btn btn-primary" id="btn-next" data-action="next">
           Next<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
-        <button type="submit" class="btn btn-success btn-lg" id="btn-submit">
-          <i class="bi bi-stars me-1" aria-hidden="true"></i>Create my plan</button>
+        <button type="submit" class="btn btn-primary btn-lg" id="btn-submit">
+          Create my plan</button>
       </div>
     </div>
 
@@ -441,6 +448,7 @@
       <div th:replace="~{fragments/prior-visa-row :: row('\_\_i\_\_', '\_\_j\_\_', null, true)}"></div>
     </template>
   </form>
+</div>
 </main>
 
 <th:block th:fragment="scripts">

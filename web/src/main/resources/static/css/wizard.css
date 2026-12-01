@@ -1,0 +1,96 @@
+/* U5 wizard: stepper, step cards, traveler/prior-visa rows, review, sticky nav (PLAN_AMENDMENT_UI.md A4.3.4, A4.5 M3).
+   Tokens only, logical properties, 4px grid. Loads after app.css, which owns the shared form, chip and segmented-control styles. */
+
+.ta-narrow { max-width: 52rem; margin-inline: auto; }
+
+/* ---------- stepper as a dotted route ---------- */
+.stepper { margin-block-end: var(--ta-s-6); }
+.stepper-item { flex: 1 1 0; position: relative; }
+/* connector from the previous stop to this one; top = centre of the 28px number (4px button padding + 14px) minus half the 2px rule */
+.stepper-item + .stepper-item::before {
+  content: ""; position: absolute; top: 17px; inset-inline-start: -50%; width: 100%; height: 2px;
+  background-image: radial-gradient(circle, var(--ta-ink-3) 1px, transparent 1.25px);
+  background-size: 8px 2px; background-repeat: repeat-x; background-position: 0 50%;
+}
+.stepper-item:has(> .is-done) + .stepper-item::before {
+  background-image: radial-gradient(circle, var(--ta-ink) 1px, transparent 1.25px);
+}
+.stepper-num { position: relative; z-index: 1; }
+.stepper-btn.is-active .stepper-label { overflow: visible; max-width: none; white-space: nowrap; }
+@media (max-width: 575.98px) {
+  .stepper-item:first-child .stepper-btn .stepper-label { align-self: flex-start; }
+  .stepper-item:last-child .stepper-btn .stepper-label { align-self: flex-end; }
+}
+
+/* keep #wizard-progress and its ARIA for screen readers (wizard.js updates it), hide it visually */
+.stepper-progress.stepper-progress {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+
+/* ---------- step card ---------- */
+.wizard-step h2 { font-size: var(--ta-fs-22); line-height: 1.273; font-weight: 500; margin-block-end: var(--ta-s-3); }
+.wizard-step h2 + p { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); max-width: 60ch; }
+.wizard-step > .ta-kicker { margin-block-end: var(--ta-s-1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html.js .wizard-step.is-active { animation: ta-step-in 300ms var(--ta-ease) both; }
+  @keyframes ta-step-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+
+/* ---------- preference sub-cards (nested radius, no border, no shadow) ---------- */
+.wizard-step .card:not(.traveler-row):not(.border-warning) {
+  background: var(--ta-raised); border: 0; box-shadow: none; border-radius: var(--ta-r-md);
+}
+.wizard-step .card:not(.traveler-row):not(.border-warning) > .card-body { padding: var(--ta-s-4); }
+.wizard-step .card-body > h3.h6 {
+  display: flex; align-items: center; gap: var(--ta-s-2);
+  font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; margin-block-end: var(--ta-s-3);
+}
+.wizard-step .card-body > h3.h6 .bi { color: var(--ta-ink-2); margin-inline-end: 0 !important; }
+
+/* ---------- traveler row (luggage tag) ---------- */
+.traveler-row > .card-body { padding: 0; }
+.traveler-title .bi { color: var(--ta-ink-2); }
+.traveler-row .btn-sm { white-space: nowrap; }
+
+/* ---------- prior visa row (stamp outline) ---------- */
+.prior-visa-row .form-label { margin-block-end: var(--ta-s-1); }
+.prior-visa-row .form-check { padding-block-start: var(--ta-s-1); }
+.prior-visa-row .btn-sm { min-width: 36px; }
+
+/* ---------- review step (boarding pass summary) ---------- */
+#review-summary .card {
+  background: var(--ta-card); border: 1px solid var(--ta-line); border-radius: var(--ta-r-lg); box-shadow: var(--ta-shadow-1);
+}
+#review-summary .card-body { padding: var(--ta-s-5); }
+#review-summary h3.h6 { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; margin-block-end: var(--ta-s-3); }
+#review-summary dl { font-size: var(--ta-fs-14); }
+#review-summary dt { font-size: var(--ta-fs-12); line-height: 1.33; font-weight: 500; color: var(--ta-ink-3); }
+#review-summary dt.col-12 { font-size: var(--ta-fs-14); color: var(--ta-ink); }
+#review-summary dd {
+  font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink);
+  padding-block-end: var(--ta-s-2); margin-block-end: var(--ta-s-2);
+  background-image: radial-gradient(circle, var(--ta-ink-3) 1px, transparent 1.25px);
+  background-size: 8px 2px; background-repeat: repeat-x; background-position: 0 100%;
+}
+#review-summary dd:last-child { background-image: none; margin-block-end: 0; padding-block-end: 0; }
+
+/* consent card: warn note */
+.wizard-step .card.border-warning {
+  background: var(--ta-card); border-color: var(--ta-line) !important; border-inline-start: 3px solid var(--ta-warn-ink) !important;
+  border-radius: var(--ta-r-md); box-shadow: none;
+}
+.wizard-step .card.border-warning .form-check-label { font-size: var(--ta-fs-14); line-height: 1.43; }
+
+/* ---------- wizard nav ---------- */
+.wizard-nav.wizard-nav { margin-block-start: var(--ta-s-6) !important; padding-block-start: var(--ta-s-3) !important; border-top-color: var(--ta-line) !important; }
+@media (max-width: 767.98px) {
+  .wizard-nav.wizard-nav {
+    position: sticky; bottom: 0; z-index: 5; background: var(--ta-paper);
+    border-top: 1px solid var(--ta-line) !important; margin-block-start: var(--ta-s-4) !important; padding-block: var(--ta-s-3) !important;
+  }
+}
+
+/* flex swallows the space between "Traveler" and its number */
+.traveler-title { column-gap: var(--ta-s-1); }

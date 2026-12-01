@@ -1,0 +1,84 @@
+/* U9 boarding passes, flight table, segments, hotels (PLAN_AMENDMENT_UI.md A4.3.11, A4.3.12). Tokens only, logical properties. */
+
+/* Header params, research line, disclaimer */
+#tab-flights .flight-disclaimer { font-size: 13px; line-height: 20px; color: var(--ta-ink-2); }
+
+/* Boarding passes */
+.flight-pick { --bs-card-spacer-x: var(--ta-s-5); border-radius: var(--ta-r-lg); }
+.flight-pick .card-body { padding: var(--ta-s-5); overflow: visible; }
+.flight-pick .section-title { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--ta-ink-2); margin-block-end: var(--ta-s-2); }
+.flight-pick .section-title .bi { color: var(--ta-ink-3); }
+.pass-route { display: flex; align-items: center; gap: var(--ta-s-3); margin-block-end: var(--ta-s-3);
+  font-family: var(--ta-font-mono); font-size: 24px; line-height: 28px; font-weight: 500; color: var(--ta-ink); }
+.pass-route-line { position: relative; flex: 0 0 48px; width: 48px; height: 8px; margin-inline-end: var(--ta-s-2);
+  background: radial-gradient(circle, var(--ta-ink-3) 1px, transparent 1.25px) 0 50% / 8px 2px repeat-x; }
+.pass-route-line::after { content: ""; position: absolute; inset-block-start: 0; inset-inline-end: -8px; width: 8px; height: 8px;
+  box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ta-accent); background: var(--ta-card); }
+[dir="rtl"] .pass-route-line { transform: scaleX(-1); }
+.flight-pick .fw-semibold { font-size: var(--ta-fs-14); line-height: 20px; font-weight: 500 !important; }
+.flight-pick .fs-4 { font-size: var(--ta-fs-28) !important; line-height: 2rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.flight-pick .small { font-size: 13px; line-height: 20px; }
+.flight-pick .small.text-body-secondary { color: var(--ta-ink-2) !important; }
+.flight-pick > .card-body > p.small.text-body-secondary { font-size: var(--ta-fs-14); color: var(--ta-ink-3) !important; }
+.flight-pick .progress-bar { background-color: var(--ta-bar-ink); }
+.flight-pick ul.list-unstyled .bi { color: var(--ta-ink-3); }
+.flight-pick ul:not(.list-unstyled) { color: var(--ta-ink-2); padding-inline-start: var(--ta-s-4); }
+
+/* Tear line and notches (pure CSS) */
+.pass-stub { position: relative; margin-block-start: var(--ta-s-4); padding-block-start: var(--ta-s-4);
+  background: radial-gradient(circle, var(--ta-line-strong) 1px, transparent 1.25px) 0 0 / 8px 2px repeat-x; }
+.pass-stub::before, .pass-stub::after { content: ""; position: absolute; inset-block-start: -8px; width: 16px; height: 16px;
+  box-sizing: border-box; border-radius: 50%; background: var(--ta-paper); border: 1px solid var(--ta-line); }
+.pass-stub::before { inset-inline-start: calc(-1 * var(--bs-card-spacer-x) - 8px); }
+.pass-stub::after { inset-inline-end: calc(-1 * var(--bs-card-spacer-x) - 8px); }
+
+/* Summary */
+.flight-summary > .fw-semibold { font-size: 13px; font-weight: 500 !important; }
+.flight-summary p { font-size: var(--ta-fs-16); line-height: 1.5; }
+
+/* Comparison table: sticky first column */
+.flight-table th:first-child, .flight-table td:first-child { position: sticky; inset-inline-start: 0; background: var(--ta-card); z-index: 1; }
+.flight-table thead th:first-child { background: var(--ta-raised); }
+.flight-table tbody tr:hover > td:first-child { background: var(--ta-raised); }
+.flight-table td:nth-child(10) .fw-semibold { font-weight: 500 !important; font-variant-numeric: tabular-nums; }
+
+/* Legacy segments */
+.flight-segment > .fw-semibold { font-family: var(--ta-font-mono); font-size: var(--ta-fs-14); font-weight: 500 !important; }
+
+/* Price sources */
+.flight-sources summary { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--ta-s-2);
+  list-style: none; font-size: var(--ta-fs-14); font-weight: 500; min-height: 44px; }
+.flight-sources summary::-webkit-details-marker { display: none; }
+.flight-sources summary::after, #tab-hotels details > summary::after { content: "\f282"; font-family: "bootstrap-icons"; font-weight: 400;
+  font-size: var(--ta-fs-16); color: var(--ta-ink-3); flex: none; }
+.flight-sources[open] > summary::after, #tab-hotels details[open] > summary::after { transform: rotate(180deg); }
+.flight-sources ul { font-size: 13px; }
+.flight-sources .fst-italic { font-style: normal !important; }
+.flight-sources .text-decoration-line-through { color: var(--ta-ink-3); }
+
+/* Engines, airlines, tips, route facts */
+.flight-engines, .flight-airlines { font-size: var(--ta-fs-14); }
+.flight-route-facts { font-size: 13px; color: var(--ta-ink-3) !important; }
+
+/* Hotels */
+#tab-hotels details.card > summary.card-header { list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--ta-s-2);
+  min-height: 48px; cursor: pointer; font-size: var(--ta-fs-18); line-height: 1.333; font-weight: 500; color: var(--ta-ink); }
+#tab-hotels details > summary::-webkit-details-marker { display: none; }
+#tab-hotels details > summary::after { margin-inline-start: auto; }
+#tab-hotels summary .bi-geo-alt { color: var(--ta-ink-3); }
+#tab-hotels summary .small { font-family: var(--ta-font-mono); font-size: var(--ta-fs-14); font-weight: 400; color: var(--ta-ink-2) !important; margin-inline-start: 0 !important; }
+#tab-hotels details .card.h-100 { background: var(--ta-raised); border: 0; border-radius: var(--ta-r-md); box-shadow: none; }
+#tab-hotels details .card.h-100 > .card-body { padding: var(--ta-s-4); }
+#tab-hotels h4.h6 { font-size: var(--ta-fs-16); line-height: 22px; font-weight: 500; }
+#tab-hotels .bi-star-fill { color: var(--ta-star) !important; }
+#tab-hotels .small.text-body-secondary { font-size: 13px; color: var(--ta-ink-2) !important; }
+#tab-hotels .fs-5 { font-size: var(--ta-fs-20) !important; line-height: 1.75rem; font-variant-numeric: tabular-nums; }
+#tab-hotels p.small { font-size: var(--ta-fs-14); }
+#tab-hotels .mt-3 > .small.fw-semibold { font-size: 13px; font-weight: 500 !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .flight-sources summary::after, #tab-hotels details > summary::after { transition: transform var(--ta-dur-2) var(--ta-ease); }
+}
+@media (forced-colors: active) {
+  .pass-route-line::after, .pass-stub::before, .pass-stub::after { border-color: CanvasText; }
+}

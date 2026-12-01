@@ -1,0 +1,74 @@
+/* U6 status page: flight path, route tracker (legs and stops), AI note (PLAN_AMENDMENT_UI.md A4.3.5, A4.3.5b, A4.5 M5 and M6).
+   Tokens from app.css only, logical properties, 4px grid. Bootstrap Icons codepoints verified in the 1.11.3 WebJar:
+   check f26e, exclamation-lg f63c, link-45deg f470. */
+
+.ta-status { max-inline-size: 40rem; margin-inline: auto; padding-block: var(--ta-s-12); }
+.ta-status-intro { color: var(--ta-ink-2); font-size: var(--ta-fs-16); line-height: 1.5; margin-block-end: var(--ta-s-8); }
+
+/* ---------- flight path ---------- */
+.ta-flightpath { display: flex; align-items: center; gap: var(--ta-s-3); }
+.ta-flightpath-track { position: relative; flex: 1 1 auto; block-size: var(--ta-s-4); min-inline-size: 0; }
+.ta-flightpath-track::before { content: ""; position: absolute; inset-inline: 0; inset-block-start: calc(50% - 1px); block-size: 2px;
+  background-image: radial-gradient(circle, var(--ta-ink-3) 1px, transparent 1.25px); background-size: 8px 2px;
+  background-repeat: repeat-x; background-position: 0 50%; }
+.ta-flightpath-fill { position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 1px); inline-size: 100%; block-size: 2px;
+  background: var(--ta-accent); transform-origin: left center; transform: scaleX(calc(var(--p, 0) / 100)); }
+[dir="rtl"] .ta-flightpath-fill { transform-origin: right center; }
+.ta-flightpath-plane-rail { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: calc(100% - var(--ta-s-4)); }
+.ta-flightpath-plane-pos { inline-size: 100%; block-size: 100%; transform: translateX(calc(var(--p, 0) * 1%)); }
+[dir="rtl"] .ta-flightpath-plane-pos { transform: translateX(calc(var(--p, 0) * -1%)); }
+.ta-flightpath-plane-pos .ta-plane { display: block; inline-size: var(--ta-s-4); block-size: var(--ta-s-4); color: var(--ta-ink); }
+.ta-flightpath-meta { display: flex; justify-content: space-between; margin-block-start: var(--ta-s-2);
+  font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); }
+#overall-pct { font-family: var(--ta-font-mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ta-ink); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ta-flightpath-fill, .ta-flightpath-plane-pos { transition: transform var(--ta-dur-3) var(--ta-ease); }
+}
+
+/* ---------- route tracker ---------- */
+.ta-route { position: relative; list-style: none; margin: var(--ta-s-8) 0 0; padding: 0; }
+.ta-route::before { content: ""; position: absolute; inset-block: var(--ta-s-3); inset-inline-start: 11px; inline-size: 2px;
+  background: var(--ta-route-v); }
+.ta-waiting { position: relative; padding-inline-start: var(--ta-s-8); color: var(--ta-ink-3); font-size: var(--ta-fs-14); line-height: 1.43; }
+.ta-leg { position: relative; margin: 0; padding: 0; }
+.ta-leg + .ta-leg { margin-block-start: var(--ta-s-5); }
+.ta-leg-title { position: relative; margin: 0 0 var(--ta-s-2); padding-inline-start: var(--ta-s-8);
+  font-family: var(--ta-font-mono); font-size: var(--ta-fs-12); line-height: 1.33; color: var(--ta-ink-3); }
+.ta-stops { list-style: none; margin: 0; padding: 0; }
+
+.ta-stop { position: relative; display: flex; align-items: flex-start; gap: var(--ta-s-3); padding-block: var(--ta-s-2);
+  padding-inline-start: var(--ta-s-8); min-block-size: var(--ta-s-10); }
+.ta-stop-dot { position: absolute; inset-inline-start: var(--ta-s-1); inset-block-start: var(--ta-s-3); inline-size: var(--ta-s-4); block-size: var(--ta-s-4);
+  box-sizing: border-box; border-radius: 50%; background: var(--ta-card); border: 2px solid var(--ta-ink-3);
+  display: flex; align-items: center; justify-content: center; font-family: "bootstrap-icons"; font-style: normal; font-size: 12px;
+  line-height: 1; color: var(--ta-white); }
+.ta-stop-body { flex: 1 1 auto; min-inline-size: 0; }
+.ta-stop-label { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--ta-ink); overflow-wrap: anywhere; }
+.ta-stop-msg { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink-2); overflow-wrap: anywhere; }
+.ta-stop-state { flex: 0 0 auto; font-size: var(--ta-fs-12); line-height: 22px; color: var(--ta-ink-3); }
+
+.ta-stop--running .ta-stop-dot { border-color: var(--ta-accent); }
+.ta-stop--running .ta-stop-dot::after { content: ""; position: absolute; inset: -5px; border-radius: 50%;
+  border: 2px dashed var(--ta-accent); }
+.ta-stop--running .ta-stop-state { color: var(--ta-accent-ink); }
+.ta-stop--succeeded .ta-stop-dot { background: var(--ta-ink); border-color: var(--ta-ink); }
+.ta-stop--succeeded .ta-stop-dot::before { content: "\f26e"; }
+.ta-stop--failed .ta-stop-dot { background: var(--ta-danger-ink); border-color: var(--ta-danger-ink); }
+.ta-stop--failed .ta-stop-dot::before { content: "\f63c"; }
+.ta-stop--failed .ta-stop-state { color: var(--ta-danger-ink); }
+.ta-stop--skipped .ta-stop-dot { border-style: dashed; }
+.ta-stop--fallback .ta-stop-dot { border-color: var(--ta-warn-ink); color: var(--ta-warn-ink); }
+.ta-stop--fallback .ta-stop-dot::before { content: "\f470"; }
+.ta-stop--fallback .ta-stop-state { color: var(--ta-warn-ink); }
+
+@keyframes ta-stop-ring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ta-stop--running .ta-stop-dot::after { animation: ta-stop-ring 1.6s linear infinite; }
+}
+
+/* ---------- notes ---------- */
+#status-ai-writing .h6 { margin-block-end: var(--ta-s-2); }
+
+/* the plane wrapper is track-wide and moved by transform: clip it so it never widens the page on phones */
+.ta-flightpath-track { overflow: hidden; overflow: clip; }

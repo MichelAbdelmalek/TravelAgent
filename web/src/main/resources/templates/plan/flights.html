@@ -10,9 +10,9 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
       <span class="badge" th:classappend="${v.dataBadgeClass()}" th:text="${v.dataBadgeText()}">Prices seen on the web, unverified</span>
       <span class="small text-body-secondary" th:if="${f.searchParams() != null}">
-        <span th:text="${f.searchParams().originIata()}">DXB</span>
+        <span class="ta-code" th:text="${f.searchParams().originIata()}">DXB</span>
         to
-        <span th:text="${f.searchParams().destinationIata()}">CDG</span>
+        <span class="ta-code" th:text="${f.searchParams().destinationIata()}">CDG</span>
         <span th:if="${f.searchParams().returnOriginIata() != null and f.searchParams().returnOriginIata() != f.searchParams().destinationIata()}"
               th:text="'(return from ' + ${f.searchParams().returnOriginIata()} + ')'">(return from NCE)</span>
         &#183; <span th:text="${fmt.date(f.searchParams().departDate())}">12 May 2027</span>
@@ -34,6 +34,11 @@
         <div class="card section-card h-100 flight-pick" th:attr="data-pick=${p.key()}">
           <div class="card-body">
             <h3 class="h6 section-title"><i class="bi" th:classappend="${p.icon()}" aria-hidden="true"></i><span th:text="${p.title()}">Cheapest</span></h3>
+            <div class="pass-route" th:if="${f.searchParams() != null}">
+              <span th:text="${f.searchParams().originIata()}">BEY</span>
+              <span class="pass-route-line" aria-hidden="true"></span>
+              <span th:text="${f.searchParams().destinationIata()}">CDG</span>
+            </div>
             <p class="small text-body-secondary mb-0" th:if="${p.row() == null}" th:text="${p.noneText()}">None</p>
             <th:block th:if="${p.row() != null}" th:with="r=${p.row()}">
               <div class="fw-semibold" th:if="${!#strings.isEmpty(r.carriers())}" th:text="${r.carriersVia()}">EK via IST</div>
@@ -57,7 +62,7 @@
               <ul class="small mb-2" th:if="${!r.reasons().isEmpty()}">
                 <li th:each="why : ${r.reasons()}" th:text="${why}">Reason</li>
               </ul>
-              <div class="d-flex flex-wrap gap-2">
+              <div class="d-flex flex-wrap gap-2 pass-stub">
                 <a class="btn btn-sm btn-outline-primary" th:if="${r.airlineLink() != null}" th:href="${r.airlineLink().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Airline site</a>
                 <a class="btn btn-sm btn-outline-secondary" th:if="${r.googleLink() != null}" th:href="${r.googleLink().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-google me-1" aria-hidden="true"></i>Google Flights</a>
               </div>

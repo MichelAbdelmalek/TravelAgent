@@ -9,28 +9,35 @@
 
   <header class="plan-header p-4 mb-3">
     <div class="d-flex flex-wrap justify-content-between gap-3">
-      <div>
+      <div class="plan-header-main">
+        <p class="ta-kicker">Trip plan</p>
         <h1 class="h3 mb-1" th:text="${plan.overview() != null and plan.overview().title() != null} ? ${plan.overview().title()} : 'Your travel plan'">Your travel plan</h1>
-        <p class="mb-1" th:if="${plan.overview() != null and plan.overview().resolvedDates() != null}">
+        <p class="ta-route-row" th:if="${plan.flights() != null and plan.flights().searchParams() != null and plan.flights().searchParams().originIata() != null and plan.flights().searchParams().destinationIata() != null}"
+           th:with="sp=${plan.flights().searchParams()}">
+          <span class="ta-code" th:text="${sp.originIata()}">BEY</span>
+          <span class="ta-route-rule ta-route-row-line ta-dir" aria-hidden="true"></span>
+          <span class="ta-code" th:text="${sp.destinationIata()}">CDG</span>
+        </p>
+        <p class="mb-1 plan-header-dates" th:if="${plan.overview() != null and plan.overview().resolvedDates() != null}">
           <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
           <span th:text="${fmt.date(plan.overview().resolvedDates().startDate())}">1 May 2027</span>
           to
           <span th:text="${fmt.date(plan.overview().resolvedDates().endDate())}">11 May 2027</span>
         </p>
-        <p class="mb-0 small" th:if="${!#strings.isEmpty(travelerNames)}">
+        <p class="mb-0 plan-header-travelers" th:if="${!#strings.isEmpty(travelerNames)}">
           <i class="bi bi-people me-1" aria-hidden="true"></i><span th:text="${travelerNames}">Travelers</span>
         </p>
       </div>
-      <div class="d-flex flex-wrap align-content-start gap-2 no-print">
-        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/print(id=${jobId})}" target="_blank" rel="noopener">
+      <div class="d-flex flex-wrap align-content-start gap-2 no-print plan-actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}/print(id=${jobId})}" target="_blank" rel="noopener">
           <i class="bi bi-printer me-1" aria-hidden="true"></i>Print view</a>
-        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.pdf(id=${jobId})}">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}/export.pdf(id=${jobId})}">
           <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>PDF</a>
-        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.md(id=${jobId})}">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}/export.md(id=${jobId})}">
           <i class="bi bi-markdown me-1" aria-hidden="true"></i>Markdown</a>
-        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.json(id=${jobId})}">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}/export.json(id=${jobId})}">
           <i class="bi bi-filetype-json me-1" aria-hidden="true"></i>JSON</a>
-        <button type="button" class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal">
+        <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal">
           <i class="bi bi-trash me-1" aria-hidden="true"></i>Delete my data</button>
       </div>
     </div>
@@ -80,7 +87,7 @@
       <div th:replace="~{plan/checklist :: content}"></div></div>
   </div>
 
-  <p class="small text-body-secondary mt-3" th:text="${plan.disclaimer() != null} ? ${plan.disclaimer()} : 'This plan is informational only and is not legal or immigration advice. Verify everything on the official sites linked.'">Disclaimer</p>
+  <p class="small text-body-secondary mt-3 plan-disclaimer" th:text="${plan.disclaimer() != null} ? ${plan.disclaimer()} : 'This plan is informational only and is not legal or immigration advice. Verify everything on the official sites linked.'">Disclaimer</p>
 
   <!-- Delete confirmation (no confirm() dialogs) -->
   <div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">

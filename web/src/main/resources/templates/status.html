@@ -5,49 +5,54 @@
   <title>Building your plan - TravelAgent</title>
 </head>
 <body>
-<main id="main" class="container py-5" tabindex="-1">
-  <div id="status-root" class="row justify-content-center"
+<main id="main" class="container ta-status" tabindex="-1">
+  <div id="status-root"
        th:attr="data-poll-url=@{/plans/{id}/status.json(id=${jobId})},data-result-url=@{/plans/{id}(id=${jobId})},data-retry-url=@{/plan/new}">
-    <div class="col-lg-8">
-      <div class="card shadow-sm">
-        <div class="card-body p-4">
-          <h1 class="h3"><i class="bi bi-stars me-2 text-primary" aria-hidden="true"></i>Building your plan</h1>
-          <p class="text-body-secondary" id="status-intro">
-            Our agents are checking entry requirements, searching flights and hotels, designing your itinerary and
-            adding it all up. This usually takes a few minutes. You can leave this page open.</p>
+    <p class="ta-kicker">Plan in progress</p>
+    <h1 class="ta-title">Building your plan</h1>
+    <p class="ta-status-intro" id="status-intro">
+      Our agents are checking entry requirements, searching flights and hotels, designing your itinerary and
+      adding it all up. This usually takes a few minutes. You can leave this page open.</p>
 
-          <div class="d-flex justify-content-between small mb-1">
-            <span id="overall-label">Overall progress</span>
-            <span id="overall-pct">0%</span>
-          </div>
-          <div class="progress mb-4" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-progress">
-            <div class="progress-bar progress-bar-striped progress-bar-animated" id="overall-bar" data-pct="0"></div>
-          </div>
+    <div class="ta-flightpath" id="overall-progress" role="progressbar" aria-label="Overall progress"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span class="ta-code">Start</span>
+      <div class="ta-flightpath-track">
+        <div class="ta-flightpath-fill" id="overall-bar"></div>
+        <div class="ta-flightpath-plane-rail"><div class="ta-flightpath-plane-pos"><span th:replace="~{fragments/art :: plane}"></span></div></div>
+      </div>
+      <span class="ta-code">Plan</span>
+    </div>
+    <div class="ta-flightpath-meta"><span id="overall-label">Overall progress</span><span id="overall-pct">0%</span></div>
 
-          <ul class="list-group list-group-flush agent-list" id="agent-list" aria-live="polite" aria-label="Agent progress">
-            <li class="list-group-item text-body-secondary">Waiting for the first update</li>
-          </ul>
+    <ul class="ta-route" id="agent-list" aria-live="polite" aria-label="Agent progress">
+      <li class="ta-waiting">Waiting for the first update</li>
+    </ul>
 
-          <div class="alert alert-danger mt-4" id="status-failed" role="alert" hidden="hidden">
+    <div class="alert alert-info ta-note mt-4" id="status-ai-writing" role="status" hidden="hidden">
+      <h2 class="h6">Some sections are ready. The AI is still writing the rest.</h2>
+      <p class="mb-1">The AI model runs on this machine, so writing can take several minutes, longer on a laptop CPU.
+        You can leave this page open: it moves on by itself when the plan is ready.</p>
+      <p class="mb-0 small">Still writing: <span id="status-ai-list"></span></p>
+    </div>
+
+    <div class="alert alert-danger ta-note mt-4" id="status-failed" role="alert" hidden="hidden" tabindex="-1">
             <h2 class="h6"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>We could not finish your plan</h2>
             <p class="mb-2">Something went wrong while planning. Nothing was saved. Please try again.</p>
-            <a class="btn btn-sm btn-danger" th:href="@{/plan/new}">Try again</a>
+            <a class="btn btn-sm btn-primary" th:href="@{/plan/new}">Try again</a>
           </div>
-          <div class="alert alert-warning mt-4" id="status-expired" role="alert" hidden="hidden">
+          <div class="alert alert-warning ta-note mt-4" id="status-expired" role="alert" hidden="hidden">
             <h2 class="h6"><i class="bi bi-hourglass-bottom me-1" aria-hidden="true"></i>This plan expired</h2>
             <p class="mb-2">Plans are only kept for a few hours. Please create a new one.</p>
-            <a class="btn btn-sm btn-warning" th:href="@{/plan/new}">Start a new plan</a>
+            <a class="btn btn-sm btn-primary" th:href="@{/plan/new}">Start a new plan</a>
           </div>
-          <div class="alert alert-info mt-4" id="status-slow" role="status" hidden="hidden">
+          <div class="alert alert-info ta-note mt-4" id="status-slow" role="status" hidden="hidden">
             This is taking longer than usual. Local AI models can be slow, especially on a laptop CPU. You can keep waiting.
           </div>
           <noscript>
             <div class="alert alert-info mt-4">JavaScript is off, so this page cannot update itself.
               <a th:href="@{/plans/{id}(id=${jobId})}">Check whether your plan is ready</a>.</div>
           </noscript>
-        </div>
-      </div>
-    </div>
   </div>
 </main>
 

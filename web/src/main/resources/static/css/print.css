@@ -1,62 +1,102 @@
 /*
  * Print / PDF stylesheet. Used by the browser print view (plan-print.html) and inlined into the PDF.
- * Keep it simple: no angle-bracket or ampersand characters (it is embedded in an XHTML style element).
+ * Plain CSS 2.1 level: no custom properties, no flex or grid, no angle-bracket or ampersand characters
+ * (it is embedded in an XHTML style element). Hex values mirror the design tokens of app.css:
+ *   #1F1B16 = ta-ink          #5B5247 = ta-ink-2        #6F6558 = ta-ink-3
+ *   #B0431D = ta-accent       #8A3213 = ta-accent-ink   #EFE8DC = ta-raised
+ *   #D9D1C4 = card border (ta-line on white, resolved) #8C8173 = ta-line-strong
+ *   ok #1D5E3B on #E3F1E6, info #24508F on #E3EBF7, sea #0E5A63 on #DFF0F1, warn #6B4A07 on #FAEFCF,
+ *   danger #8E2432 on #F9E3E5, neutral #4F4940 on #ECE7DF, noadm background #6E1A26 with #FFFFFF text.
  */
-@page { size: A4; margin: 16mm 14mm; }
+@page {
+  size: A4;
+  margin: 18mm 14mm 20mm 14mm;
+  @top-right { content: "Travel plan"; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #5B5247; }
+  @bottom-center { content: "Page " counter(page) " of " counter(pages); font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #5B5247; }
+}
 
-body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.4; color: #111; background: #fff; }
-h1 { font-size: 20pt; margin: 0 0 4pt; color: #0a2a5e; }
-h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 2px solid #0a2a5e; color: #0a2a5e; page-break-after: avoid; }
-h3 { font-size: 11.5pt; margin: 10pt 0 4pt; page-break-after: avoid; }
-h4, h5, h6 { font-size: 10.5pt; margin: 8pt 0 3pt; page-break-after: avoid; }
+body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.4; color: #1F1B16; background: #FFFFFF; }
+h1 { font-size: 20pt; margin: 0 0 4pt; color: #1F1B16; }
+h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 2px solid #B0431D; color: #1F1B16; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 10pt 0 4pt; color: #1F1B16; page-break-after: avoid; }
+h4, h5, h6 { font-size: 10.5pt; margin: 8pt 0 3pt; color: #1F1B16; page-break-after: avoid; }
 p { margin: 0 0 5pt; }
 ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
 li { margin-bottom: 2pt; }
 table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
-th, td { border: 1px solid #bbb; padding: 3pt 5pt; text-align: left; vertical-align: top; font-size: 9pt; }
-th { background: #eef2f7; }
-a { color: #0b4fb3; text-decoration: none; }
+th, td { border: 1px solid #D9D1C4; padding: 3pt 5pt; text-align: left; vertical-align: top; font-size: 9pt; }
+th { background: #EFE8DC; font-weight: bold; }
+tr { page-break-inside: avoid; }
+thead { display: table-header-group; }
+a { color: #8A3213; text-decoration: underline; }
 small, .small { font-size: 8.5pt; }
 code { font-family: Courier, monospace; font-size: 9pt; }
 
-.card, .alert, .print-block { border: 1px solid #ccc; border-radius: 3pt; padding: 6pt 8pt; margin: 0 0 8pt; page-break-inside: avoid; }
-.alert { background: #fff8e1; border-color: #e0b84a; }
-.alert-danger { background: #fdecea; border-color: #d9534f; }
-.alert-info { background: #e8f3fb; border-color: #5aa6d6; }
-.alert-success { background: #e9f7ef; border-color: #4caf7d; }
-.badge { display: inline-block; border: 1px solid #888; border-radius: 3pt; padding: 0 4pt; font-size: 8pt; margin-right: 3pt; }
-.text-bg-success { background: #dff3e6; border-color: #4caf7d; }
-.text-bg-danger { background: #fbdcd9; border-color: #d9534f; }
-.text-bg-warning { background: #fff0c2; border-color: #e0b84a; }
-.text-bg-info { background: #dcecf8; border-color: #5aa6d6; }
-.text-body-secondary, .text-muted, .link-domain { color: #555; }
+.card, .alert, .print-block { border: 1px solid #D9D1C4; border-radius: 3pt; padding: 6pt 8pt; margin: 0 0 8pt; page-break-inside: avoid; }
+.card-body, .card-header { padding: 0; }
+
+/* notes and alerts: washes with dark ink, plus a heavier left rule so they read in greyscale */
+.alert { background: #FAEFCF; color: #6B4A07; border-color: #D9D1C4; border-left: 3pt solid #6B4A07; }
+.alert-warning { background: #FAEFCF; color: #6B4A07; border-left-color: #6B4A07; }
+.alert-danger { background: #F9E3E5; color: #8E2432; border-left-color: #8E2432; }
+.alert-info { background: #E3EBF7; color: #24508F; border-left-color: #24508F; }
+.alert-success { background: #E3F1E6; color: #1D5E3B; border-left-color: #1D5E3B; }
+.alert-secondary, .alert-light { background: #ECE7DF; color: #4F4940; border-left-color: #4F4940; }
+
+/* badges: bordered, with their text label (colour is never the only signal) */
+.badge { display: inline-block; border: 1px solid #4F4940; border-radius: 3pt; padding: 0 4pt; font-size: 8pt; font-weight: bold; margin-right: 3pt; background: #ECE7DF; color: #4F4940; }
+.text-bg-success { background: #E3F1E6; color: #1D5E3B; border-color: #1D5E3B; }
+.text-bg-info { background: #E3EBF7; color: #24508F; border-color: #24508F; }
+.text-bg-warning { background: #FAEFCF; color: #6B4A07; border-color: #6B4A07; }
+.text-bg-danger { background: #F9E3E5; color: #8E2432; border-color: #8E2432; }
+.text-bg-secondary, .text-bg-light, .text-bg-dark { background: #ECE7DF; color: #4F4940; border-color: #4F4940; }
+.border { border: 1px solid #D9D1C4; }
+
+.text-body-secondary, .text-muted, .link-domain { color: #5B5247; }
 .visually-hidden, .no-print, .btn, button, nav, .visually-hidden-focusable { display: none; }
 .d-none { display: none; }
 
-/* Show link targets on paper */
-a[href]::after { content: " (" attr(href) ")"; font-size: 8pt; color: #555; word-break: break-all; }
+/* Show link targets on paper, so links never rely on colour */
+a[href]::after { content: " (" attr(href) ")"; font-size: 8pt; color: #5B5247; word-break: break-all; }
 a[href^="#"]::after { content: ""; }
 
 .row { margin: 0; }
 .timeline { list-style: none; padding-left: 0; }
-.print-footer { margin-top: 14pt; padding-top: 6pt; border-top: 1px solid #999; font-size: 8.5pt; color: #444; }
+.timeline li { border-left: 2px solid #D9D1C4; padding-left: 8pt; margin-bottom: 4pt; }
+.timeline li.is-overdue { border-left-color: #8E2432; }
+.print-footer { margin-top: 14pt; padding-top: 6pt; border-top: 1px solid #8C8173; font-size: 8.5pt; color: #5B5247; }
 
 /* visa tab in print and PDF */
-.print-box::before { content: ""; display: inline-block; width: 9pt; height: 9pt; border: 1px solid #222; margin-right: 4pt; vertical-align: middle; }
-.doc-check { display: block; }
+.print-box::before { content: ""; display: inline-block; width: 9pt; height: 9pt; border: 1px solid #1F1B16; background: #FFFFFF; margin-right: 4pt; vertical-align: middle; }
+.doc-check { display: block; page-break-inside: avoid; }
 .doc-status { font-weight: bold; }
-.doc-status-required { border-color: #b02a37; }
-.doc-status-likely { background: #fff0c2; border-color: #e0b84a; }
-.doc-status-optional { background: #eee; border-color: #999; }
-.doc-status-verify { background: #dcecf8; border-color: #5aa6d6; }
+.doc-status-required { background: transparent; color: #8E2432; border-color: #8E2432; }
+.doc-status-likely { background: #FAEFCF; color: #6B4A07; border-color: #6B4A07; }
+.doc-status-optional { background: #ECE7DF; color: #4F4940; border-color: #4F4940; }
+.doc-status-verify { background: #E3EBF7; color: #24508F; border-color: #24508F; }
 .entry-badge { font-weight: bold; }
-.entry-free { background: #dff3e6; border-color: #4caf7d; }
-.entry-voa, .entry-evisa { background: #dcecf8; border-color: #5aa6d6; }
-.entry-visa { background: #fbdcd9; border-color: #d9534f; }
-.entry-noadm { background: #d9534f; border-color: #842029; }
-.entry-unknown, .origin-dataset { background: #eee; border-color: #999; }
+.entry-free { background: #E3F1E6; color: #1D5E3B; border-color: #1D5E3B; }
+.entry-voa { background: #DFF0F1; color: #0E5A63; border-color: #0E5A63; }
+.entry-evisa { background: #E3EBF7; color: #24508F; border-color: #24508F; }
+.entry-visa { background: #F9E3E5; color: #8E2432; border-color: #8E2432; }
+.entry-noadm { background: #6E1A26; color: #FFFFFF; border-color: #6E1A26; }
+.entry-unknown, .origin-dataset { background: #ECE7DF; color: #4F4940; border-color: #4F4940; }
 .nat-best { font-weight: bold; }
 .list-unstyled, .list-inline { list-style: none; padding-left: 0; }
 .list-inline-item { display: inline; margin-right: 6pt; }
 .list-group { list-style: none; padding-left: 0; }
+.list-group-item { border-bottom: 1px solid #D9D1C4; padding: 2pt 0; page-break-inside: avoid; }
 .tab-pane { display: block; }
+
+/* classes from the restyled shared fragments */
+.ta-code { font-family: Courier, monospace; font-size: 9pt; }
+.pass-route { font-family: Courier, monospace; font-size: 11pt; font-weight: bold; }
+.pass-route-line { display: none; }
+.pass-stub { border-top: 1px dashed #8C8173; margin-top: 4pt; padding-top: 4pt; }
+.ta-budget-grid, .ta-budget-main, .ta-budget-side { display: block; }
+.ta-figure-xl { font-size: 16pt; font-weight: bold; }
+.ta-figure { font-size: 12pt; font-weight: bold; }
+.ta-budget-side dt, .ta-budget-side dd { margin: 0; }
+.ta-rowbar, .progress { display: none; }
+.ta-empty { border: 1px solid #D9D1C4; padding: 4pt 6pt; color: #5B5247; }
+.ta-kicker { font-size: 8.5pt; color: #5B5247; }

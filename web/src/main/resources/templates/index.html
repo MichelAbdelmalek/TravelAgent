@@ -6,8 +6,9 @@
 </head>
 <body>
 <main id="main" tabindex="-1">
-  <section class="hero text-white">
-    <div class="container py-5">
+  <section class="ta-hero" aria-labelledby="hero-title">
+    <div class="ta-hero-art" aria-hidden="true" th:insert="~{fragments/art :: hero}"></div>
+    <div class="container ta-hero-inner">
       <div th:if="${deleted}" class="alert alert-success" role="status">
         <i class="bi bi-check-circle me-1" aria-hidden="true"></i>Your data was deleted.
       </div>
@@ -16,56 +17,103 @@
         We removed the plan from your session, but could not reach the planning service to delete it right away.
         It will be purged automatically when it expires.
       </div>
-      <div class="row align-items-center">
-        <div class="col-lg-8">
-          <h1 class="display-5 fw-bold">One plan for the whole trip</h1>
-          <p class="lead">Tell us who is travelling and where. A team of AI agents checks entry requirements,
-            finds flights and hotels, designs your itinerary, picks restaurants that fit your diet and keeps an eye on your budget.</p>
-          <a class="btn btn-light btn-lg" th:href="@{/plan/new}">
-            <i class="bi bi-compass me-2" aria-hidden="true"></i>Start planning
-          </a>
+      <div class="ta-hero-copy">
+        <h1 id="hero-title" class="ta-hero-title">From visa papers to the last dinner, one plan for the whole trip</h1>
+        <p class="ta-hero-sub">Tell TravelAgent who is travelling, where and when. It checks entry rules for every passport,
+          compares flights and stays, sketches each day, finds food that fits your diet and adds up the cost,
+          with links to the official sources.</p>
+        <div class="ta-hero-actions">
+          <a class="btn btn-primary btn-lg" th:href="@{/plan/new}">Plan a trip</a>
+          <a class="btn btn-lg ta-btn-quiet" href="#what-you-get">See what you get</a>
         </div>
+        <p class="ta-hero-note"><i class="bi bi-shield-lock" aria-hidden="true"></i>Self-hosted AI. Traveler names stay on this server.</p>
       </div>
     </div>
   </section>
 
-  <section class="container py-5">
-    <h2 class="h4 mb-4">What you get</h2>
-    <div class="row g-4">
-      <div class="col-md-6 col-lg-3">
-        <div class="card h-100 feature-card"><div class="card-body">
-          <div class="feature-icon"><i class="bi bi-passport" aria-hidden="true"></i></div>
-          <h3 class="h6">Visa guidance</h3>
-          <p class="small text-body-secondary mb-0">Per traveler, based on every nationality and your residence, with official sources and a step-by-step application guide.</p>
-        </div></div>
+  <figure class="container ta-preview-wrap">
+    <div class="ta-preview" aria-hidden="true">
+      <div class="ta-preview-tabs">
+        <span class="ta-ptab">Overview</span><span class="ta-ptab is-active">Visa</span><span class="ta-ptab">Flights</span><span class="ta-ptab">Hotels</span><span class="ta-ptab">Itinerary</span><span class="ta-ptab">Food</span><span class="ta-ptab">Budget</span><span class="ta-ptab">Checklist</span>
       </div>
-      <div class="col-md-6 col-lg-3">
-        <div class="card h-100 feature-card"><div class="card-body">
-          <div class="feature-icon"><i class="bi bi-airplane" aria-hidden="true"></i></div>
-          <h3 class="h6">Flights and hotels</h3>
-          <p class="small text-body-secondary mb-0">Options that match your preferences, plus ready-made search links so you can compare and book.</p>
-        </div></div>
-      </div>
-      <div class="col-md-6 col-lg-3">
-        <div class="card h-100 feature-card"><div class="card-body">
-          <div class="feature-icon"><i class="bi bi-map" aria-hidden="true"></i></div>
-          <h3 class="h6">Itinerary and food</h3>
-          <p class="small text-body-secondary mb-0">A day-by-day plan at your pace, and restaurants that respect halal, vegan, allergy and other needs.</p>
-        </div></div>
-      </div>
-      <div class="col-md-6 col-lg-3">
-        <div class="card h-100 feature-card"><div class="card-body">
-          <div class="feature-icon"><i class="bi bi-piggy-bank" aria-hidden="true"></i></div>
-          <h3 class="h6">Budget and checklist</h3>
-          <p class="small text-body-secondary mb-0">A transparent cost breakdown, a dated to-do timeline and a packing list. Export as PDF, Markdown or JSON.</p>
-        </div></div>
+      <div class="ta-preview-body">
+        <div class="ta-pv-main">
+          <h2 class="ta-pv-title"><i class="bi bi-passport" aria-hidden="true"></i>Entry at a glance</h2>
+          <div class="ta-pv-entry">
+            <span class="ta-pv-who">Rania K.</span>
+            <span class="badge entry-badge entry-visa">Embassy visa</span>
+            <span class="ta-pv-rule">Schengen short stay (C)</span>
+          </div>
+          <p class="ta-pv-origin"><span class="badge origin-dataset">Curated from the official source</span>
+            <span class="ta-pv-domain">france-visas.gouv.fr</span><span class="ta-pv-checked">Checked 10 Nov 2026</span></p>
+          <h3 class="ta-pv-sub">Documents checklist</h3>
+          <ul class="ta-docs">
+            <li class="ta-doc"><span class="ta-fakebox is-on"><i class="bi bi-check2" aria-hidden="true"></i></span><span class="ta-doc-text">Passport valid 3 months after you leave the Schengen area, issued in the last 10 years, 2 blank pages</span><span class="badge doc-status doc-status-required">Required</span></li>
+            <li class="ta-doc"><span class="ta-fakebox is-on"><i class="bi bi-check2" aria-hidden="true"></i></span><span class="ta-doc-text">Schengen visa application form, signed</span><span class="badge doc-status doc-status-required">Required</span></li>
+            <li class="ta-doc"><span class="ta-fakebox"></span><span class="ta-doc-text">Two recent photos, 35 x 45 mm</span><span class="badge doc-status doc-status-required">Required</span></li>
+            <li class="ta-doc"><span class="ta-fakebox"></span><span class="ta-doc-text">Travel medical insurance, at least EUR 30,000 cover</span><span class="badge doc-status doc-status-required">Required</span></li>
+            <li class="ta-doc"><span class="ta-fakebox"></span><span class="ta-doc-text">Bank statements for the last 3 months</span><span class="badge doc-status doc-status-likely">Likely</span></li>
+            <li class="ta-doc"><span class="ta-fakebox"></span><span class="ta-doc-text">Hotel reservation covering the whole stay</span><span class="badge doc-status doc-status-likely">Likely</span></li>
+          </ul>
+        </div>
+        <div class="ta-pv-side">
+          <div class="ta-pv-timeline">
+            <h3 class="ta-pv-sub">Visa timeline</h3>
+            <ul class="timeline">
+              <li><span class="time-label">12 Nov 2026</span><br/>Earliest date you can apply</li>
+              <li><span class="time-label">28 Mar 2027</span><br/>Book the biometrics appointment at TLScontact, Beirut
+                <span class="badge text-bg-secondary">Likely channel (not confirmed)</span></li>
+              <li><span class="time-label">27 Apr 2027</span><br/>Latest date you can apply</li>
+            </ul>
+            <p class="ta-pv-fee">Visa fee <strong>EUR 90</strong> per adult</p>
+          </div>
+          <div class="ta-minipass">
+            <div class="ta-minipass-main">
+              <div class="ta-minipass-route">
+                <span class="ta-minipass-code">BEY</span>
+                <th:block th:replace="~{fragments/art :: plane}"></th:block>
+                <span class="ta-minipass-code">CDG</span>
+              </div>
+              <p class="ta-minipass-meta">Middle East Airlines &#183; non-stop &#183; est. 4h 50m</p>
+              <p class="ta-minipass-price">from USD 540 <span>per person</span> <span class="badge text-bg-warning">Unverified</span></p>
+            </div>
+            <div class="ta-minipass-stub">12 May 2027 &#183; 1 adult &#183; Economy</div>
+          </div>
+        </div>
       </div>
     </div>
+    <figcaption class="ta-preview-caption">Example plan: Beirut to Paris, 12 to 22 May 2027. Figures are illustrative; your plan links to the official sources.</figcaption>
+  </figure>
 
-    <div class="alert alert-warning mt-5" role="note">
-      <h3 class="h6"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Please read</h3>
-      <p class="mb-1">AI can be wrong. Visa and entry rules change and mistakes can be costly, so treat everything here as a starting point and confirm it on the official sites we link.</p>
-      <p class="mb-0">We send only pseudonymous traveler data (no names or dates of birth) to the planning service. See <a th:href="@{/privacy}">Privacy</a>.</p>
+  <section id="what-you-get" class="ta-gets-section" aria-labelledby="gets-title">
+    <div class="container">
+      <div class="ta-gets-grid">
+        <div class="ta-gets-intro">
+          <h2 id="gets-title" class="ta-gets-title">What you get</h2>
+          <p class="ta-gets-lead">One trip file you can print, export or delete. Every claim has a source or a label that says it needs checking.</p>
+        </div>
+        <div class="ta-gets-body">
+          <ul class="ta-gets">
+            <li><i class="bi bi-passport" aria-hidden="true"></i><div>
+              <h3 class="ta-gets-name">Visa guidance</h3>
+              <p>Per traveler, based on every nationality and your residence, with official sources and a step-by-step application guide.</p></div></li>
+            <li><i class="bi bi-airplane" aria-hidden="true"></i><div>
+              <h3 class="ta-gets-name">Flights and hotels</h3>
+              <p>Options that match your preferences, plus ready-made search links so you can compare and book.</p></div></li>
+            <li><i class="bi bi-map" aria-hidden="true"></i><div>
+              <h3 class="ta-gets-name">Itinerary and food</h3>
+              <p>A day-by-day plan at your pace, and restaurants that respect halal, vegan, allergy and other needs.</p></div></li>
+            <li><i class="bi bi-wallet2" aria-hidden="true"></i><div>
+              <h3 class="ta-gets-name">Budget and checklist</h3>
+              <p>A transparent cost breakdown, a dated to-do timeline and a packing list. Export as PDF, Markdown or JSON.</p></div></li>
+          </ul>
+          <div class="alert alert-warning ta-note mt-4" role="note">
+            <h3 class="h6"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Please read</h3>
+            <p class="mb-1">AI can be wrong. Visa and entry rules change and mistakes can be costly, so treat everything here as a starting point and confirm it on the official sites we link.</p>
+            <p class="mb-0">We send only pseudonymous traveler data (no names or dates of birth) to the planning service. See <a th:href="@{/privacy}">Privacy</a>.</p>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 </main>

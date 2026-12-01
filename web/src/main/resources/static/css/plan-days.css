@@ -1,0 +1,100 @@
+/* U10: itinerary, food, budget summary, row bars, checklist tab (PLAN_AMENDMENT_UI.md A4.3.13 to A4.3.16).
+   Tokens only, logical properties, 4px grid. Global timeline, progress, table and badge rules live in app.css. */
+
+/* ---------- itinerary ---------- */
+.ta-day-note { margin-block-end: var(--ta-s-3); }
+.ta-day-transport { color: var(--ta-ink-2); font-size: 13px; }
+.day-card .card-header { min-block-size: 56px; }
+.day-card .card-header strong { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; }
+.day-card .card-header .text-body-secondary { font-size: var(--ta-fs-14); }
+.day-card .timeline > li strong { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; }
+.day-card .timeline > li > p { font-size: var(--ta-fs-14); line-height: 1.43; margin-block-end: var(--ta-s-1); }
+.day-card .timeline .small { font-size: 13px; line-height: 1.54; }
+.day-card .timeline .text-body-secondary .bi,
+.day-card .timeline .bi-clock, .day-card .timeline .bi-ticket-perforated, .day-card .timeline .bi-door-open { color: var(--ta-ink-3); }
+.day-card .timeline em { font-style: normal; color: var(--ta-ink-3); }
+.day-card .timeline .text-info-emphasis { color: var(--ta-info-ink) !important; }
+.day-card .timeline .text-info-emphasis .bi { color: var(--ta-info-ink); }
+.day-card .timeline .ms-2 { font-variant-numeric: tabular-nums; }
+
+/* transport to next stop: a leg label sitting on the route line */
+#tab-itinerary .ta-leg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ta-s-1) var(--ta-s-2);
+  padding: var(--ta-s-1) var(--ta-s-2); background: var(--ta-card); border-radius: var(--ta-r-sm);
+  margin-block: var(--ta-s-2) 0; margin-inline-start: calc(-1 * var(--ta-s-2)); color: var(--ta-ink-2); }
+#tab-itinerary .ta-leg .bi { color: var(--ta-ink-3); }
+
+.ta-eat { border-color: var(--ta-line) !important; }
+.ta-eat .fw-semibold { font-size: 13px; font-weight: 500 !important; color: var(--ta-ink); }
+.ta-eat .bi-cup-hot { color: var(--ta-ink-3); }
+.ta-eat ul { font-size: 13px; line-height: 1.54; padding-inline-start: var(--ta-s-5); }
+.ta-getting-around { margin-block-start: var(--ta-s-6); font-size: var(--ta-fs-14); line-height: 1.43; }
+.ta-getting-around li + li { margin-block-start: var(--ta-s-1); }
+.ta-attribution { font-size: 13px; color: var(--ta-ink-3); }
+
+/* ---------- food ---------- */
+.ta-food-cost { font-size: var(--ta-fs-14); font-variant-numeric: tabular-nums; color: var(--ta-ink-2); }
+#city-filter { min-block-size: 36px; }
+label[for="city-filter"] { font-size: 13px; font-weight: 500; }
+.ta-restaurants tbody tr:hover > * { background: var(--ta-raised); }
+.ta-restaurants .ta-rest-name { font-size: 15px; line-height: 1.47; font-weight: 500; }
+.ta-restaurants td .small { font-size: 13px; line-height: 1.54; }
+.ta-restaurants .ta-rest-notes { font-style: normal; color: var(--ta-ink-2); }
+.ta-restaurants td .badge + .badge,
+.ta-restaurants td .badge { margin-block-end: var(--ta-s-1); }
+.ta-phrases { list-style: none; padding-inline-start: 0; }
+.ta-phrases li { padding-block: var(--ta-s-2); border-block-end: 1px solid var(--ta-line); }
+.ta-phrases li:first-child { padding-block-start: 0; }
+.ta-phrases li:last-child { padding-block-end: 0; border-block-end: 0; }
+.ta-phrases strong { font-size: 15px; line-height: 1.47; font-weight: 500; color: var(--ta-ink); }
+.ta-phrases .text-body-secondary { font-size: var(--ta-fs-14); }
+.ta-tips li + li { margin-block-start: var(--ta-s-2); }
+
+/* ---------- budget: one summary card ---------- */
+.ta-budget-grid { display: grid; grid-template-columns: 1fr; gap: var(--ta-s-4); }
+.ta-budget-side { display: grid; gap: var(--ta-s-4); margin: 0; padding-block-start: var(--ta-s-4); border-block-start: 1px solid var(--ta-line); }
+.ta-budget-side dt { margin: 0; }
+.ta-budget-side dd { margin: 0; }
+.ta-budget-bar { margin-block-start: var(--ta-s-6); }
+.ta-budget-bar-label { margin-block-end: var(--ta-s-2); }
+.ta-pct { font-family: var(--ta-font-mono); font-variant-numeric: tabular-nums; color: var(--ta-ink); font-weight: 500; }
+.ta-budget .pct-bar { height: 12px; }
+.ta-budget .status-badge { margin-block-start: var(--ta-s-1); }
+/* incomplete or partial budget: dashed track so it never reads as a finished "under budget" bar */
+.budget-incomplete ~ .ta-budget .pct-bar { background-color: var(--ta-card); outline: 1px dashed var(--ta-line-strong); outline-offset: -1px; }
+@media (min-width: 768px) {
+  .ta-budget-grid { grid-template-columns: 1.4fr 1fr; gap: var(--ta-s-6); align-items: start; }
+  .ta-budget-side { padding-block-start: 0; border-block-start: 0; padding-inline-start: var(--ta-s-6); border-inline-start: 1px solid var(--ta-line); }
+}
+
+.budget-incomplete { margin-block-end: var(--ta-s-4); }
+.budget-incomplete .not-estimated { padding-inline-start: var(--ta-s-5); }
+
+/* breakdown table */
+.ta-breakdown .ta-amount { font-weight: 500; font-variant-numeric: tabular-nums; }
+.ta-breakdown tbody td:first-child { font-weight: 500; }
+.ta-breakdown tr.text-body-secondary > * { color: var(--ta-ink-3); }
+.ta-breakdown .ta-rowbar { margin-block-start: var(--ta-s-1); max-inline-size: 240px; }
+.ta-breakdown .ta-rowbar .progress-bar { background-color: var(--ta-bar-ink); }
+.ta-breakdown .bi-check-circle-fill { color: var(--ta-ok-ink) !important; }
+.ta-breakdown .bi-dash-circle { color: var(--ta-ink-3) !important; }
+.ta-note-line { font-size: 13px; color: var(--ta-ink-3); }
+
+/* ---------- checklist ---------- */
+.ta-no-tasks { font-size: var(--ta-fs-14); color: var(--ta-ink-3); }
+.timeline .small.text-body-secondary { font-size: 13px; color: var(--ta-ink-2); }
+.ta-pack-title { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; margin-block-end: var(--ta-s-2); }
+.ta-pack-item { padding-inline-start: 0; min-block-size: 44px; display: flex; align-items: center; margin-block-end: 0; }
+.ta-pack-item .doc-check { display: flex; align-items: center; gap: var(--ta-s-2); min-block-size: 44px; inline-size: 100%; }
+.ta-pack-item .form-check-input { float: none; margin: 0; flex: none; }
+.ta-carry { list-style: none; padding-inline-start: 0; }
+.ta-carry li { position: relative; padding-inline-start: var(--ta-s-6); padding-block: var(--ta-s-1); font-size: var(--ta-fs-14); }
+.ta-carry li::before { content: ""; position: absolute; inset-inline-start: var(--ta-s-1); inset-block-start: 11px; inline-size: 10px; block-size: 10px;
+  box-sizing: border-box; border: 2px solid var(--ta-ink-3); border-radius: 50%; }
+
+@media (max-width: 575.98px) {
+  .day-card .card-header .ms-md-auto { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tab-itinerary .ta-leg, .ta-restaurants tbody tr > * { transition: none; }
+}

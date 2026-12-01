@@ -7,8 +7,9 @@
 <body>
 <main id="main" class="container py-5" tabindex="-1">
   <div class="row justify-content-center"><div class="col-md-6 col-lg-4">
-    <div class="card shadow-sm"><div class="card-body p-4">
-      <h1 class="h4 mb-3">Sign in</h1>
+    <div class="card shadow-sm ta-auth-card"><div class="card-body p-4">
+      <div class="ta-auth-mark mb-3"><span class="ta-mark-lg d-inline-block"><th:block th:replace="~{fragments/art :: mark}"></th:block></span></div>
+      <h1 class="h4 mb-3 ta-auth-title">Sign in</h1>
       <div class="alert alert-danger" role="alert" th:if="${param.error}">Wrong username or password.</div>
       <div class="alert alert-success" role="status" th:if="${param.logout}">You have been signed out.</div>
       <form th:action="@{/login}" method="post">

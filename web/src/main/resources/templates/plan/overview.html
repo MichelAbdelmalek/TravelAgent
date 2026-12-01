@@ -2,7 +2,7 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
 <div th:fragment="content" th:with="o=${plan.overview()}">
-  <div th:if="${o == null}" class="alert alert-secondary">No overview is available for this plan.</div>
+  <div th:if="${o == null}" class="alert alert-secondary ta-empty">No overview is available for this plan.</div>
 
   <th:block th:if="${o != null}">
     <div th:each="w : ${o.warnings()}" class="alert d-flex gap-2" th:classappend="${fmt.severityClass(w.severity())}" role="alert">
@@ -15,7 +15,7 @@
       </div>
     </div>
 
-    <div class="mb-4" th:if="${o.summary() != null}" th:utext="${md.toHtml(o.summary())}">Summary</div>
+    <div class="mb-4 ta-lead" th:if="${o.summary() != null}" th:utext="${md.toHtml(o.summary())}">Summary</div>
 
     <th:block th:if="${printView != true}"><th:block th:replace="~{fragments/entry-glance :: glance(true)}"></th:block></th:block>
 
@@ -23,7 +23,7 @@
       <div class="col-lg-6" th:if="${o.resolvedDates() != null}">
         <div class="card section-card h-100"><div class="card-body">
           <h3 class="h6 section-title"><i class="bi bi-calendar-event" aria-hidden="true"></i>Dates</h3>
-          <p class="fs-5 mb-1">
+          <p class="fs-5 mb-1 plan-dates-figure">
             <span th:text="${fmt.date(o.resolvedDates().startDate())}">1 May 2027</span>
             to
             <span th:text="${fmt.date(o.resolvedDates().endDate())}">11 May 2027</span>
@@ -46,7 +46,7 @@
         <div class="card section-card h-100"><div class="card-body">
           <h3 class="h6 section-title"><i class="bi bi-geo-alt" aria-hidden="true"></i>Where you stay</h3>
           <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
+            <table class="table table-sm align-middle mb-0 ta-cityplan">
               <thead><tr><th scope="col">City</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Nights</th></tr></thead>
               <tbody>
                 <tr th:each="c : ${o.cityPlan()}">
@@ -64,8 +64,8 @@
 
     <div class="card section-card mb-4" th:if="${fmt.notEmpty(o.highlights())}">
       <div class="card-body">
-        <h3 class="h6 section-title"><i class="bi bi-stars" aria-hidden="true"></i>Highlights</h3>
-        <ul class="mb-0">
+        <h3 class="h6 section-title"><i class="bi bi-signpost-2" aria-hidden="true"></i>Highlights</h3>
+        <ul class="mb-0 plan-highlights">
           <li th:each="h : ${o.highlights()}" th:text="${h}">Highlight</li>
         </ul>
       </div>

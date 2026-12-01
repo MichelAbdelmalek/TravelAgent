@@ -4,7 +4,7 @@
 <!--/* Tab header: "AI-written, verify" + fixed notice for AI_DRAFT, a neutral "Rule-based" tag otherwise. */-->
 <th:block th:fragment="header(origin, note)">
   <div class="mb-3 ai-header" th:attr="data-origin=${ai.isAiDraft(origin)} ? 'AI_DRAFT' : 'RULES'">
-    <span class="badge text-bg-warning ai-badge" th:if="${ai.isAiDraft(origin)}"><i class="bi bi-stars" aria-hidden="true"></i> <span>AI-written, verify</span></span>
+    <span class="badge text-bg-warning ai-badge" th:if="${ai.isAiDraft(origin)}"><i class="bi bi-pen" aria-hidden="true"></i> <span>AI-written, verify</span></span>
     <span class="badge text-bg-light border rules-badge" th:unless="${ai.isAiDraft(origin)}">Rule-based</span>
     <p class="small mb-0 mt-2" th:if="${ai.isAiDraft(origin)}" th:text="${note}">Notice</p>
   </div>

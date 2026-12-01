@@ -1,0 +1,122 @@
+/* U8 visa tab: visa page, stamps, steps, checklist, live check (PLAN_AMENDMENT_UI.md A4.3.10). Tokens only; logical properties; 4px grid. */
+
+/* 1. legal banner */
+.visa-banner { padding: var(--ta-s-3) var(--ta-s-4); margin-block-end: var(--ta-s-4); color: var(--ta-ink); }
+.visa-banner .bi { font-size: 1.25rem !important; color: var(--ta-danger-ink); line-height: 1.5; }
+
+/* 2. entry at a glance: the visa page */
+.entry-glance { padding: var(--ta-s-5); border-radius: var(--ta-r-lg); background-color: var(--ta-card);
+  background-image: url("img/guilloche.svg"); background-repeat: no-repeat; background-position: right -40px top -40px; background-size: 240px 240px; }
+[dir="rtl"] .entry-glance { background-position: left -40px top -40px; }
+.entry-glance .card-body { padding: 0; background: transparent; }
+.entry-glance .section-title .bi { font-size: var(--ta-fs-18); }
+.entry-glance .entry-row { padding-block: var(--ta-s-3) !important; border-top: 1px solid var(--ta-line) !important; }
+.entry-glance .entry-row > div:first-child { gap: var(--ta-s-2) var(--ta-s-3) !important; }
+.entry-glance .entry-row > div:first-child > .fw-semibold { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; }
+.entry-glance .entry-row > div:first-child > .small { font-size: var(--ta-fs-14); color: var(--ta-ink-2); }
+.entry-glance .entry-badge { display: inline-flex; align-items: center; padding: 6px 10px; font-size: var(--ta-fs-14); line-height: 1.43; font-weight: 500;
+  border-radius: var(--ta-r-sm); border: 2px solid currentColor; }
+.entry-glance .entry-free { box-shadow: inset 0 0 0 2px var(--ta-ok-wash), inset 0 0 0 3px currentColor; }
+.entry-glance .entry-voa { box-shadow: inset 0 0 0 2px var(--ta-sea-wash), inset 0 0 0 3px currentColor; }
+.entry-glance .entry-evisa { box-shadow: inset 0 0 0 2px var(--ta-info-wash), inset 0 0 0 3px currentColor; }
+.entry-glance .entry-visa { box-shadow: inset 0 0 0 2px var(--ta-danger-wash), inset 0 0 0 3px currentColor; }
+.entry-glance .entry-unknown { box-shadow: inset 0 0 0 2px var(--ta-neutral-wash), inset 0 0 0 3px currentColor; }
+.entry-glance .entry-noadm { border-color: var(--ta-noadm-bg); box-shadow: inset 0 0 0 2px var(--ta-noadm-bg), inset 0 0 0 3px rgba(255, 255, 255, .6); }
+.entry-glance .entry-origin { font-size: 13px; line-height: 18px; color: var(--ta-ink-2); margin-block-start: var(--ta-s-2) !important; }
+.entry-glance .entry-origin .badge { margin-inline-end: var(--ta-s-1); }
+.entry-glance .entry-origin span:not(.badge):not(.link-domain) { font-family: var(--ta-font-mono); font-size: var(--ta-fs-12); color: var(--ta-ink-3); }
+.entry-glance .entry-origin .text-body-secondary { font-family: var(--ta-font-sans); font-size: 13px; color: var(--ta-ink-2) !important; }
+.entry-glance .nat-chip { padding: 2px var(--ta-s-2); border-radius: var(--ta-r-sm); background: var(--ta-raised); font-size: 13px; line-height: 20px; margin-block-end: var(--ta-s-1); }
+.entry-glance .nat-chip.nat-best { background: var(--ta-accent-wash); outline: 0; border: 1px solid var(--ta-accent); }
+.nat-chip .entry-badge { border: 0; box-shadow: none; padding: 2px var(--ta-s-2); font-size: var(--ta-fs-12); line-height: 16px; }
+.entry-glance .entry-checker, .entry-glance .entry-row > .small { font-size: 13px; line-height: 18px; }
+.entry-glance .bi-exclamation-triangle { color: var(--ta-warn-ink) !important; }
+@media (min-width: 768px) {
+  .entry-row > div:first-child > .entry-badge { transform: rotate(-2deg); }
+}
+
+/* 3. notices */
+.visa-notices .alert { padding: var(--ta-s-2) var(--ta-s-3) !important; font-size: var(--ta-fs-14); }
+
+/* 4. confidence + summary */
+.visa-pane-confidence, .plan-pane .d-flex > .small.text-body-secondary { font-size: 13px; color: var(--ta-ink-2) !important; }
+
+/* 5. requirement per traveler */
+.bi-check-circle-fill.text-success { color: var(--ta-ok-ink) !important; }
+.bi-x-circle-fill.text-danger { color: var(--ta-danger-ink) !important; }
+
+/* 6. where and how to apply */
+.section-card dl.row > dt, .section-card dl.row > dd { padding-block: var(--ta-s-2); margin: 0; border-top: 1px solid var(--ta-line); }
+.section-card dl.row > dt:first-of-type, .section-card dl.row > dt:first-of-type + dd { border-top: 0; }
+.section-card dl.row > dt { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--ta-ink-2); }
+.section-card dl.row > dd { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink); }
+@media (max-width: 575.98px) { .section-card dl.row > dd { border-top: 0; padding-block-start: 0; } }
+.channel-unconfirmed { font-size: var(--ta-fs-14); }
+.visa-candidates ul, .visa-candidates .small { font-size: 13px; }
+
+/* 7. step by step: stops on a dotted route */
+.ta-steps { position: relative; counter-reset: section; padding-inline-start: 0; }
+.ta-steps::before { content: ""; position: absolute; inset-block: 12px; inset-inline-start: 11px; width: 2px; background: var(--ta-route-v); }
+.ta-steps > .list-group-item { position: relative; display: block !important; padding: 0 0 var(--ta-s-5) 40px; border: 0; background: transparent; }
+[dir="rtl"] .ta-steps > .list-group-item { padding: 0 40px var(--ta-s-5) 0; }
+.ta-steps > .list-group-item:last-child { padding-block-end: 0; }
+.ta-steps > .list-group-item::before { content: counter(section); counter-increment: section; position: absolute; inset-inline-start: 0; inset-block-start: 0;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; margin: 0; border-radius: 50%;
+  border: 1px solid var(--ta-line-strong); background: var(--ta-card); color: var(--ta-ink);
+  font-family: var(--ta-font-mono); font-size: var(--ta-fs-12); line-height: 16px; font-weight: 500; }
+.ta-steps > .list-group-item > strong { font-size: 15px; line-height: 22px; font-weight: 500; }
+
+/* 8. visa timeline */
+.visa-timeline .timeline > li > div:nth-child(2) { font-size: var(--ta-fs-14); line-height: 1.43; }
+.visa-timeline .is-overdue .time-label { color: var(--ta-danger-ink); }
+
+/* 9. documents checklist */
+.visa-checklist > p.small { font-size: 13px; line-height: 18px; color: var(--ta-ink-2) !important; }
+.visa-cl-tabs .nav-link { height: 40px; padding-block: 0; }
+.visa-cl-tabs .badge { font-family: var(--ta-font-mono); }
+.visa-checklist .section-card .section-title.h6 { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; }
+.visa-checklist .doc-item { min-height: 44px; padding: 10px 0; border-color: var(--ta-line); background: transparent; }
+.visa-checklist .doc-item .doc-check { margin: 0; padding-inline: var(--ta-s-2); }
+.visa-checklist .doc-item:has(.visa-doc:checked) { background: var(--ta-raised); }
+.visa-doc { width: 20px; height: 20px; margin-block-start: 2px; accent-color: var(--ta-accent); }
+.visa-doc:checked { background-color: var(--ta-accent); border-color: var(--ta-accent); }
+.visa-checklist .doc-name { font-size: var(--ta-fs-16); line-height: 1.375; font-weight: 500; }
+.visa-checklist .doc-item .d-block.small { font-size: var(--ta-fs-14); line-height: 1.43; color: var(--ta-ink); }
+.visa-checklist .doc-item .d-block.small.text-body-secondary, .visa-checklist .doc-item .prepare-tips { font-size: 13px; line-height: 18px; color: var(--ta-ink-2) !important; }
+.visa-fact { font-size: 13px; line-height: 18px; }
+.visa-fact .fact-date { font-family: var(--ta-font-mono); font-size: var(--ta-fs-12); color: var(--ta-ink-3); }
+
+/* 10. processing time, fees */
+.visa-pane-figure, .plan-pane .card .fs-5 { font-size: var(--ta-fs-28) !important; line-height: 2rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ta-ink); }
+.plan-pane .card p.small { font-size: var(--ta-fs-14); line-height: 1.43; }
+.plan-pane .card td.text-nowrap { font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* 11. funds */
+.visa-funds dl.row.small { font-size: var(--ta-fs-14); }
+.visa-funds p.small { font-size: 13px; line-height: 18px; }
+
+/* 12. file tips, extra items, official notices */
+.visa-file-tips .list-group-item, .visa-extra-items .list-group-item { padding: var(--ta-s-3) 0; background: transparent; border-color: var(--ta-line); border-inline: 0; border-radius: 0; }
+.visa-file-tips .list-group-item > strong { font-size: 15px; line-height: 22px; font-weight: 500; }
+.visa-explanation { font-size: var(--ta-fs-14); line-height: 1.43; }
+.visa-official-notices ul { padding-inline-start: var(--ta-s-5); }
+
+/* 13. live source check */
+.visa-live li { padding-block: var(--ta-s-2); border-top: 1px solid var(--ta-line); font-size: var(--ta-fs-14); }
+.visa-live li:first-child { border-top: 0; }
+.visa-live .badge.text-bg-light { font-family: var(--ta-font-mono); background: transparent !important; border: 1px solid var(--ta-line-strong) !important; }
+.visa-live li > .text-body-secondary { display: block; font-size: 13px; line-height: 18px; color: var(--ta-ink-2) !important; }
+
+/* 14. sources, attribution, kb, disclaimer */
+.visa-attribution, .visa-kb { font-size: 13px; line-height: 18px; color: var(--ta-ink-3) !important; }
+.plan-pane .fst-italic { font-style: normal; font-size: 13px; line-height: 18px; color: var(--ta-ink-3) !important; }
+
+@media (max-width: 575.98px) {
+  .entry-glance { padding: var(--ta-s-4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-row > div:first-child > .entry-badge { transform: none; }
+}
+@media (forced-colors: active) {
+  .entry-glance .entry-badge { border: 2px solid CanvasText; box-shadow: none; }
+}
