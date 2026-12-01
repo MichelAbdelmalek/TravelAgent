@@ -75,7 +75,7 @@ audit: ## dependency audits (in containers)
 
 lock: ## regenerate fully pinned, hashed agent/requirements.txt (in a container)
 	docker run --rm -v "$(REPO)/agent":/work -w /work python:3.12.8-slim-bookworm \
-	  sh -c "pip install -q uv && uv pip compile pyproject.toml --generate-hashes -o requirements.txt"
+	  sh -c "pip install -q uv && uv pip compile pyproject.toml -c lock-constraints.txt --generate-hashes -o requirements.txt"
 
 hmac-vectors: ## generate contracts/test-vectors/hmac.json shared by Java & Python tests
 	docker run --rm --network none -v "$(REPO)":/repo -w /repo python:3.12.8-slim-bookworm \
