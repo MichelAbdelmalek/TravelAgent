@@ -26,6 +26,8 @@ ALLOWED_EXTRA = (
     "items_kept",
     "items_dropped",
     "seconds",
+    # names only (never values): environment variables that refused startup
+    "variables",
 )
 
 

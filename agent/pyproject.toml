@@ -51,11 +51,25 @@ line-length = 110
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S"]
+select = ["E", "F", "I", "B", "UP", "S", "TID"]
 ignore = ["S101", "B008", "E501"]  # long prompt strings and URLs; formatter handles code
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Telemetry-off policy (PLAN_AMENDMENT_LANGGRAPH A3.4). Only text `draw_mermaid()` is allowed (tests/docs): the
+# `draw_mermaid_png` renderer calls a remote service and is also rejected by tests/test_no_telemetry.py.
+"langsmith".msg = "LangSmith tracing is banned; only tests/test_no_telemetry.py may import it."
+"langchain".msg = "Only langgraph and langchain-core are allowed from the LangChain family."
+"langchain_community".msg = "Only langgraph and langchain-core are allowed from the LangChain family."
+"langchain_openai".msg = "Use the project's LLMClient, not a LangChain chat-model wrapper."
+"langchain_ollama".msg = "Use the project's LLMClient, not a LangChain chat-model wrapper."
+"langgraph_sdk".msg = "The LangGraph SDK is a remote-platform client and is banned."
+"langgraph.checkpoint".msg = "No checkpointer at all (A3.6): jobs are in memory and PII-free state is not persisted."
+"langgraph.prebuilt".msg = "No prebuilt agents (create_react_agent etc.): the project's own agent runtime stays."
+"langchain_core.tracers".msg = "Tracers are banned (telemetry off)."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "S104"]
+"tests/test_no_telemetry.py" = ["TID251"]
 
 [tool.mypy]
 python_version = "3.12"
