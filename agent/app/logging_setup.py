@@ -28,6 +28,11 @@ ALLOWED_EXTRA = (
     "seconds",
     # names only (never values): environment variables that refused startup
     "variables",
+    # graph node transitions (node name and enum outcome only)
+    "node",
+    "outcome",
+    # model tags are configuration, not personal data
+    "model",
 )
 
 

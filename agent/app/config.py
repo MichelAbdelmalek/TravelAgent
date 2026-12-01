@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     llm_model_planner: str = "qwen3:4b-instruct-2507-q4_K_M"
     llm_model_specialist: str = "qwen3:4b-instruct-2507-q4_K_M"
     llm_model_synth: str = "qwen3:4b-instruct-2507-q4_K_M"
+    # Per-task model routing (A3.5). LLM_TASK_MODELS is a JSON object {task: [model, fallback, ...]} (empty = every task
+    # uses its LLM_MODEL_* role variable, i.e. the single tested model). Only tags in LLM_APPROVED_MODELS are allowed
+    # (empty = the union of the three role variables) and only those are ever pulled by scripts/pull-models.sh.
+    llm_task_models: str = ""
+    llm_approved_models: str = ""
+    llm_model_swap_s: float = Field(default=15.0, ge=0.0)  # measured model load time (seed until `make bench-tasks`)
     llm_timeout_s: float = 240.0  # per call (CPU profile)
     llm_temperature: float = 0.2
     llm_max_output_tokens: int = 6000  # ceiling for agentic tool loops; hybrid steps pass their own cap
@@ -355,6 +361,25 @@ class Settings(BaseSettings):
             if not any(host_matches(host, a) for a in allowed):
                 raise ValueError(f"{name} host is not in secondary_sources nor PLACE_VERIFY_SELF_HOSTS")
         return self
+
+    @model_validator(mode="after")
+    def _model_routing(self) -> Settings:
+        from app.llm.routing import validate_routing  # local import: routing imports the agent runtime
+
+        validate_routing(self)
+        return self
+
+    @property
+    def approved_models(self) -> list[str]:
+        from app.llm.routing import approved_models
+
+        return approved_models(self)
+
+    @property
+    def task_models(self) -> dict[str, list[str]]:
+        from app.llm.routing import parse_task_models
+
+        return parse_task_models(self.llm_task_models)
 
     @property
     def enrich_steps(self) -> list[str]:

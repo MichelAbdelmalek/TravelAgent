@@ -647,9 +647,13 @@ class Enricher:
         *,
         schema: dict[str, Any] | None = None,
     ) -> str | None:
-        """Deadline check, one call, EWMA update. Returns None if the step was skipped."""
+        """Deadline check, one call, EWMA update. Returns None if the step was skipped.
+        The model comes from the router (task = step name): the first available rung of the step's ladder; with the
+        default config that is `LLM_MODEL_SYNTH`, as before routing existed."""
+        router = self.ctx.router
+        await router.refresh_if_due()
         prompt_tokens = estimate_tokens(system) + estimate_tokens(user)
-        decision = self.sched.decide(prompt_tokens, max_tokens)
+        decision = self.sched.decide(prompt_tokens, max_tokens, router.primary(step))
         if not decision.run:
             logger.info(
                 "llm_step_skipped",
@@ -659,20 +663,23 @@ class Enricher:
         trace = RunTrace()
         started = time.monotonic()
         timeout = max(1.0, min(self.sched.budget_s(), 2 * decision.estimate_s + 15.0, self.settings.llm_timeout_s))
-        text = await asyncio.wait_for(
-            self.ctx.runtime.complete_text(
-                model=self.settings.llm_model_synth,
+        used: list[str] = []
+
+        async def attempt(model: str) -> str:
+            used.append(model)
+            return await self.ctx.runtime.complete_text(
+                model=model,
                 system=system,
                 user_content=user,
                 max_tokens=max_tokens,
                 trace=trace,
                 json_schema=schema,
                 schema_name=step.lower(),
-            ),
-            timeout,
-        )
+            )
+
+        text = await asyncio.wait_for(router.call(step, attempt), timeout)
         secs = time.monotonic() - started
-        self.sched.observe(trace.input_tokens or prompt_tokens, trace.output_tokens, secs)
+        self.sched.observe(trace.input_tokens or prompt_tokens, trace.output_tokens, secs, used[-1] if used else None)
         self._last_usage = (trace.input_tokens or prompt_tokens, trace.output_tokens, secs)
         return text
 
