@@ -10,6 +10,7 @@ specialist section was requested). Conditional edges are plain functions of the 
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from app.orchestration.enrich import TAB_STEPS
 from app.orchestration.graph import nodes as N
@@ -33,11 +34,12 @@ def route_mode(state: PlanGraphState) -> str:
     return BRIEF_DET  # agentic joins in T37
 
 
-def fan_out(state: PlanGraphState) -> list[str]:
-    """One superstep with every selected specialist; straight to the budget join when there is none."""
+def fan_out(state: PlanGraphState) -> list[Send] | str:
+    """One superstep with every selected specialist, started in the classic SPECIALISTS order (Send packets keep their
+    order, whereas plain node names are scheduled alphabetically); straight to the budget join when there is none."""
     selected = set(state.get("selected", []))
-    names = [name for sec, name in N.SELECTED_SECTION_TO_NODE.items() if sec.value in selected]
-    return names or [BUDGET]
+    sends = [Send(name, state) for sec, name in N.SELECTED_SECTION_TO_NODE.items() if sec.value in selected]
+    return sends or BUDGET
 
 
 def route_after_overview(state: PlanGraphState) -> str:
