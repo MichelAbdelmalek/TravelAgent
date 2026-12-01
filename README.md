@@ -103,7 +103,7 @@ Last verified 2026-12-01 on an Apple M2 Mac, Docker Desktop (about 9.7 GiB RAM, 
 - **FX:** `FX_API_BASE_URL=https://api.frankfurter.dev/v1` (the old `.app` host now redirects).
 - **Search:** SearXNG uses Brave, Bing, Yahoo and Wikipedia. DuckDuckGo and Google answer CAPTCHA or access denied to scripted use and are disabled; we never try to bypass that.
 - **Known limits:** AI-written itinerary, restaurants and hotels can name places that do not exist (each is badged and has verify links). The diet check is best-effort. Cost tables are rough. Mobile layout has not been checked by eye.
-- **Security audit (2026-12-01):** `pip-audit` reports 7 advisories in `starlette 0.41.3` (fixed in 0.47.2 to 1.3.1 depending on the advisory); the bump is pending and needs a matching FastAPI upgrade. The Java audit (`mvn -Paudit verify`) did not run because `make audit` stops at the first failure.
+- **Security audit (2026-12-01):** the 7 starlette advisories are fixed by `fastapi==0.133.1` + `starlette==1.10.0` (pydantic unchanged); `pip-audit -r requirements.txt` reports no known vulnerabilities, 725 Python tests pass, ruff and mypy are clean. The Java OWASP dependency-check (`mvn -Paudit verify`) compiles and passes its 148 tests, but the NVD database download without an API key is very slow (about 2.5 hours); set an NVD API key and rerun `make audit` to get the Java report.
 - **Plans live in the agent's memory:** restarting or recreating the `agent` container loses plans in progress (the page then says the plan expired). Plans are kept for `JOB_TTL_SECONDS`.
 - **Not done yet:** LangGraph orchestration (see `PLAN_AMENDMENT_LANGGRAPH.md`; planned on a separate branch), hash-locked Python dependencies (`make lock`), and a clean `make audit` report.
 
