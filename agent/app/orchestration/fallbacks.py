@@ -224,9 +224,10 @@ def hotels_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomain
 
 
 HYBRID_VISA_SUMMARY = (
-    "Entry requirements are not interpreted automatically on this setup. Use the official sources and "
-    "search links below, and verify the visa rules for your passport and residence at the official "
-    "source (embassy, consulate or the government portal) before booking."
+    "We could not confirm whether you need a visa, because the curated visa data is not available on this setup. "
+    "Use the official sources and links below and verify the visa rules for your passport and residence at the "
+    "official source (embassy, consulate or the government portal) before booking. "
+    "The app gives guidance, not legal advice, and cannot promise a visa."
 )
 
 
@@ -247,8 +248,8 @@ def visa_fallback(
         residence_country=res,
         summary=summary
         or (
-            "The visa assistant could not determine the entry requirements automatically. "
-            "Check the official portal and the embassy or authorized visa center before booking."
+            "We could not confirm the entry requirements. Check the official portal and the embassy or authorized "
+            "visa center and verify them before booking. The app gives guidance, not legal advice, and cannot promise a visa."
         ),
         per_traveler=[
             TravelerVisa(

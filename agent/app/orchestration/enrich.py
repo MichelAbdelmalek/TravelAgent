@@ -3,7 +3,7 @@ the SYNTH overview text and FLIGHTS_SUMMARY.
 
 Each step is one short single-shot call: no tools, no fetched page text in the prompt, structured output requested
 with the step's JSON schema, output validated, URLs and markup stripped, deterministic content kept on any failure.
-Steps run in LLM_ENRICH_STEPS order (default ITINERARY, DINING, SYNTH, FLIGHTS_SUMMARY, HOTELS), each only if the
+Steps run in LLM_ENRICH_STEPS order (default ITINERARY, VISA_EXPLAIN, DINING, SYNTH, FLIGHTS_SUMMARY, HOTELS), each only if the
 deadline scheduler says it can finish and the LLM phase cutoff has not passed. After LLMUnreachable the remaining
 steps are skipped; two invalid outputs in a row skip the remaining tab steps (MODEL_UNRELIABLE).
 A validated tab is handed to `on_section` right away so the orchestrator stores it before the next step starts.
@@ -16,6 +16,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from app.agents.base import AgentContext
@@ -32,7 +33,7 @@ from app.models.sections import (
     ItinerarySection,
     VisaSection,
 )
-from app.orchestration import fallbacks, tabs
+from app.orchestration import fallbacks, tabs, visa_explain
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
 from app.orchestration.synthesizer import (
     build_flights_summary_prompt,
@@ -48,14 +49,16 @@ logger = logging.getLogger(__name__)
 
 STEP_SYNTH = "SYNTH"
 STEP_FLIGHTS_SUMMARY = "FLIGHTS_SUMMARY"
+STEP_VISA_EXPLAIN = visa_explain.STEP_NAME
 STEP_ITINERARY = tabs.STEP_ITINERARY
 STEP_DINING = tabs.STEP_DINING
 STEP_HOTELS = tabs.STEP_HOTELS
 TAB_STEPS = tabs.TAB_STEPS
-KNOWN_STEPS = (STEP_ITINERARY, STEP_DINING, STEP_SYNTH, STEP_FLIGHTS_SUMMARY, STEP_HOTELS)
+KNOWN_STEPS = (STEP_ITINERARY, STEP_VISA_EXPLAIN, STEP_DINING, STEP_SYNTH, STEP_FLIGHTS_SUMMARY, STEP_HOTELS)
 
 CODE_SYNTH_RULE_BASED = "OVERVIEW_RULE_BASED"
 CODE_FLIGHTS_RULE_BASED = "FLIGHTS_SUMMARY_RULE_BASED"
+CODE_VISA_EXPLAIN_RULE_BASED = "VISA_EXPLAIN_RULE_BASED"
 CODE_STEP_SKIPPED = "LLM_STEP_SKIPPED"
 CODE_AI_UNAVAILABLE = "AI_SUMMARY_UNAVAILABLE"
 CODE_MODEL_UNRELIABLE = "MODEL_UNRELIABLE"
@@ -65,6 +68,7 @@ CODE_MODEL_UNRELIABLE_REASON = "MODEL_UNRELIABLE"  # tab_reasons value for a ste
 _SKIP_MESSAGES = {
     STEP_SYNTH: "The AI overview was skipped because there was not enough time left; the rule-based overview is shown.",
     STEP_FLIGHTS_SUMMARY: "The AI flight explanation was skipped because there was not enough time left; the rule-based text is shown.",
+    STEP_VISA_EXPLAIN: "The AI document-pack summary was skipped because there was not enough time left; the rule-based text is shown.",
     STEP_ITINERARY: "The AI itinerary was skipped because there was not enough time left; the search links are shown.",
     STEP_DINING: "The AI food ideas were skipped because there was not enough time left; the search links are shown.",
     STEP_HOTELS: "The AI area suggestions were skipped because there was not enough time left; the search links are shown.",
@@ -91,6 +95,11 @@ _AI_WRITTEN = {
         "prices with the search links.",
     ),
 }
+_AI_WRITTEN[STEP_VISA_EXPLAIN] = (
+    "VISA_EXPLAIN_AI_WRITTEN",
+    "The document-pack summary was written by an AI model from the checklist facts. It is not verified: "
+    "confirm every item on the official source. The consulate decides and nothing here promises a visa.",
+)
 _RULE_BASED_TAB = {
     STEP_ITINERARY: ("ITINERARY_RULE_BASED", "itinerary"),
     STEP_DINING: ("DINING_RULE_BASED", "food"),
@@ -126,6 +135,7 @@ class EnrichResult:
     warnings: list[Warning_] = field(default_factory=list)
     ai_overview: bool = False
     ai_flights_summary: bool = False
+    ai_visa_explain: bool = False
     ai_tabs: set[str] = field(default_factory=set)
     tab_reasons: dict[str, str] = field(default_factory=dict)  # step -> reject reason (enum strings only)
     itinerary_rule_days: list[int] = field(default_factory=list)  # days of a partial AI itinerary that stay rule-based
@@ -167,6 +177,8 @@ class Enricher:
         flights = sections.get(Section.FLIGHTS)
         flights = flights if isinstance(flights, FlightSection) else None
         has_flights_text = flights is not None and bool(flights.picks_summary)
+        visa0 = sections.get(Section.VISA)
+        has_visa_docs = Section.VISA in req.options.sections and isinstance(visa0, VisaSection) and bool(visa0.documents)
         wanted = req.options.sections
         enabled_tabs = [s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted]
 
@@ -184,6 +196,10 @@ class Enricher:
                     continue
                 if step == STEP_FLIGHTS_SUMMARY and not has_flights_text:
                     continue  # nothing to explain
+                if step == STEP_VISA_EXPLAIN and not has_visa_docs:
+                    continue  # nothing to explain (no checklist items)
+                if step == STEP_VISA_EXPLAIN and res.model_unreliable:
+                    continue
                 if is_tab and res.model_unreliable:
                     res.tab_reasons[step] = CODE_MODEL_UNRELIABLE_REASON
                     continue
@@ -198,6 +214,8 @@ class Enricher:
                     elif step == STEP_FLIGHTS_SUMMARY:
                         assert flights is not None
                         outcome = await self._flights_summary(req, flights, res)
+                    elif step == STEP_VISA_EXPLAIN:
+                        outcome = await self._visa_explain(req, sections, job_warnings, res, on_section)
                     else:
                         outcome = await self._tab(step, req, brief, sections, res, on_section, usd_per_unit)
                 except LLMUnreachable:
@@ -246,6 +264,16 @@ class Enricher:
                         severity=Severity.MEDIUM,
                         code=CODE_ITINERARY_PARTIAL,
                         message=f"Some days of the itinerary are rule-based search links, not AI-written (day {days}).",
+                    )
+                )
+        if has_visa_docs and STEP_VISA_EXPLAIN in self.settings.enrich_steps:
+            if res.ai_visa_explain:
+                w.append(ai_written_warning(STEP_VISA_EXPLAIN))
+            else:
+                w.append(
+                    Warning_(
+                        severity=Severity.INFO, code=CODE_VISA_EXPLAIN_RULE_BASED,
+                        message="The document-pack summary is rule-based (no AI text).",
                     )
                 )
         if not res.ai_overview:
@@ -498,6 +526,40 @@ class Enricher:
             return OUTCOME_INVALID
         res.overview = Overview(title=ov.title, summary=ov.summary, highlights=list(ov.highlights) or res.overview.highlights)
         res.ai_overview = True
+        return OUTCOME_VALID
+
+    async def _visa_explain(
+        self, req: PlanRequest, sections: dict[Section, object], job_warnings: list[Warning_], res: EnrichResult,
+        on_section: SectionCallback | None,
+    ) -> str:
+        """One short JSON-schema call: 'Your document pack' from server-built facts. Any failed check keeps the rule text."""
+        visa = sections.get(Section.VISA)
+        if not isinstance(visa, VisaSection):
+            return OUTCOME_SKIPPED
+        facts = visa_explain.explain_facts(visa, req, [w.code for w in job_warnings])
+        if facts is None:
+            return OUTCOME_SKIPPED
+        system, user = visa_explain.build_prompt(req, facts, date.today().isoformat())
+        text = await self._call(
+            STEP_VISA_EXPLAIN, system, user, self.settings.visa_explain_max_tokens, schema=visa_explain.explain_schema()
+        )
+        if text is None:
+            return OUTCOME_SKIPPED
+        res.steps_run.append(STEP_VISA_EXPLAIN)
+        verdict = visa_explain.validate(text, facts)
+        tin, tout, secs = self._last_usage
+        logger.info(  # enum reason and counts only: never the prompt or the output
+            "visa_explain_generated",
+            extra={"event": "visa_explain_generated", "step": STEP_VISA_EXPLAIN, "ok": verdict.ok, "reason": verdict.reason,
+                   "input_tokens": tin, "output_tokens": tout, "seconds": round(secs, 1)},
+        )
+        if not verdict.ok:
+            return OUTCOME_INVALID
+        new = visa_explain.apply(visa, verdict)
+        sections[Section.VISA] = new
+        res.ai_visa_explain = True
+        if on_section is not None:
+            on_section(Section.VISA, new, [], ai_written_warning(STEP_VISA_EXPLAIN))
         return OUTCOME_VALID
 
     async def _flights_summary(self, req, flights: FlightSection, res: EnrichResult) -> str:

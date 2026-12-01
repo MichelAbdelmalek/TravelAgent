@@ -15,6 +15,7 @@ from app.models.common import (
     SectionStatus,
     Severity,
     Source,
+    TimelineKind,
     Warning_,
 )
 from app.models.request import PlanRequest
@@ -109,6 +110,31 @@ def visa_lead(req: PlanRequest, brief: TripBrief, visa: VisaSection | None, toda
     return warnings, items, max(due, today)
 
 
+def visa_timeline_items(visa: VisaSection | None, start: date, today: date, existing: list[TimelineItem]) -> list[TimelineItem]:
+    """Dated visa steps (A3.4.3) merged into the checklist timeline with category VISA, de-duplicated by task and date."""
+    if visa is None or not visa.timeline:
+        return []
+    needers = [t.traveler_ref for t in visa.per_traveler if t.requirement in _VISA_LEAD_REQ or t.requirement == Requirement.UNKNOWN]
+    link = visa.application.appointment_link or visa.application.application_form_link if visa.application else None
+    seen = {(i.category, i.due_date) for i in existing} | {i.task for i in existing}
+    out: list[TimelineItem] = []
+    for it in visa.timeline:
+        if it.kind == TimelineKind.TRAVEL or (it.kind == TimelineKind.EARLIEST and it.date <= today):
+            continue  # the window already opened; the travel day is not a visa task
+        due = max(it.date, today)
+        task = f"Visa: {it.label}"[:200]
+        if task in seen or (TimelineCategory.VISA, due) in seen:
+            continue
+        seen.add(task)
+        out.append(
+            TimelineItem(
+                due_date=due, relative=f"T-{max(0, (start - due).days)}d", task=task, category=TimelineCategory.VISA,
+                traveler_refs=needers, link=link if it.kind != TimelineKind.EARLIEST else None,
+            )
+        )
+    return out
+
+
 def deterministic_timeline(
     req: PlanRequest, brief: TripBrief, visa: VisaSection | None, passport_warn: bool, today: date
 ) -> tuple[list[Warning_], list[TimelineItem]]:
@@ -118,6 +144,7 @@ def deterministic_timeline(
         return f"T-{max(0, (start - d).days)}d"
 
     warnings, items, visa_due = visa_lead(req, brief, visa, today)
+    items.extend(visa_timeline_items(visa, start, today, items))
     if passport_warn:
         items.append(
             TimelineItem(due_date=today, relative=rel(today), task="Check passport validity now", category=TimelineCategory.DOCUMENTS)

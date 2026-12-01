@@ -1,16 +1,27 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel
 
-from app.agents.base import BaseSpecialist, base_payload, traveler_payload
+from app.agents.base import BaseSpecialist, SpecialistResult, base_payload, traveler_payload
 from app.agents.trace import RunTrace
 from app.models.brief import TripBrief
-from app.models.common import AgentName, Confidence, LinkKind, Section, Source, Trust
+from app.models.common import (
+    AgentName,
+    Confidence,
+    DocGroup,
+    DocStatus,
+    LinkKind,
+    Section,
+    Source,
+    Trust,
+    Warning_,
+)
 from app.models.request import PlanRequest
 from app.models.result import VISA_DISCLAIMER
-from app.models.sections import Requirement, TravelerVisa, VisaApplication, VisaSection
+from app.models.sections import RequiredDocument, Requirement, TravelerVisa, VisaApplication, VisaSection
 from app.services.link_policy import classify, make_link
 from app.services.visa_scope import OTHER_COUNTRY, filter_by_scope, scope_of
 from app.tools.registry import ToolSpec
@@ -67,6 +78,12 @@ class VisaAgent(BaseSpecialist):
             "schengen_main": brief.schengen_main_destination,
         }
 
+    async def run(self, req: PlanRequest, brief: TripBrief, progress: Callable[[str], None] | None = None) -> SpecialistResult:
+        self._kb_warnings: list[Warning_] = []
+        res = await super().run(req, brief, progress=progress)
+        res.warnings.extend(self._kb_warnings)
+        return res
+
     def finalize(self, draft: BaseModel, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> BaseModel:
         assert isinstance(draft, VisaSection)
         official = self.ctx.official
@@ -89,6 +106,7 @@ class VisaAgent(BaseSpecialist):
         draft.steps = sorted(draft.steps, key=lambda s: s.order)[:15]
         draft.fees = draft.fees[:15]
         draft.documents = draft.documents[:40]
+        self._merge_kb(draft, trace, req, brief)
         # curated official portal as a safe default
         portal = official.portals.get(req.destination.country)
         if portal:
@@ -107,3 +125,65 @@ class VisaAgent(BaseSpecialist):
                 if len(draft.sources) >= 8:
                     break
         return draft
+
+    def _merge_kb(self, draft: VisaSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> None:
+        """Agentic mode: the curated KB output (classification, checklist, fees, timeline, tips) wins; whatever the model
+        wrote without a KB or fetched fact is kept but capped: documents are VERIFY, requirements are LOW confidence."""
+        from app.orchestration.hybrid import (
+            build_kb_section,  # local import: hybrid imports the agents package
+        )
+
+        official = self.ctx.official
+        found = [(u, t) for u, t in trace.sources.items() if classify(u, official) in (Trust.GOVERNMENT, Trust.AUTHORIZED_PROVIDER)]
+        kb, kb_warnings = build_kb_section(req, brief, official, trace, found=found, settings=self.ctx.settings)
+        self._kb_warnings = kb_warnings
+        by_ref = {t.traveler_ref: t for t in kb.per_traveler}
+        merged: list[TravelerVisa] = []
+        for t in draft.per_traveler:
+            k = by_ref.get(t.traveler_ref)
+            if k is None:
+                merged.append(t)
+            elif k.requirement is not Requirement.UNKNOWN or k.fact is not None:
+                merged.append(k)  # a curated or live fact wins over the model
+            else:
+                merged.append(
+                    k.model_copy(update={
+                        "requirement": t.requirement, "visa_type": t.visa_type, "max_stay": t.max_stay, "basis": t.basis,
+                        "confidence": Confidence.LOW,
+                        "notes": "Reported by the AI assistant without an official source on file: verify. " + (k.notes or ""),
+                    })
+                )
+        draft.per_traveler = merged
+        known = {d.name.strip().lower() for d in kb.documents}
+        extra = [
+            RequiredDocument(name=d.name, required=False, applies_to=d.applies_to, detail=d.detail, group=DocGroup.OTHER, status=DocStatus.VERIFY)
+            for d in draft.documents
+            if d.name.strip().lower() not in known
+        ]
+        draft.documents = [*kb.documents, *extra][:40]
+        if kb.fees:
+            draft.fees = kb.fees
+        else:  # model-written fees have no source on file: keep them, labelled
+            for f in draft.fees:
+                f.note = ("AI-reported, verify on the official page. " + (f.note or "")).strip()
+        if kb.processing_time is not None:
+            draft.processing_time = kb.processing_time
+        if kb.steps and any(st.fact is not None for st in kb.steps):
+            draft.steps = kb.steps
+        draft.timeline, draft.tips, draft.funds_check = kb.timeline, kb.tips, kb.funds_check
+        draft.extra_official_items, draft.entry_data, draft.kb_version = kb.extra_official_items, kb.entry_data, kb.kb_version
+        draft.explanation, draft.content_origin = kb.explanation, kb.content_origin
+        app = draft.application or VisaApplication()
+        if kb.application is not None:
+            app.candidates, app.channel_confirmed = kb.application.candidates, kb.application.channel_confirmed
+            if kb.application.channel_confirmed:
+                app.channel, app.provider_name, app.appointment_link = kb.application.channel, kb.application.provider_name, kb.application.appointment_link
+            app.application_form_link = app.application_form_link or kb.application.application_form_link
+            app.official_info_link = app.official_info_link or kb.application.official_info_link
+            app.jurisdiction_note = app.jurisdiction_note or kb.application.jurisdiction_note
+        draft.application = app
+        if kb.documents or any(t.requirement is not Requirement.UNKNOWN for t in kb.per_traveler):
+            draft.summary = kb.summary
+            draft.confidence = kb.confidence
+        else:
+            draft.confidence = Confidence.LOW

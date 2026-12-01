@@ -100,7 +100,10 @@ async def test_visa_agent_fills_missing_travelers_with_unknown(env):
     res = await VisaAgent(ctx).run(req, brief)
     refs = [t.traveler_ref for t in res.section_model.per_traveler]
     assert refs == ["t1", "t2"]
-    assert all(t.requirement.value == "UNKNOWN" for t in res.section_model.per_traveler)
+    # V8: the model wrote nothing, so the curated KB decides. The bundled LB entry is a draft: LOW confidence, items VERIFY.
+    assert all(t.requirement.value in ("VISA_REQUIRED", "UNKNOWN") for t in res.section_model.per_traveler)
+    assert all(t.confidence.value == "LOW" for t in res.section_model.per_traveler)
+    assert {d.status.value for d in res.section_model.documents} <= {"VERIFY"}
     assert res.section_model.disclaimer.startswith("Not legal or immigration advice")
 
 

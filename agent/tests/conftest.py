@@ -37,6 +37,19 @@ def frozen_time():
         yield
 
 
+@pytest.fixture(autouse=True)
+def no_live_visa_research(monkeypatch):
+    """The visa builder checks official pages live on every request; tests never touch the network, so the live
+    research is replaced by an empty result unless a test patches `hybrid.research_visa_sources` itself."""
+    from app.orchestration import hybrid
+    from app.tools.visa_research import VisaResearchResult
+
+    async def _stub(*args, **kwargs):
+        return VisaResearchResult()
+
+    monkeypatch.setattr(hybrid, "research_visa_sources", _stub)
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(

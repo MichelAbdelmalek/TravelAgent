@@ -48,7 +48,7 @@ from app.models.sections import (
 from app.orchestration import fallbacks
 from app.orchestration.deadline import DeadlineScheduler
 from app.orchestration.enrich import TAB_STEPS, Enricher, Overview
-from app.orchestration.hybrid import build_visa_hybrid
+from app.orchestration.hybrid import build_visa_hybrid_with_warnings
 from app.orchestration.planner import PlannerAgent
 from app.orchestration.postprocess import assemble
 from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
@@ -59,6 +59,7 @@ from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import OfficialDomains, iter_links
 from app.services.usage import TokenBudgetExceeded
+from app.services.visa_checklist import apply_budget as apply_visa_budget
 from app.tools.amadeus import AmadeusClient
 from app.tools.places import PlacesClient
 from app.tools.web import WebToolkit
@@ -136,6 +137,7 @@ class Orchestrator:
         await asyncio.gather(*(self._run_specialist(cls, ctx, req, job) for cls in selected))
 
         budget = await self._budget(job, req)
+        self._visa_budget_info(job, budget)
         synth = await self._synthesize(job, req, ctx, budget)
         result = self._assemble(job, req, synth, budget)
         await self._finish(job, result)
@@ -155,6 +157,7 @@ class Orchestrator:
         await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in selected))
 
         budget = await self._budget(job, req)
+        self._visa_budget_info(job, budget)
 
         # L0 overview: rule-based, always available
         s = job.sections
@@ -204,6 +207,17 @@ class Orchestrator:
             extra_warnings=enriched.warnings,
         )
         await self._finish(job, result)
+
+    def _visa_budget_info(self, job: Job, budget: BudgetSection | None) -> None:
+        """The visa funds check shows the plan's own cost estimate next to the declared budget (information only)."""
+        visa = job.sections.get(Section.VISA)
+        if budget is None or not isinstance(visa, VisaSection):
+            return
+        try:
+            job.sections[Section.VISA], warns = apply_visa_budget(visa, budget)
+            job.warnings.extend(warns)
+        except Exception as exc:  # noqa: BLE001 - informational only; the visa section stays as built
+            logger.info("visa_budget_info_failed", extra={"event": "visa_budget_info_failed", "reason": type(exc).__name__})
 
     def _publish_tab(self, job: Job, section: Section, model: Any, urls: list[str], warning: Warning_) -> None:
         """Store a validated AI tab right away (before the next LLM step) so a job timeout keeps it.
@@ -258,15 +272,16 @@ class Orchestrator:
         if cls is FlightAgent:
             return await FlightAgent(ctx).build_deterministic(req, brief, fx=self.svc.fx, cache=self.svc.cache, progress=progress)
         trace = RunTrace()
+        warnings: list[Warning_] = []
         if cls is VisaAgent:
-            progress("Looking for official sources")
-            model = await build_visa_hybrid(ctx.web, req, brief, official, trace)
+            progress("Checking the official visa pages")
+            model, warnings = await build_visa_hybrid_with_warnings(ctx.web, req, brief, official, trace)
         else:
             progress("Preparing links")
             model = fallbacks.section_fallback(cls.section, req, brief, official)
         for ln in iter_links(model):
             trace.add_url(ln.url)
-        return SpecialistResult(section_model=model, trace=trace)
+        return SpecialistResult(section_model=model, trace=trace, warnings=warnings)
 
     async def finalize_after_timeout(self, job: Job) -> None:
         """Called by the runner when JOB_TIMEOUT hit: fill gaps with fallbacks and publish a PARTIAL result."""

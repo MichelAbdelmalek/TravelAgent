@@ -113,7 +113,11 @@ def _as_list(v: Any) -> list[str]:
 
 
 def _covers_destination(entry: KbEntry, destination: str, schengen: frozenset[str]) -> bool:
-    dests = _as_list(entry.data.get("destination")) + _as_list(entry.data.get("destinations"))
+    dests = (
+        _as_list(entry.data.get("destination"))
+        + _as_list(entry.data.get("destinations"))
+        + _as_list(entry.data.get("destination_group"))  # the seed uses `destination_group: SCHENGEN`
+    )
     if destination in dests:
         return True
     return SCHENGEN in dests and destination in schengen
@@ -125,6 +129,8 @@ def _entry_value(entry: KbEntry) -> EntryValue | None:
     except ValueError:
         return None
     days = entry.data.get("max_stay_days", entry.data.get("max_stay"))
+    if isinstance(days, dict):  # seed shape: max_stay: {days: 90, period_days: 180}
+        days = days.get("days")
     stay = days if isinstance(days, int) and not isinstance(days, bool) and 0 < days <= 3650 else None
     return EntryValue(et, stay)
 

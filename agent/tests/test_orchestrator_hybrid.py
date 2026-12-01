@@ -151,8 +151,11 @@ async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeyp
     # agent states are not all FALLBACK: deterministic sections report SUCCEEDED
     assert all(p.status == AgentStatus.SUCCEEDED for p in job.agents.values())
     # visa stays honest
-    assert all(t.requirement.value == "UNKNOWN" for t in result.visa.per_traveler)
-    assert "verify" in result.visa.summary.lower()
+    # V8: the curated LB entry is a draft, so nothing is certain: LOW confidence, every item VERIFY, honest wording
+    assert all(t.requirement.value in ("VISA_REQUIRED", "UNKNOWN") for t in result.visa.per_traveler)
+    assert all(t.confidence.value == "LOW" for t in result.visa.per_traveler)
+    assert result.visa.documents and {d.status.value for d in result.visa.documents} == {"VERIFY"}
+    assert "verify" in result.visa.summary.lower() and "not interpreted automatically" not in result.visa.summary
 
 
 async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypatch, req):
@@ -160,7 +163,9 @@ async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypa
     urls = [s.url for s in result.visa.sources]
     assert urls and all("evil.example.com" not in u for u in urls)
     assert all(s.trust.value in ("GOVERNMENT", "AUTHORIZED_PROVIDER") for s in result.visa.sources)
-    assert result.visa.steps[0].title.startswith("Official source")
+    # V8: step titles are curated template text, never search titles
+    assert result.visa.steps[0].title == "Check that you need a visa"
+    assert not any(st.title.startswith(("Official source", "Search:")) for st in result.visa.steps)
     assert [s.order for s in result.visa.steps] == list(range(1, len(result.visa.steps) + 1))
 
 
