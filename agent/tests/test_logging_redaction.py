@@ -41,3 +41,38 @@ def test_job_with_secret_notes_leaves_no_trace_in_logs(api, plan_request_json, c
         assert bad.status_code == 400
     assert "SECRET_NOTE_123" not in caplog.text
     assert all("SECRET_NOTE_123" not in rec.getMessage() for rec in caplog.records)
+
+
+async def test_orchestrator_run_logs_contain_no_prompt_output_url_or_request_field(orchestrator_cls, settings, monkeypatch, caplog):
+    """Both orchestrators (classic and graph): a full hybrid job with planted request text and planted model output."""
+    from app.models.request import PlanRequest
+
+    from .conftest import load_example
+    from .tabs_fixtures import dining_json, idea
+    from .test_enrich_tabs import TabLLM, example_hotels, example_itin
+    from .test_orchestrator_hybrid import make_env
+
+    secret = "SECRET_NOTE_123"
+    out_secret = "SECRETMODELOUTPUTXQ"
+    d = load_example("plan-request.json")
+    d["preferences"]["notes"] = secret
+    d["dietary"] = {"tags": ["VEGETARIAN"], "allergies": [secret], "notes": secret}
+    d["residence"]["permit_type"] = secret
+    llm = TabLLM(
+        itin=example_itin(),
+        dining=dining_json([idea(title=out_secret), idea(city="Nice", title=out_secret + "B")]),
+        hotels=example_hotels(),
+        flights_text=f"{out_secret} summary",
+    )
+    svc, store, orch, http = await make_env(settings, monkeypatch, llm)
+    job = store.create(PlanRequest.model_validate(d))
+    try:
+        with caplog.at_level(logging.DEBUG):
+            await orch.run(job)
+    finally:
+        await http.aclose()
+    assert job.result is not None and out_secret in job.result.model_dump_json()  # the planted text really flowed
+    text = "\n".join(JsonFormatter().format(r) for r in caplog.records if r.name.startswith("app."))
+    assert text
+    for needle in (secret, out_secret, "http", "Hotel Fictif", "Le Potager", str(job.job_id), "Paris"):
+        assert needle not in text, needle

@@ -25,7 +25,7 @@ from app.telemetry_guard import (
     offending_variables,
 )
 
-from .conftest import SECRET, load_example
+from .conftest import ORCHESTRATOR_UNDER_TEST, SECRET, load_example
 from .test_orchestrator_hybrid import OVERVIEW_JSON, FakeLLM, run_job
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
@@ -183,12 +183,32 @@ def _langsmith_threads() -> list[str]:
     return [t.name for t in threading.enumerate() if "langsmith" in t.name.lower() or "langchain" in t.name.lower()]
 
 
-async def test_a_full_classic_job_opens_no_socket_and_starts_no_langsmith_thread(settings, monkeypatch, recorder):
+async def test_a_full_job_opens_no_socket_and_starts_no_langsmith_thread(orchestrator_cls, settings, monkeypatch, recorder):
+    """Runs once per orchestrator (classic and graph): every destination other than the mock transports is refused
+    and recorded, and the recorder must stay empty."""
     from app.models.request import PlanRequest
 
     req = PlanRequest.model_validate(load_example("plan-request.json"))
     llm = FakeLLM(overview=OVERVIEW_JSON)
     job, result = await run_job(settings, monkeypatch, req, llm)
     assert result is not None
+    assert len(llm.calls) >= 1  # the LLM step really ran (through the fake client, not a socket)
     assert recorder.attempts == [], recorder.attempts
     assert _langsmith_threads() == []
+    if orchestrator_cls.__name__ == "GraphOrchestrator":
+        from langsmith.utils import tracing_is_enabled  # langchain-core imports langsmith; it is never *used*
+
+        assert tracing_is_enabled() is False
+
+
+async def test_a_full_graph_job_with_the_tracing_env_defaults_set(monkeypatch, settings, recorder):
+    """The container defaults (all four flags false) change nothing: a graph job still opens no connection."""
+    from app.models.request import PlanRequest
+
+    for k, v in CLEAN_ENV.items():
+        monkeypatch.setenv(k, v)
+    assert_no_tracing(CLEAN_ENV)
+    monkeypatch.setitem(ORCHESTRATOR_UNDER_TEST, "name", "graph")
+    req = PlanRequest.model_validate(load_example("plan-request.json"))
+    _job, result = await run_job(settings, monkeypatch, req, FakeLLM(overview=OVERVIEW_JSON))
+    assert result is not None and recorder.attempts == [] and _langsmith_threads() == []

@@ -1,0 +1,80 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	start(start)
+	brief_det(brief_det)
+	brief_llm(brief_llm)
+	spec_visa(spec_visa)
+	spec_flights(spec_flights)
+	spec_hotels(spec_hotels)
+	spec_itinerary(spec_itinerary)
+	spec_dining(spec_dining)
+	spec_essentials(spec_essentials)
+	budget(budget<hr/><small><em>defer = True</em></small>)
+	synth_llm(synth_llm)
+	assemble_agentic(assemble_agentic)
+	overview_rule(overview_rule)
+	usd_rate(usd_rate)
+	enrich_gate(enrich_gate)
+	enrich_itinerary(enrich_itinerary)
+	enrich_dining(enrich_dining)
+	enrich_hotels(enrich_hotels)
+	enrich_synth(enrich_synth)
+	enrich_flights_summary(enrich_flights_summary)
+	enrich_warnings(enrich_warnings)
+	assemble_hybrid(assemble_hybrid)
+	finish(finish)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> start;
+	assemble_agentic --> finish;
+	assemble_hybrid --> finish;
+	brief_det -.-> budget;
+	brief_det -.-> spec_dining;
+	brief_det -.-> spec_essentials;
+	brief_det -.-> spec_flights;
+	brief_det -.-> spec_hotels;
+	brief_det -.-> spec_itinerary;
+	brief_det -.-> spec_visa;
+	brief_llm -.-> budget;
+	brief_llm -.-> spec_dining;
+	brief_llm -.-> spec_essentials;
+	brief_llm -.-> spec_flights;
+	brief_llm -.-> spec_hotels;
+	brief_llm -.-> spec_itinerary;
+	brief_llm -.-> spec_visa;
+	budget -.-> overview_rule;
+	budget -.-> synth_llm;
+	enrich_dining --> enrich_gate;
+	enrich_flights_summary --> enrich_gate;
+	enrich_gate -.-> enrich_dining;
+	enrich_gate -.-> enrich_flights_summary;
+	enrich_gate -.-> enrich_hotels;
+	enrich_gate -.-> enrich_itinerary;
+	enrich_gate -.-> enrich_synth;
+	enrich_gate -.-> enrich_warnings;
+	enrich_hotels --> enrich_gate;
+	enrich_itinerary --> enrich_gate;
+	enrich_synth --> enrich_gate;
+	enrich_warnings --> assemble_hybrid;
+	overview_rule -.-> enrich_gate;
+	overview_rule -.-> enrich_warnings;
+	overview_rule -.-> usd_rate;
+	spec_dining --> budget;
+	spec_essentials --> budget;
+	spec_flights --> budget;
+	spec_hotels --> budget;
+	spec_itinerary --> budget;
+	spec_visa --> budget;
+	start -.-> brief_det;
+	start -.-> brief_llm;
+	synth_llm --> assemble_agentic;
+	usd_rate --> enrich_gate;
+	finish --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+
