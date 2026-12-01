@@ -242,10 +242,10 @@ table a:hover, .link-chip a:hover { text-decoration: underline; }
 .ta-chips .form-check .form-check-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .ta-chips .form-check-label { display: inline-flex; align-items: center; min-height: 36px; padding: 6px var(--ta-s-3); border: 1px solid var(--ta-line-strong);
   border-radius: 8px; background: var(--ta-card); color: var(--ta-ink); font-size: var(--ta-fs-14); line-height: 1.43; cursor: pointer; }
-.ta-chips .form-check-input:checked + .form-check-label { background: var(--ta-accent-wash); border-color: var(--ta-accent); color: var(--ta-accent-ink); }
-.ta-chips .form-check-input:checked + .form-check-label::before { content: "\f272"; font-family: bootstrap-icons; font-style: normal; font-weight: 400;
+.ta-chips .form-check-input:checked ~ .form-check-label { background: var(--ta-accent-wash); border-color: var(--ta-accent); color: var(--ta-accent-ink); }
+.ta-chips .form-check-input:checked ~ .form-check-label::before { content: "\f272"; font-family: bootstrap-icons; font-style: normal; font-weight: 400;
   line-height: 1; margin-inline-end: 6px; }
-.ta-chips .form-check-input:focus-visible + .form-check-label { outline: 2px solid var(--ta-accent); outline-offset: 2px; }
+.ta-chips .form-check-input:focus-visible ~ .form-check-label { outline: 2px solid var(--ta-accent); outline-offset: 2px; }
 
 /* ---------- small utilities ---------- */
 .ta-code { font-family: var(--ta-font-mono); font-size: var(--ta-fs-12); font-weight: 500; color: var(--ta-ink); background: var(--ta-raised);
