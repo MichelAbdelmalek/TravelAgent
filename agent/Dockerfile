@@ -10,7 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv/agent
 COPY requirements.txt ./
-RUN pip install -r requirements.txt
+# Fully hash-locked (make lock). --no-deps: the lock is complete, so nothing unlocked can sneak in.
+RUN pip install --require-hashes --no-deps -r requirements.txt
 
 # ---------- test stage (dev deps; used by `make test-py` with the repo mounted so ../contracts is visible) ----------
 FROM base AS test
