@@ -1,0 +1,428 @@
+# Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
+#
+# V2 curation, 2026-12-01 (PLAN_AMENDMENT_VISA A3.2.4). Honesty rules:
+#  - last_checked 2026-12-01 only where the figure or statement was read in the fetched text of the cited official page.
+#  - last_checked null = DRAFT (loader forces VERIFY/LOW). Seed values from the plan that could not be read on an official
+#    page stay drafts and are marked "SEED, human to confirm" below. EUR-Lex returned no readable body to this
+#    maintainer's automated client (challenge/empty), so every article reference in a draft is unconfirmed.
+#  - Provider service fees are never numbers here.
+#  - applies_when / related use a provisional vocabulary (age_min, age_max, purpose_in, residence_status_not, prior_visas_present,
+#    any) that the V8 checklist engine will define. Exemptions are expressed through "related" facts, not baked into documents.
+schema: 1
+
+documents:
+  # ---- confirmed on https://home-affairs.ec.europa.eu (EC Migration and Home Affairs, "Applying for a Schengen visa")
+  - id: schengen.passport
+    group: IDENTITY
+    name: Valid passport
+    detail: The passport must expire at least 3 months after you leave the Schengen area (after the last country visited, for a multiple-entry visa). Extra rules on issue date and blank pages are listed separately.
+    aliases: [passport, valid passport, passeport, passeport valide]
+    prepare_tips: [Check the expiry date against your planned departure from the Schengen area before booking.]
+    related: [schengen.passport_validity, schengen.passport_age_pages]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Passport validity"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.biometrics
+    group: APPLICATION
+    name: Personal appearance for fingerprints
+    detail: Fingerprints are collected in person when you submit the application. Some categories of applicants are exempt; the exempt age and the reuse period are listed as separate facts to confirm.
+    aliases: [fingerprints, biometrics, empreintes digitales, biometrie]
+    related: [schengen.fingerprint_exempt, schengen.fingerprint_reuse]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fingerprints"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.fee
+    group: APPLICATION
+    name: Visa fee
+    detail: Pay the Schengen visa fee. The amount depends on the applicant's age and is held as separate facts. The visa centre may charge its own service fee on top; see the provider page.
+    aliases: [visa fee, fee, droits de visa, frais de visa]
+    related: [schengen.fee_adult, schengen.fee_child, schengen.fee_under6, schengen.fee_service_note]
+    sources:
+      - {url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fee"}
+      - {url: "https://home-affairs.ec.europa.eu/news/schengen-visa-fee-increased-11-june-2024-2024-06-13_en", ref: "Fee increase, 11 June 2024"}
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.accommodation
+    group: ACCOMMODATION
+    name: Proof of accommodation
+    detail: Evidence of where you will stay during the trip, for the whole stay (for example a hotel reservation or a host's invitation; the consulate lists what it accepts).
+    aliases: [accommodation, hotel reservation, hebergement, reservation d'hotel]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.funds
+    group: FINANCES
+    name: Proof of financial means
+    detail: Evidence that you can pay for the stay. Each member state sets its own daily reference amount; no figure is shown here unless the KB holds a sourced one.
+    aliases: [funds, bank statements, means of subsistence, moyens de subsistance, releves bancaires]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.return_intent
+    group: TIES
+    name: Evidence that you intend to return
+    detail: Documents showing that you intend to go back to your country of residence after the stay. Ask the consulate which documents it accepts (for example employment, studies or family ties).
+    aliases: [ties, return intent, proof of return, attaches, justificatifs de retour]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.purpose_docs
+    group: PURPOSE
+    name: Documents for the purpose of your stay
+    detail: Documents that support the stated purpose of the trip (tourism, family visit, business, medical, study). Specific lists differ by purpose and by consulate.
+    aliases: [purpose of stay, supporting documents, objet du voyage, justificatifs]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  # ---- France delta, confirmed on the French diplomatic site for Lebanon (embassy page: MEDIUM)
+  - id: fr.form
+    group: APPLICATION
+    name: Online application on France-Visas
+    detail: Create an account on the France-Visas portal and complete the online application. The portal also tells you where to submit your file.
+    aliases: [France-Visas form, application form, formulaire en ligne, demande en ligne]
+    sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  # ---- DRAFTS: SEED, human to confirm on the legal text (Regulation (EC) No 810/2009 as amended) or a consulate list
+  - id: schengen.form
+    group: APPLICATION
+    name: Completed and signed application form
+    detail: "Completed and signed Schengen visa application form (France: online on the portal, then printed and signed)."
+    aliases: [application form, formulaire de demande, formulaire]
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 10-11"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.photo
+    group: APPLICATION
+    name: Recent photo
+    detail: One recent photo that meets ICAO standards.
+    aliases: [photo, photograph, photo d'identite]
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 10(3)(c)"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.passport_age_pages
+    group: IDENTITY
+    name: Passport issue date and blank pages
+    detail: SEED, to confirm. The passport should have been issued within the last 10 years and have at least 2 blank pages.
+    years: 10
+    blank_pages: 2
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 12"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.passport_copies
+    group: IDENTITY
+    name: Copies of passport data page and previous visas
+    detail: Copies of the passport data page and of earlier visas. Common consulate practice, not a Visa Code article.
+    aliases: [passport copy, copies, copie du passeport, photocopies]
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    last_checked: null
+    confidence: LOW
+    status_default: LIKELY
+  - id: schengen.insurance
+    group: INSURANCE
+    name: Travel medical insurance
+    detail: SEED, to confirm. Insurance valid in the whole Schengen area for the whole stay, covering repatriation, urgent medical care and emergency hospital treatment. The minimum cover is held as a separate fact.
+    aliases: [travel insurance, medical insurance, assurance voyage, assurance medicale]
+    related: [schengen.insurance_min]
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 15"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.itinerary
+    group: TRAVEL
+    name: Round-trip reservation or itinerary
+    detail: A round-trip flight reservation or itinerary. A reservation is normally enough; a paid ticket is not required.
+    aliases: [flight reservation, itinerary, reservation de vol, billet aller-retour]
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 14(1)(a)"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.host_attestation
+    group: ACCOMMODATION
+    name: France - attestation d'accueil for a private host
+    detail: France only. When you stay with a private host, the host's accommodation attestation may be required.
+    aliases: [attestation d'accueil, host attestation, invitation]
+    applies_when: {purpose_in: [FAMILY_VISIT, FRIENDS_VISIT]}
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Private stay"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.employment
+    group: TIES
+    name: Employment or business proof
+    detail: Employer letter with leave approval, business registration if self-employed, or pension proof if retired.
+    aliases: [employment certificate, employer letter, attestation de travail, registre de commerce]
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 14(1)(d)"}]
+    last_checked: null
+    confidence: LOW
+    status_default: LIKELY
+  - id: schengen.student
+    group: TIES
+    name: Student documents
+    detail: Enrolment certificate and school or university authorisation for the absence.
+    aliases: [enrolment certificate, student card, certificat de scolarite]
+    applies_when: {any: [{age_min: 18, age_max: 25}, {permit: STUDENT_PERMIT}]}
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    last_checked: null
+    confidence: LOW
+    status_default: LIKELY
+  - id: schengen.residence_permit
+    group: IDENTITY
+    name: Residence permit of the country of application
+    detail: "Residence permit of the country where you apply, valid beyond the return date. The exact margin varies by consulate: verify."
+    aliases: [residence permit, titre de sejour, residency card]
+    applies_when: {residence_status_not: CITIZEN}
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 6"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.civil_status
+    group: TIES
+    name: Civil-status documents
+    detail: Marriage certificate or family record book when relevant to the application.
+    aliases: [marriage certificate, family record book, acte de mariage, livret de famille]
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: schengen.purpose_business
+    group: PURPOSE
+    name: Business invitation and mission letter
+    detail: Invitation letter from the host company and an employer mission letter.
+    aliases: [business invitation, mission letter, invitation professionnelle, ordre de mission]
+    applies_when: {purpose_in: [BUSINESS]}
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Annex II"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.purpose_medical
+    group: PURPOSE
+    name: Medical treatment documents
+    detail: Hospital confirmation of the treatment and proof that you can pay for it.
+    aliases: [hospital confirmation, medical certificate, attestation medicale]
+    applies_when: {purpose_in: [MEDICAL]}
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Annex II"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.previous_visas
+    group: PREVIOUS_TRAVEL
+    name: Copies of previous visas
+    detail: Copies of previous Schengen, UK, US or Canada visas. Visa history counts toward multiple-entry visas.
+    aliases: [previous visas, earlier visas, anciens visas]
+    applies_when: {prior_visas_present: true}
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 24"}]
+    last_checked: null
+    confidence: LOW
+    status_default: LIKELY
+  - id: schengen.minor_birth
+    group: MINORS
+    name: Birth certificate showing both parents
+    detail: Birth certificate that names both parents, for travellers under 18.
+    aliases: [birth certificate, acte de naissance, extrait d'acte de naissance]
+    applies_when: {age_max: 17}
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.minor_consent
+    group: MINORS
+    name: Parental consent
+    detail: Consent signed by both parents or the legal guardian, with copies of their IDs. The application form is signed by a parent or guardian.
+    aliases: [parental consent, autorisation parentale, parental authorisation]
+    applies_when: {age_max: 17}
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 10-11"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.minor_custody
+    group: MINORS
+    name: Custody or guardianship judgement
+    detail: Needed only when one parent alone has authority. Verify with the consulate.
+    aliases: [custody judgement, guardianship, jugement de garde]
+    applies_when: {age_max: 17}
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: schengen.translations
+    group: OTHER
+    name: Certified translations
+    detail: "Documents not in a language the consulate accepts may need a certified translation. Languages vary by consulate: verify."
+    aliases: [translation, certified translation, traduction, traduction certifiee]
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+
+rule_sets:
+  # Structural: which entries belong to which rule set. Not dated; per-entry status and dates decide what the user sees.
+  - id: rules.schengen.core
+    name: Schengen short-stay (type C) common core
+    base: null
+    documents: [schengen.form, schengen.photo, schengen.passport, schengen.passport_age_pages, schengen.passport_copies, schengen.biometrics, schengen.fee, schengen.insurance, schengen.itinerary, schengen.accommodation, schengen.funds, schengen.return_intent, schengen.employment, schengen.student, schengen.residence_permit, schengen.civil_status, schengen.purpose_docs, schengen.purpose_business, schengen.purpose_medical, schengen.previous_visas, schengen.minor_birth, schengen.minor_consent, schengen.minor_custody, schengen.translations]
+    facts: [schengen.passport_validity, schengen.fee_adult, schengen.fee_child, schengen.fee_under6, schengen.fee_service_note, schengen.insurance_min, schengen.decision_time, schengen.apply_window, schengen.fingerprint_exempt, schengen.fingerprint_reuse, schengen.competence]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Applying for a Schengen visa"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: rules.fr.delta
+    name: France delta over the Schengen core
+    base: rules.schengen.core
+    destination: FR
+    adds: [fr.form, schengen.host_attestation]
+    removes: []
+    overrides: {schengen.form: fr.form}
+    steps: [steps.fr.check, steps.fr.form, steps.fr.appointment, steps.fr.documents, steps.fr.attend, steps.fr.track, steps.fr.collect]
+    official_portal: https://france-visas.gouv.fr/
+    sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  # ---- link-only stubs (A3.2.5): official portal only; a maintainer must curate the document list before they leave stub state.
+  - {id: rules.de.stub, name: "Germany: verify the document list on the official portal", base: rules.schengen.core, destination: DE, stub: true, official_portal: "https://www.auswaertiges-amt.de/en/visa-service", sources: [{url: "https://www.auswaertiges-amt.de/en/visa-service"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.it.stub, name: "Italy: verify the document list on the official portal", base: rules.schengen.core, destination: IT, stub: true, official_portal: "https://vistoperitalia.esteri.it/", sources: [{url: "https://vistoperitalia.esteri.it/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.es.stub, name: "Spain: verify the document list on the official portal", base: rules.schengen.core, destination: ES, stub: true, official_portal: "https://www.exteriores.gob.es/", sources: [{url: "https://www.exteriores.gob.es/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.gb.stub, name: "United Kingdom: verify the document list on the official portal", base: null, destination: GB, stub: true, official_portal: "https://www.gov.uk/check-uk-visa", sources: [{url: "https://www.gov.uk/check-uk-visa"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.us.stub, name: "United States: verify the document list on the official portal", base: null, destination: US, stub: true, official_portal: "https://travel.state.gov/", sources: [{url: "https://travel.state.gov/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.ca.stub, name: "Canada: verify the document list on the official portal", base: null, destination: CA, stub: true, official_portal: "https://www.canada.ca/en/immigration-refugees-citizenship.html", sources: [{url: "https://www.canada.ca/en/immigration-refugees-citizenship.html"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.tr.stub, name: "Turkey: verify the document list on the official portal", base: null, destination: TR, stub: true, official_portal: "https://www.evisa.gov.tr/", sources: [{url: "https://www.evisa.gov.tr/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.ae.stub, name: "United Arab Emirates: verify the document list on the official portal", base: null, destination: AE, stub: true, official_portal: "https://icp.gov.ae/", sources: [{url: "https://icp.gov.ae/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.eg.stub, name: "Egypt: verify the document list on the official portal", base: null, destination: EG, stub: true, official_portal: "https://visa2egypt.gov.eg/", sources: [{url: "https://visa2egypt.gov.eg/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.jp.stub, name: "Japan: verify the document list on the official portal", base: null, destination: JP, stub: true, official_portal: "https://www.mofa.go.jp/j_info/visit/visa/", sources: [{url: "https://www.mofa.go.jp/j_info/visit/visa/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - {id: rules.th.stub, name: "Thailand: verify the document list on the official portal", base: null, destination: TH, stub: true, official_portal: "https://www.thaievisa.go.th/", sources: [{url: "https://www.thaievisa.go.th/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+
+steps:
+  # France step templates (A3.4.4). Confirmed on the French diplomatic site for Lebanon (embassy page: MEDIUM).
+  - {id: steps.fr.check, destination: FR, order: 1, kind: CHECK, title: Check that you need a visa, text: "Use the visa assistant on the France-Visas portal to find out whether you need a visa and which type.", link_hint: france_visas, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 1"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.form, destination: FR, order: 2, kind: FORM, title: Fill in the France-Visas application, text: "Create an account on the France-Visas portal and complete the online application.", link_hint: france_visas, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 2"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.appointment, destination: FR, order: 3, kind: APPOINTMENT, title: Book your appointment at your assigned centre, text: "The portal tells you which visa centre to use and how to book. Use only the centre it names.", link_hint: centre, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 3"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.documents, destination: FR, order: 4, kind: DOCUMENTS, title: Prepare your documents, text: "The visa assistant lists the supporting documents for your situation. Use the checklist on this page as a preparation aid and compare it with that list.", link_hint: checklist, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Documents"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.attend, destination: FR, order: 5, kind: BIOMETRICS, title: Attend the appointment, text: "Submit your file at the visa centre. Fingerprints are collected in person at submission.", link_hint: centre, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 3"}, {url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fingerprints"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.track, destination: FR, order: 6, kind: TRACK, title: Track your application, text: "Follow the progress of your application on the France-Visas portal.", link_hint: france_visas, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 4"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+  - {id: steps.fr.collect, destination: FR, order: 7, kind: COLLECT, title: Collect your passport, text: "You are notified when your passport is ready for collection.", link_hint: centre, sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Step 4"}], last_checked: 2026-12-01, checked_by: agent_curation, confidence: MEDIUM, status_default: REQUIRED}
+
+facts:
+  # ---- confirmed on the EC Migration and Home Affairs page (and its fee news item)
+  - id: schengen.passport_validity
+    name: Passport validity after exit
+    text: The passport must expire at least this many months after leaving the Schengen area.
+    months: 3
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Passport validity"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.fee_adult
+    name: Visa fee, adult
+    currency: EUR
+    amount: 90
+    sources:
+      - {url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fee"}
+      - {url: "https://home-affairs.ec.europa.eu/news/schengen-visa-fee-increased-11-june-2024-2024-06-13_en", ref: "Fee increase, 11 June 2024"}
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.fee_child
+    name: Visa fee, child aged 6 to under 12
+    currency: EUR
+    amount: 45
+    age_min: 6
+    age_max: 11
+    sources:
+      - {url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fee"}
+      - {url: "https://home-affairs.ec.europa.eu/news/schengen-visa-fee-increased-11-june-2024-2024-06-13_en", ref: "Fee increase, 11 June 2024"}
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.fee_service_note
+    name: Provider service fee
+    text: Visa centres may add a service fee. It is not held here; see the provider page.
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Fee"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.decision_time
+    name: Decision time
+    text: Normal decision time in days, and the extended maximum.
+    days: 15
+    days_extended: 45
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Decision time"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.apply_window
+    name: When to apply
+    text: Earliest 6 months before travel; latest 15 days before travel.
+    earliest: {months: 6}
+    latest: {days: 15}
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "When to apply"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: schengen.competence
+    name: Where to lodge the application
+    text: Apply at the consulate of the country you will visit (longest stay, or first entry if stays are equal); as a general rule the consulate covering your country of legal residence handles it.
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Where to apply"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  # ---- DRAFTS: SEED, human to confirm on EUR-Lex (Regulation (EC) No 810/2009 as amended)
+  - id: schengen.fee_under6
+    name: Visa fee, child under 6 (SEED, to confirm)
+    currency: EUR
+    amount: 0
+    age_max: 5
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg_del/2024/1415/oj", ref: "Art. 16"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.insurance_min
+    name: Minimum insurance cover (SEED, to confirm)
+    currency: EUR
+    min_cover: 30000
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 15"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.fingerprint_exempt
+    name: Fingerprint exemption by age (SEED, to confirm)
+    text: Children under 12 are exempt from giving fingerprints.
+    age_max: 11
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 13"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: schengen.fingerprint_reuse
+    name: Fingerprint reuse period (SEED, to confirm)
+    text: Fingerprints taken within this period can be reused for a new application.
+    months: 59
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 13"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED

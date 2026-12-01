@@ -120,7 +120,7 @@ def test_contract_12_fields_hidden_from_llm_schemas_and_default_safely():
 
 def test_contract_12_example_has_ai_labels_and_incomplete_budget():
     res = PlanResult.model_validate(load_example("plan-result.json"))
-    assert res.contract_version == "1.2"
+    assert res.contract_version == "1.3"
     assert res.hotels.content_origin.value == "AI_DRAFT" and res.itinerary.content_origin.value == "AI_DRAFT"
     ai = [x for x in res.dining.restaurants if x.ai_generated]
     assert ai and ai[0].source.value == "AI_SUGGESTION" and ai[0].verify_links

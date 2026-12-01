@@ -112,6 +112,7 @@ app:
       - roame.travel
       - amadeus.com
       - tripadvisor.com
+      - passportindex.org
 
 logging:
   level:

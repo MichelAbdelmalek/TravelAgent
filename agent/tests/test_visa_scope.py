@@ -171,3 +171,14 @@ async def test_hybrid_visa_drops_wrong_country_results():
     urls = [s.url for s in section.sources]
     assert not any("bj.ambafrance" in u or "/gbr/" in u for u in urls)
     assert "https://france-visas.gouv.fr/" in urls
+
+
+def test_schengen_members_are_all_strings_norway_is_not_yaml_false():
+    import pathlib
+
+    import yaml
+
+    data = yaml.safe_load(pathlib.Path(__file__).resolve().parents[1].joinpath("app/data/visa_hints.yaml").read_text())
+    members = data["schengen_members"]
+    assert all(isinstance(m, str) for m in members)
+    assert "NO" in members

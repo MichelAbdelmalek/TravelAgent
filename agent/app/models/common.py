@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any
@@ -18,6 +18,7 @@ from pydantic import (
     StringConstraints,
     field_validator,
 )
+from pydantic.json_schema import JsonDict
 
 # ----------------------------------------------------------------------------- enums
 
@@ -228,6 +229,79 @@ class Confidence(StrEnum):
     LOW = "LOW"
 
 
+class DocStatus(StrEnum):
+    """Contract 1.3. How firmly a document or item is required. Server-set."""
+
+    REQUIRED = "REQUIRED"
+    LIKELY = "LIKELY"
+    OPTIONAL = "OPTIONAL"
+    VERIFY = "VERIFY"
+
+
+class DocGroup(StrEnum):
+    IDENTITY = "IDENTITY"
+    APPLICATION = "APPLICATION"
+    TRAVEL = "TRAVEL"
+    ACCOMMODATION = "ACCOMMODATION"
+    FINANCES = "FINANCES"
+    INSURANCE = "INSURANCE"
+    TIES = "TIES"
+    PURPOSE = "PURPOSE"
+    MINORS = "MINORS"
+    PREVIOUS_TRAVEL = "PREVIOUS_TRAVEL"
+    OTHER = "OTHER"
+
+
+class FactOrigin(StrEnum):
+    CURATED = "CURATED"
+    FETCHED = "FETCHED"
+    DATASET = "DATASET"
+    RULE = "RULE"
+    PLAN = "PLAN"
+    SEARCH = "SEARCH"
+    AI_EXPLANATION = "AI_EXPLANATION"
+
+
+class ChecklistKind(StrEnum):
+    VISA_FREE_ENTRY = "VISA_FREE_ENTRY"
+    ETA_EVISA_PORTAL = "ETA_EVISA_PORTAL"
+    ARRIVAL_VISA = "ARRIVAL_VISA"
+    CONSULAR_VISA = "CONSULAR_VISA"
+    NO_ADMISSION = "NO_ADMISSION"
+    CITIZEN = "CITIZEN"
+    UNKNOWN = "UNKNOWN"
+
+
+class VisaStepKind(StrEnum):
+    CHECK = "CHECK"
+    FORM = "FORM"
+    APPOINTMENT = "APPOINTMENT"
+    DOCUMENTS = "DOCUMENTS"
+    BIOMETRICS = "BIOMETRICS"
+    PAYMENT = "PAYMENT"
+    TRACK = "TRACK"
+    COLLECT = "COLLECT"
+    OTHER = "OTHER"
+
+
+class AmountKind(StrEnum):
+    OFFICIAL = "OFFICIAL"
+    PROVIDER_SEE_LINK = "PROVIDER_SEE_LINK"
+
+
+class TimelineKind(StrEnum):
+    EARLIEST = "EARLIEST"
+    BOOK_APPOINTMENT = "BOOK_APPOINTMENT"
+    LATEST = "LATEST"
+    TRAVEL = "TRAVEL"
+
+
+class FundsStatus(StrEnum):
+    MEETS = "MEETS"
+    BELOW = "BELOW"
+    VERIFY = "VERIFY"
+
+
 class Basis(StrEnum):
     QUOTED = "QUOTED"
     ESTIMATED = "ESTIMATED"
@@ -320,6 +394,21 @@ class Source(_Lenient):
     domain: str | None = None
     trust: Trust = Trust.UNKNOWN
     accessed_at: datetime | None = None
+
+
+# Fields the server computes. Hidden from every LLM tool schema (see app.llm.schema).
+SERVER_ONLY: JsonDict = {"server_only": True}
+
+
+class FactRef(_Lenient):
+    """Contract 1.3. Provenance of one visa fact. Server-built only; hidden from LLM tool schemas."""
+
+    origin: FactOrigin
+    source_id: str | None = Field(default=None, pattern=r"^[a-z0-9_.-]{1,64}$")
+    source: Source | None = None
+    last_checked: date | None = None
+    confidence: Confidence = Confidence.LOW
+    stale: bool = False
 
 
 class Warning_(_Lenient):  # noqa: N801  (avoid clashing with builtin Warning)

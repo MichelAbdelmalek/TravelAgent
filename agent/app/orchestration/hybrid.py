@@ -10,8 +10,9 @@ from app.models.common import LinkKind, Trust
 from app.models.request import PlanRequest
 from app.models.sections import VisaSection, VisaStep
 from app.orchestration import fallbacks
-from app.services.link_policy import OfficialDomains, classify, make_link, make_source, normalize_url
+from app.services.link_policy import OfficialDomains, classify, host_of, make_link, make_source, normalize_url
 from app.services.visa_scope import filter_by_scope
+from app.services.visa_titles import clean_source_title  # V6: search titles -> sources only
 from app.tools.web import WebToolkit
 
 MAX_VISA_SEARCHES = 3
@@ -69,7 +70,7 @@ async def build_visa_hybrid(
     )
     steps: list[VisaStep] = []
     for url, title in found[:MAX_VISA_SOURCES]:
-        label = title or "Official source"
+        label = clean_source_title(title, host_of(url), dname) if title else "Official source"  # V6
         link = make_link(url, label, LinkKind.OFFICIAL, official)
         src = make_source(url, label, official)
         if link is None or src is None:

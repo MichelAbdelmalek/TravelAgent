@@ -140,6 +140,16 @@ class Settings(BaseSettings):
     flight_research_breaker_ttl_s: int = Field(default=3600, ge=60)  # host pause after 403/429/503/challenge
     flight_research_robots_ttl_s: int = Field(default=86400, ge=60)
 
+    # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
+    visa_kb_stale_days: int = Field(default=180, ge=1)
+    passport_index_stale_months: int = Field(default=6, ge=1)
+
+    # ---- visa official-page research (PLAN_AMENDMENT_VISA A3.3.3). Exact pages from visa_sources.yaml (fetch: true) only.
+    visa_source_max_fetches: int = Field(default=5, ge=0, le=8)  # live page fetches per job
+    visa_source_cache_ttl: int = Field(default=0, ge=0)  # 0 = live on every request (no cross-job cache); >0 caches extracted items only
+    visa_provider_fetch: bool = False  # VFS/TLScontact/BLS pages are never fetched unless a maintainer enables this
+    visa_research_deadline_s: float = Field(default=30.0, ge=1.0, le=90.0)  # overall visa research deadline
+
     # ---- ops
     log_level: str = "INFO"
     log_llm_content: bool = False

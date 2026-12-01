@@ -11,27 +11,45 @@ from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BeforeValidator, Field, field_validator
-from pydantic.json_schema import JsonDict
 
 from app.models.common import (
+    SERVER_ONLY,
     AccommodationType,
+    AmountKind,
     Basis,
     BudgetItem,
     BudgetScope,
     CabinClass,
+    ChecklistKind,
     Confidence,
     ContentOrigin,
     DataSource,
+    DocGroup,
+    DocStatus,
+    FactRef,
+    FundsStatus,
     Link,
     Money,
     Short,
     Source,
+    TimelineKind,
     Txt,
+    VisaStepKind,
     _Lenient,
     _truncating,
 )
 
 _IATA2 = re.compile(r"[A-Z0-9]{2}")
+
+
+def _cap(limit: int):
+    """Truncate a list to `limit` items (server-built lists; keeps results valid instead of failing)."""
+
+    def _f(v: object) -> object:
+        return v[:limit] if isinstance(v, list) else v
+
+    return _f
+
 
 # ----------------------------------------------------------------------------- enums local to sections
 
@@ -43,6 +61,7 @@ class Requirement(StrEnum):
     EVISA = "EVISA"
     ETA_REQUIRED = "ETA_REQUIRED"
     NOT_REQUIRED_RESIDENT = "NOT_REQUIRED_RESIDENT"
+    NO_ADMISSION = "NO_ADMISSION"  # contract 1.3
     UNKNOWN = "UNKNOWN"
 
 
@@ -177,6 +196,15 @@ class TimelineCategory(StrEnum):
 # ----------------------------------------------------------------------------- VISA
 
 
+class NationalityEntry(_Lenient):
+    """Contract 1.3. Entry requirement for one of a traveller's nationalities. Server-built."""
+
+    nationality: str = Field(pattern=r"^[A-Z]{2}$")
+    requirement: Requirement = Requirement.UNKNOWN
+    max_stay_days: int | None = None
+    fact: FactRef | None = None
+
+
 class TravelerVisa(_Lenient):
     traveler_ref: str = Field(description="Traveler ref such as t1")
     requirement: Requirement = Field(description="Entry requirement; UNKNOWN if not determined")
@@ -187,6 +215,15 @@ class TravelerVisa(_Lenient):
     passport_validity_ok: bool | None = None
     notes: Txt | None = None
     confidence: Confidence = Confidence.LOW
+    # contract 1.3 (server-set)
+    fact: FactRef | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    by_nationality: Annotated[list[NationalityEntry], BeforeValidator(_cap(3))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    best_nationality: str | None = Field(default=None, pattern=r"^[A-Z]{2}$", json_schema_extra=SERVER_ONLY)
+    max_stay_days: int | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    checklist_kind: ChecklistKind = Field(default=ChecklistKind.UNKNOWN, json_schema_extra=SERVER_ONLY)
+    checker_link: Link | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class VisaCenter(_Lenient):
@@ -203,6 +240,11 @@ class VisaApplication(_Lenient):
     application_form_link: Link | None = None
     appointment_link: Link | None = None
     centers: list[VisaCenter] = Field(default_factory=list)
+    # contract 1.3 (server-set)
+    candidates: Annotated[list[Link], BeforeValidator(_cap(4))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    channel_confirmed: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
 
 
 class VisaStep(_Lenient):
@@ -210,6 +252,9 @@ class VisaStep(_Lenient):
     title: Short
     detail: Txt | None = None
     link: Link | None = None
+    # contract 1.3 (server-set)
+    kind: VisaStepKind = Field(default=VisaStepKind.OTHER, json_schema_extra=SERVER_ONLY)
+    fact: FactRef | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class ProcessingTime(_Lenient):
@@ -218,6 +263,7 @@ class ProcessingTime(_Lenient):
     apply_earliest_days_before: int | None = None
     apply_latest_days_before: int | None = None
     note: Txt | None = None
+    fact: FactRef | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # contract 1.3
 
 
 class VisaFee(_Lenient):
@@ -227,6 +273,9 @@ class VisaFee(_Lenient):
     applies_to: list[str] = Field(default_factory=list, description='Traveler refs or ["ALL"]')
     note: Txt | None = None
     source: Source | None = None
+    # contract 1.3 (server-set)
+    fact: FactRef | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    amount_kind: AmountKind = Field(default=AmountKind.OFFICIAL, json_schema_extra=SERVER_ONLY)
 
 
 class RequiredDocument(_Lenient):
@@ -235,6 +284,65 @@ class RequiredDocument(_Lenient):
     applies_to: list[str] = Field(default_factory=list, description='Traveler refs or ["ALL"]')
     detail: Txt | None = None
     tips: Txt | None = None
+    # contract 1.3 (server-set). `required` stays and is derived: status == REQUIRED.
+    id: str | None = Field(default=None, pattern=r"^[a-z0-9_.-]{1,64}$", json_schema_extra=SERVER_ONLY)
+    group: DocGroup = Field(default=DocGroup.OTHER, json_schema_extra=SERVER_ONLY)
+    status: DocStatus | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    prepare_tips: Annotated[list[Short], BeforeValidator(_cap(3))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    fact: FactRef | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+
+
+class VisaTimelineItem(_Lenient):
+    """Contract 1.3. Server-computed dated step (earliest, book, latest, travel)."""
+
+    id: str = Field(pattern=r"^[a-z0-9_.-]{1,64}$")
+    date: dt.date
+    label: Short
+    kind: TimelineKind
+    overdue: bool = False
+    fact: FactRef | None = None
+
+
+class VisaTip(_Lenient):
+    """Contract 1.3. Curated 'complete and consistent file' tip: text plus links, never a requirement."""
+
+    id: str = Field(pattern=r"^[a-z0-9_.-]{1,64}$")
+    title: Short
+    text: Txt
+    traveler_refs: list[str] = Field(default_factory=list)
+    links: list[Link] = Field(default_factory=list)
+    fact: FactRef | None = None
+
+
+class FundsCheck(_Lenient):
+    """Contract 1.3. Plan budget against the plan's own estimate; VERIFY unless a sourced figure exists."""
+
+    plan_budget: Money | None = None
+    per_person_per_day: Money | None = None
+    plan_estimate: Money | None = None
+    reference: Money | None = None
+    status: FundsStatus = FundsStatus.VERIFY
+    fact: FactRef | None = None
+
+
+class OfficialItem(_Lenient):
+    """Contract 1.3. A line read from the official page that matched no catalogue document."""
+
+    text: Txt
+    fact: FactRef | None = None
+
+
+class EntryDataInfo(_Lenient):
+    """Contract 1.3. Attribution and freshness of the indicative entry-type dataset."""
+
+    source_label: Short
+    licence: Short | None = None
+    data_date: dt.date | None = None
+    stale: bool = False
+    upstream_terms_verified: bool = False
+    attribution_link: Link | None = None
 
 
 class VisaSection(_Lenient):
@@ -246,10 +354,25 @@ class VisaSection(_Lenient):
     steps: list[VisaStep] = Field(default_factory=list)
     processing_time: ProcessingTime | None = None
     fees: list[VisaFee] = Field(default_factory=list)
-    documents: list[RequiredDocument] = Field(default_factory=list)
+    documents: Annotated[list[RequiredDocument], BeforeValidator(_cap(40))] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list, description="Official pages used (url and title only)")
     confidence: Confidence = Confidence.LOW
     disclaimer: Txt = ""
+    # contract 1.3 (server-set; hidden from LLM tool schemas)
+    entry_data: EntryDataInfo | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    timeline: Annotated[list[VisaTimelineItem], BeforeValidator(_cap(6))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    tips: Annotated[list[VisaTip], BeforeValidator(_cap(12))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    funds_check: FundsCheck | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    extra_official_items: Annotated[list[OfficialItem], BeforeValidator(_cap(40))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    explanation: Txt | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
+    kb_version: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 # ----------------------------------------------------------------------------- FLIGHTS
@@ -279,8 +402,6 @@ class FlightSegment(_Lenient):
     duration_minutes: int | None = None
 
 
-# Fields the server computes. Hidden from every LLM tool schema (see app.llm.schema).
-SERVER_ONLY: JsonDict = {"server_only": True}
 Score = Annotated[int, Field(ge=0, le=100)]
 _Ctx = Annotated[str, BeforeValidator(_truncating(160))]
 

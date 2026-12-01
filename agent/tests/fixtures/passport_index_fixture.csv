@@ -1,0 +1,14 @@
+passport,destination,requirement
+LB,FR,visa required
+LB,TR,90
+LB,JO,visa on arrival
+LB,EG,e-visa
+LB,AU,eta
+FR,JP,90
+FR,TH,visa free
+FR,TR,visa free
+FR,FR,-1
+XX,YY,no admission
+LB,ZZ,covid ban
+LB,LB,-1
+LB,QQ,-1

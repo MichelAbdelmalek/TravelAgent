@@ -71,6 +71,26 @@ public record PlanResult(
     }
 
     // ---------- visa ----------
+    // Contract 1.3 added the provenance, checklist, timeline, tips and funds fields. Every new field is
+    // optional: absent in 1.0-1.2 payloads. New list fields are normalised to empty lists, enum-like Strings
+    // keep a safe default, and nested records may be null.
+
+    private static <T> List<T> nz(List<T> l) {
+        return l == null ? List.of() : l;
+    }
+
+    /** Provenance of one visa fact (server-set). {@code origin} is CURATED, FETCHED, DATASET, RULE, PLAN, SEARCH or AI_EXPLANATION. */
+    public record FactRef(
+            String origin,
+            String sourceId,
+            Source source,
+            String lastChecked,
+            String confidence,
+            Boolean stale) {
+    }
+
+    public record NationalityEntry(String nationality, String requirement, Integer maxStayDays, FactRef fact) {
+    }
 
     public record VisaSection(
             String destinationCountry,
@@ -84,7 +104,21 @@ public record PlanResult(
             List<RequiredDocument> documents,
             List<Source> sources,
             String confidence,
-            String disclaimer) {
+            String disclaimer,
+            // ---- 1.3 ----
+            EntryDataInfo entryData,
+            List<VisaTimelineItem> timeline,
+            List<VisaTip> tips,
+            FundsCheck fundsCheck,
+            List<OfficialItem> extraOfficialItems,
+            String explanation,
+            String contentOrigin,
+            String kbVersion) {
+        public VisaSection {
+            timeline = nz(timeline);
+            tips = nz(tips);
+            extraOfficialItems = nz(extraOfficialItems);
+        }
     }
 
     public record TravelerVisa(
@@ -96,7 +130,18 @@ public record PlanResult(
             String passportValidityRule,
             Boolean passportValidityOk,
             String notes,
-            String confidence) {
+            String confidence,
+            // ---- 1.3 ----
+            FactRef fact,
+            List<NationalityEntry> byNationality,
+            String bestNationality,
+            Integer maxStayDays,
+            String checklistKind,
+            Link checkerLink) {
+        public TravelerVisa {
+            byNationality = nz(byNationality);
+            checklistKind = checklistKind == null ? "UNKNOWN" : checklistKind;
+        }
     }
 
     public record VisaApplication(
@@ -106,13 +151,22 @@ public record PlanResult(
             Link officialInfoLink,
             Link applicationFormLink,
             Link appointmentLink,
-            List<VisaCenter> centers) {
+            List<VisaCenter> centers,
+            // ---- 1.3 ----
+            List<Link> candidates,
+            Boolean channelConfirmed) {
+        public VisaApplication {
+            candidates = nz(candidates);
+        }
     }
 
     public record VisaCenter(String city, String address, Link link) {
     }
 
-    public record VisaStep(Integer order, String title, String detail, Link link) {
+    public record VisaStep(Integer order, String title, String detail, Link link, String kind, FactRef fact) {
+        public VisaStep {
+            kind = kind == null ? "OTHER" : kind;
+        }
     }
 
     public record ProcessingTime(
@@ -120,7 +174,8 @@ public record PlanResult(
             Integer typicalDaysMax,
             Integer applyEarliestDaysBefore,
             Integer applyLatestDaysBefore,
-            String note) {
+            String note,
+            FactRef fact) {
     }
 
     public record VisaFee(
@@ -129,15 +184,69 @@ public record PlanResult(
             String per,
             List<String> appliesTo,
             String note,
-            Source source) {
+            Source source,
+            // ---- 1.3 ----
+            FactRef fact,
+            String amountKind) {
+        public VisaFee {
+            amountKind = amountKind == null ? "OFFICIAL" : amountKind;
+        }
     }
 
+    /** {@code status} (REQUIRED, LIKELY, OPTIONAL, VERIFY) may be null for 1.0-1.2 payloads; then {@code required} applies. */
     public record RequiredDocument(
             String name,
             Boolean required,
             List<String> appliesTo,
             String detail,
-            String tips) {
+            String tips,
+            // ---- 1.3 ----
+            String id,
+            String group,
+            String status,
+            List<String> prepareTips,
+            FactRef fact) {
+        public RequiredDocument {
+            group = group == null ? "OTHER" : group;
+            prepareTips = nz(prepareTips);
+        }
+    }
+
+    public record VisaTimelineItem(String id, String date, String label, String kind, Boolean overdue, FactRef fact) {
+    }
+
+    public record VisaTip(
+            String id,
+            String title,
+            String text,
+            List<String> travelerRefs,
+            List<Link> links,
+            FactRef fact) {
+        public VisaTip {
+            travelerRefs = nz(travelerRefs);
+            links = nz(links);
+        }
+    }
+
+    public record FundsCheck(
+            Money planBudget,
+            Money perPersonPerDay,
+            Money planEstimate,
+            Money reference,
+            String status,
+            FactRef fact) {
+    }
+
+    public record OfficialItem(String text, FactRef fact) {
+    }
+
+    public record EntryDataInfo(
+            String sourceLabel,
+            String licence,
+            String dataDate,
+            Boolean stale,
+            Boolean upstreamTermsVerified,
+            Link attributionLink) {
     }
 
     // ---------- flights ----------

@@ -40,7 +40,7 @@ public class LinkPolicy {
     static final List<String> DEFAULT_COMMERCIAL = List.of(
             "google.com", "booking.com", "skyscanner.com", "skyscanner.net", "kayak.com", "momondo.com", "cheapflights.com", "expedia.com",
             "kiwi.com", "roame.travel", "amadeus.com",
-            "tripadvisor.com");
+            "tripadvisor.com", "passportindex.org");
 
     private static final Set<String> GOV_SECOND_LEVEL = Set.of("gov", "gouv", "gob", "go", "govt");
     /** Look-alike short domains that happen to match the "go.<cc>" pattern. */

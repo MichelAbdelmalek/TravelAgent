@@ -1,0 +1,85 @@
+# Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
+#
+# V2, 2026-12-01 (A3.4.6). Tips are advice and links, never requirements. Dated only where the cited official page was read
+# and supports the sentence; everything citing the Visa Code articles is a DRAFT because EUR-Lex was not readable by the
+# maintainer's client. trigger uses the provisional vocabulary of A3.4.6 (always, schengen, prior_visas, refusal, minor).
+schema: 1
+tips:
+  - id: g.ties
+    trigger: always
+    text: Show that you intend to return to your country of residence after the trip. Ask the consulate which documents it accepts.
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: OPTIONAL
+  - id: g.consistency
+    trigger: always
+    text: Use the same names, dates and cities on the application form, bookings, insurance and any invitation. Inconsistent files are a common reason for questions.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 14, 21"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.plan_dates
+    trigger: always
+    text: Your bookings should cover the nights of your trip, from the start date to the end date, in the cities of your plan.
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.refundable
+    trigger: always
+    text: Use reservations or refundable bookings until the visa is issued. Do not buy non-refundable tickets first.
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Provider FAQ to confirm"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.insurance
+    trigger: schengen
+    text: The travel medical policy should be valid in the whole Schengen area for every day of the trip and meet the minimum cover.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 15"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.history
+    trigger: prior_visas
+    text: Include copies of previous visas, especially recent Schengen, UK, US or Canada visas.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 24"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.refusal
+    trigger: refusal
+    text: Declare previous refusals truthfully and bring the refusal letter. Show what has changed or address the stated reason. Never hide a refusal.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 32"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.minors
+    trigger: minor
+    text: For travellers under 18, prepare both parents' consent and IDs, the birth certificate, and the form signed by a parent or guardian.
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.translation
+    trigger: always
+    text: Documents not in an accepted language may need a certified translation. Civil-status documents may need legalisation or an apostille. Check which apply.
+    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: g.funds
+    trigger: always
+    text: "Keep recent bank statements in the applicant's name. If someone else pays, add a sponsor letter and the sponsor's proof of funds. The required statement period varies: verify."
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "Supporting documents"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL
+  - id: g.official_only
+    trigger: always
+    text: Apply only on the official portal or through the authorised provider it names. Never pay unofficial sites for appointments or forms.
+    sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}]
+    last_checked: null
+    confidence: LOW
+    status_default: OPTIONAL

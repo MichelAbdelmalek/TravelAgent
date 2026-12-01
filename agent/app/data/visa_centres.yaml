@@ -1,0 +1,24 @@
+# Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
+#
+# V2, 2026-12-01. LB -> FR is deliberately channel UNKNOWN and a draft:
+#  - the French diplomatic page for Lebanon (read 2026-12-01) says only that France-Visas assigns the visa centre; it names no provider;
+#  - France-Visas itself refused automated access (HTTP 403 on robots.txt), so it was not read and no workaround was tried;
+#  - both candidate provider pages below come from provider sites and a web search, NOT from an official government page.
+# A maintainer must open France-Visas (end of the online form) or ask the consulate, then set channel and last_checked.
+# Candidate TLScontact page: the 'lbBEY2fr' Beirut centre page. Candidate VFS page: the usual VFS URL pattern for Lebanon and France, unverified.
+schema: 1
+centres:
+  - id: centre.lb.fr
+    residence: LB
+    destination: FR
+    channel: UNKNOWN
+    provider_urls:
+      - https://visas-fr.tlscontact.com/en-us/country/lb/vac/lbBEY2fr
+      - https://visa.vfsglobal.com/lbn/en/fra
+    form_url: https://france-visas.gouv.fr/
+    note: France-Visas names the centre to use at the end of the online form. Candidates found on provider sites are listed; only the centre named by France-Visas applies to you.
+    sources:
+      - {url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY

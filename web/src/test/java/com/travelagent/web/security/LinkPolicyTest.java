@@ -37,6 +37,13 @@ class LinkPolicyTest {
     }
 
     @Test
+    void passportIndexIsCommercialNeverOfficial() {
+        assertEquals(Trust.COMMERCIAL, policy.classify("passportindex.org"));
+        assertEquals(Trust.COMMERCIAL, policy.classify("www.passportindex.org"));
+        assertEquals(Trust.UNKNOWN, policy.classify("passportindex.org.evil.io"));
+    }
+
+    @Test
     void lookalikesAreNotOfficial() {
         assertEquals(Trust.UNKNOWN, policy.classify("vfsglobal.com.evil.io"));
         assertEquals(Trust.UNKNOWN, policy.classify("gov-uk.com"));

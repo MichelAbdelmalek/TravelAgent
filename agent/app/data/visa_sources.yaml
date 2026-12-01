@@ -1,0 +1,152 @@
+# Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
+# One key per line: scripts/probe_visa_sources.py --update-hashes edits content_hash / hash_checked lines in place.
+# fetch: true only after the V3 probe read the page. Provider pages (VFS, TLScontact, BLS) are link-only: fetch false, always.
+# content_hash = sha256 of the extractor's normalised block (app/tools/visa_extract.block_hash); null until a page is hashed.
+schema: 1
+sources:
+  - id: src.fr.ec_apply
+    url: https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en
+    title: "EU Commission: applying for a Schengen visa"
+    pair: {destination: FR, residence: '*'}
+    kind: PROCESSING
+    anchor: '(?i)^applying for a schengen visa'
+    container: list_after_heading
+    lang: en
+    fetch: true
+    content_hash: ba887333382ab530de8c49d2fe76346f82b3629187c58dd590dc5bf8bb0475f8
+    hash_checked: 2026-12-01
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: src.fr.ec_fee_news
+    url: https://home-affairs.ec.europa.eu/news/schengen-visa-fee-increased-11-june-2024-2024-06-13_en
+    title: "EU Commission: Schengen visa fee increase of 11 June 2024"
+    pair: {destination: FR, residence: '*'}
+    kind: FEES
+    anchor: '(?i)fee increased'
+    container: list_after_heading
+    lang: en
+    fetch: true
+    content_hash: 4836d064821717a2285410432a13845505111dfa90c79ca8d7bb856f02756bf8
+    hash_checked: 2026-12-01
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: src.fr.lb_demander
+    url: https://lb.diplomatie.gouv.fr/fr/demander-un-visa
+    title: "French diplomatic site for Lebanon: apply for a visa"
+    pair: {destination: FR, residence: 'LB'}
+    kind: PROCESSING
+    anchor: '(?i)^demander un visa'
+    container: list_after_heading
+    lang: fr
+    fetch: true
+    content_hash: 34030ea8e090431157412518564bcca10534b785bcf5dab823603f352ada0a8c
+    hash_checked: 2026-12-01
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.fr.france_visas
+    url: https://france-visas.gouv.fr/
+    title: "France-Visas official portal"
+    pair: {destination: FR, residence: '*'}
+    kind: DOC_LIST
+    anchor: 'visa'
+    container: list_after_heading
+    lang: fr
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: src.fr.eurlex_visa_code
+    url: https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng
+    title: "Visa Code, Regulation (EC) No 810/2009 on EUR-Lex"
+    pair: {destination: FR, residence: '*'}
+    kind: DOC_LIST
+    anchor: 'article 14'
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: src.fr.lb_home
+    url: https://lb.diplomatie.gouv.fr/
+    title: "French diplomatic site for Lebanon: home"
+    pair: {destination: FR, residence: 'LB'}
+    kind: notices
+    anchor: ''
+    container: list_after_heading
+    lang: fr
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: OPTIONAL
+  - id: src.fr.lb_advice
+    url: https://www.diplomatie.gouv.fr/fr/conseils-aux-voyageurs/conseils-par-pays-destination/liban/
+    title: "French foreign ministry: travel advice for Lebanon"
+    pair: {destination: FR, residence: 'LB'}
+    kind: notices
+    anchor: ''
+    container: list_after_heading
+    lang: fr
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: OPTIONAL
+  - id: src.fr.ec_news
+    url: https://home-affairs.ec.europa.eu/news_en
+    title: "EU Commission migration and home affairs: latest news"
+    pair: {destination: FR, residence: '*'}
+    kind: notices
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-01
+    checked_by: agent_curation
+    confidence: HIGH
+    status_default: OPTIONAL
+  - id: src.fr.lb_tls
+    url: https://visas-fr.tlscontact.com/en-us/country/lb/vac/lbBEY2fr
+    title: "TLScontact: France visa centre in Beirut (provider, link only)"
+    pair: {destination: FR, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: src.fr.lb_vfs
+    url: https://visa.vfsglobal.com/lbn/en/fra
+    title: "VFS Global: France visa from Lebanon (provider, link only)"
+    pair: {destination: FR, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY

@@ -1,0 +1,53 @@
+# Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
+#
+# V2, 2026-12-01: ALL entries below are DRAFTS (last_checked null, shown as VERIFY). They are plan seeds. The legal text
+# (EUR-Lex) returned no readable body to the maintainer's automated client, and the gov.uk, travel.state.gov and canada.ca
+# result pages are interactive or were not read. A maintainer with a browser must confirm each pair, set last_checked and
+# checked_by, and only then raise the confidence. A pair that is not listed means UNKNOWN. No other pair was added.
+schema: 1
+requirements:
+  - id: req.lb.schengen
+    nationality: LB
+    destination_group: SCHENGEN
+    purpose: SHORT_STAY
+    requirement: VISA_REQUIRED
+    visa_type: Schengen C
+    max_stay: {days: 90, period_days: 180}
+    note: SEED, to confirm. Lebanese nationals need a Schengen visa for a short stay (listed in Annex I of Regulation (EU) 2018/1806). One shared entry for all Schengen destinations.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: req.lb.gb
+    nationality: LB
+    destination: GB
+    purpose: SHORT_STAY
+    requirement: VISA_REQUIRED
+    visa_type: Standard Visitor
+    note: SEED, to confirm on the official check-UK-visa result for a Lebanese passport.
+    sources: [{url: "https://www.gov.uk/check-uk-visa", ref: "Result for Lebanon"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: req.lb.us
+    nationality: LB
+    destination: US
+    purpose: SHORT_STAY
+    requirement: VISA_REQUIRED
+    visa_type: B-1/B-2
+    note: SEED, to confirm. Lebanon is not on the Visa Waiver Program country list; confirm against the official list.
+    sources: [{url: "https://travel.state.gov/content/travel/en/us-visas/tourism-visit/visa-waiver-program.html", ref: "VWP countries"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
+  - id: req.lb.ca
+    nationality: LB
+    destination: CA
+    purpose: SHORT_STAY
+    requirement: VISA_REQUIRED
+    visa_type: Visitor visa
+    note: SEED, to confirm on the official entry requirements by country page.
+    sources: [{url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada/entry-requirements-country.html", ref: "Lebanon"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED

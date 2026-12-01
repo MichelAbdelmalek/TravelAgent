@@ -1,4 +1,9 @@
-# SHA-256 of the bundled data files. Regenerate with: shasum -a 256 airports.csv airlines.yaml cost_levels.yaml (flight files first, cost_levels.yaml is its own entry)
+# SHA-256 of the bundled data files. Regenerate with: shasum -a 256 <file> for each file listed below (flight files, cost_levels.yaml and the five visa_*.yaml files are separate entries; passport_index.* lines are added only when that dataset is approved and imported)
 45f117b8624d10a6c3b3da22815bc09b4ec3b7a6f85f4090c4762166f16b4693  airports.csv
 b1e3e4ac7cc913c2477ab103f7ba9b137b4c587755feb8e5de7081d5ddef1fcf  airlines.yaml
 353e383896e63fe934db0540adeab4203efc7a89d29bd940ef183e4dd6b9808a  cost_levels.yaml
+ad9631b26d1aeac5b405e5f525eba4383cc007ad7bc090149d8dd609d6129e22  visa_kb.yaml
+4ddb38e0c79b3df423edf0f625af33fc8efa407cec874667985c885efdb848e2  visa_requirements.yaml
+5cd126f33a09befc4b0f37250b1bb3efb3bf8ad73ec585c3a5126bdc6ba805ee  visa_centres.yaml
+8713356788aa7fc0131464016d42c37d85f920660b2b0b33e7aa23bfc7024e43  visa_sources.yaml
+c0f4c656d57c91807c70f603a997a791dce539c335f593f8aa1bb81061f26648  visa_guidance.yaml

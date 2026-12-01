@@ -8,7 +8,8 @@ from urllib.parse import quote, urlencode
 import pycountry
 from pydantic import BaseModel, Field
 
-from app.models.common import CabinClass, LinkKind
+from app.models.common import CabinClass, Link, LinkKind
+from app.services.link_policy import OfficialDomains, make_link
 from app.tools.registry import ToolSpec, wrap_data
 
 _CABIN_WORDS = {
@@ -278,6 +279,19 @@ def vfs_country_page_candidate(residence_iso2: str, dest_iso2: str, lang: str = 
     if not res or not dst:
         return None
     return f"https://visa.vfsglobal.com/{res}/{lang}/{dst}/"
+
+
+PASSPORT_INDEX_CHECKER_URL = "https://www.passportindex.org/travel-visa-checker/"
+PASSPORT_INDEX_CHECKER_LABEL = "Check on Passport Index visa checker (indicative, not official)"
+
+
+def passport_index_checker_link(official: OfficialDomains | None = None) -> Link | None:
+    """Plain outbound link to the Passport Index visa checker (A3.2.8). COMMERCIAL, INFO, NO query parameters.
+
+    The caller adds the URL to the run trace (`trace.add_url`) so it passes the provenance check. The app never
+    fetches this host.
+    """
+    return make_link(PASSPORT_INDEX_CHECKER_URL, PASSPORT_INDEX_CHECKER_LABEL, LinkKind.INFO, official)
 
 
 def visa_search_queries(residence_name: str, dest_name: str, nationality_name: str | None = None) -> list[str]:

@@ -11,7 +11,7 @@ MAVEN_IMAGE  ?= maven:3.9.11-eclipse-temurin-21
 REPO         := $(CURDIR)
 
 .PHONY: help init check-env build up up-gpu up-hostllm pull-models logs ps down clean \
-        test test-py test-java lint audit lock hmac-vectors bench-llm probe-llm
+        test test-py test-java lint audit lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -90,3 +90,15 @@ MODEL ?= qwen3:4b-instruct-2507-q4_K_M
 PROBE_ARGS ?=
 probe-llm: ## non-thinking probe P1-P3 against the internal Ollama (make probe-llm MODEL=<tag> [PROBE_ARGS=--quick]); needs the stack up
 	$(COMPOSE) exec -T agent python - $(MODEL) $(PROBE_ARGS) < scripts/probe_llm.py
+
+PROBE_VISA_ARGS ?=
+check-visa-kb: ## offline: KB checksums, schema, every source URL on an official domain (no network)
+	docker build --target test -t travelagent-agent:test ./agent
+	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONPATH=/repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
+	  travelagent-agent:test python /repo/scripts/probe_visa_sources.py --check
+
+probe-visa-sources: ## polite probe of OFFICIAL visa pages (robots honoured, honest UA, >=2 s per host); statuses and hashes only. PROBE_VISA_ARGS="--update-hashes" rewrites hashes and CHECKSUMS
+	docker build --target test -t travelagent-agent:test ./agent
+	docker run --rm -v "$(REPO)":/repo:ro -v "$(REPO)/agent/app/data":/repo/agent/app/data -w /repo/agent \
+	  -e PYTHONPATH=/repo/agent -e PYTHONDONTWRITEBYTECODE=1 travelagent-agent:test \
+	  python /repo/scripts/probe_visa_sources.py $(PROBE_VISA_ARGS)

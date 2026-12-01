@@ -88,7 +88,7 @@ class VisaAgent(BaseSpecialist):
         ]
         draft.steps = sorted(draft.steps, key=lambda s: s.order)[:15]
         draft.fees = draft.fees[:15]
-        draft.documents = draft.documents[:25]
+        draft.documents = draft.documents[:40]
         # curated official portal as a safe default
         portal = official.portals.get(req.destination.country)
         if portal:

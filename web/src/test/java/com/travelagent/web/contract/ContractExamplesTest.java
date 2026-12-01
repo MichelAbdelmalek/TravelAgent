@@ -71,6 +71,36 @@ class ContractExamplesTest {
         assertNotNull(mapper.treeToValue(root, PlanResult.class).flights());
     }
 
+    @Test
+    void visaContractOneThreeFieldsDeserializeAndOlderPayloadsGetSafeDefaults() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan-result.json");
+        assumeTrue(Files.exists(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(Files.readAllBytes(file), PlanResult.class);
+        var v = r.visa();
+        assertEquals("1.3", r.contractVersion());
+        assertEquals(4, v.timeline().size());
+        assertEquals("CONSULAR_VISA", v.perTraveler().get(0).checklistKind());
+        assertEquals("DATASET", v.perTraveler().get(1).byNationality().get(0).fact().origin());
+        assertEquals(2, v.application().candidates().size());
+        assertEquals("PROVIDER_SEE_LINK", v.fees().get(1).amountKind());
+        assertNotNull(v.fundsCheck());
+
+        // 1.2-style visa section: every new field absent -> null-safe defaults
+        var old = strict.readValue(
+                "{\"destination_country\":\"FR\",\"per_traveler\":[{\"traveler_ref\":\"t1\"}],"
+                        + "\"documents\":[{\"name\":\"Passport\"}],\"application\":{},\"steps\":[{\"order\":1}]}",
+                PlanResult.VisaSection.class);
+        assertEquals(0, old.timeline().size());
+        assertEquals(0, old.tips().size());
+        assertEquals(0, old.extraOfficialItems().size());
+        assertEquals("UNKNOWN", old.perTraveler().get(0).checklistKind());
+        assertEquals(0, old.perTraveler().get(0).byNationality().size());
+        assertEquals("OTHER", old.documents().get(0).group());
+        assertEquals(0, old.documents().get(0).prepareTips().size());
+        assertEquals(0, old.application().candidates().size());
+        assertEquals("OTHER", old.steps().get(0).kind());
+    }
+
     private <T> void check(Path file, Class<T> type) throws IOException {
         if (!Files.exists(file)) {
             return;

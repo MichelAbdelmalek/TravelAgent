@@ -38,7 +38,7 @@ def test_submit_status_result_delete(api, plan_request_json):
     res = api.request("GET", f"/v1/plans/{job_id}/result")
     assert res.status_code == 200
     body = res.json()
-    assert body["job_id"] == job_id and body["contract_version"] == "1.2"
+    assert body["job_id"] == job_id and body["contract_version"] == "1.3"
 
     assert api.request("DELETE", f"/v1/plans/{job_id}").status_code == 204
     assert api.request("GET", f"/v1/plans/{job_id}").status_code == 404

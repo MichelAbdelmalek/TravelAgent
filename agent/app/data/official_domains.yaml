@@ -38,12 +38,13 @@ by_country:   # target-country official visa domains (extend over time)
   VN: [evisa.gov.vn]
   LK: [eta.gov.lk]
   KE: [etakenya.go.ke]
+  TH: [thaievisa.go.th]
 # Domains whose {cc}.<domain> / <name>-{cc}.<tld> subdomains are missions located in country cc (visa scope filter).
 # Must also be listed in by_country; this key only describes the subdomain shape and grants no trust.
 embassy_subdomain_domains: [ambafrance.org]
 providers: [vfsglobal.com, tlscontact.com, blsinternational.com]
 # Allowed for the Visa agent's web_fetch only; classified UNKNOWN (not a government or visa provider).
 fetch_extra: [iatatravelcentre.com]
-commercial: [google.com, booking.com, skyscanner.com, skyscanner.net, kayak.com, momondo.com, cheapflights.com, expedia.com, kiwi.com, roame.travel, amadeus.com, tripadvisor.com]
+commercial: [google.com, booking.com, skyscanner.com, skyscanner.net, kayak.com, momondo.com, cheapflights.com, expedia.com, kiwi.com, roame.travel, amadeus.com, tripadvisor.com, passportindex.org]
 # Airline carrier sites (flights research). COMMERCIAL: never allowed for visa fetches. Keep in sync with airlines.yaml.
 airlines: [emirates.com, qatarairways.com, etihad.com, omanair.com, gulfair.com, kuwaitairways.com, saudia.com, flynas.com, flydubai.com, airarabia.com, rj.com, egyptair.com, elal.com, mea.com.lb, turkishairlines.com, flypgs.com, cyprusairways.com, aegeanair.com, airfrance.com, klm.com, britishairways.com, lufthansa.com, swiss.com, austrian.com, brusselsairlines.com, iberia.com, vueling.com, aireuropa.com, flytap.com, ita-airways.com, flysas.com, finnair.com, norwegian.com, ryanair.com, easyjet.com, wizzair.com, lot.com, csa.cz, tarom.ro, airserbia.com, croatiaairlines.com, icelandair.com, aerlingus.com, transavia.com, eurowings.com, virginatlantic.com, royalairmaroc.com, tunisair.com, airalgerie.dz, ethiopianairlines.com, kenya-airways.com, flysaa.com, aa.com, delta.com, united.com, aircanada.com, aeromexico.com, latamairlines.com, avianca.com, copaair.com, singaporeair.com, cathaypacific.com, qantas.com, airnewzealand.com, jal.com, ana.co.jp, koreanair.com, airindia.com, goindigo.in, thaiairways.com, malaysiaairlines.com, garuda-indonesia.com, airchina.com, ceair.com, csair.com, evaair.com]

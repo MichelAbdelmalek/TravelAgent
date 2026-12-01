@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.2"
+  version: "1.3"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -119,7 +119,7 @@ components:
     PriceBasis: { type: string, enum: [QUOTED, OBSERVED_UNVERIFIED, ESTIMATED_RANGE], description: "QUOTED is reserved for a future real fare API. Everything else is unverified." }
     ExtractionMethod: { type: string, enum: [JSON_LD, MICRODATA, SNIPPET_REGEX, PAGE_REGEX] }
     ObservedTripKind: { type: string, enum: [ROUND_TRIP, ONE_WAY, UNKNOWN] }
-    Requirement: { type: string, enum: [VISA_REQUIRED, VISA_FREE, VISA_ON_ARRIVAL, EVISA, ETA_REQUIRED, NOT_REQUIRED_RESIDENT, UNKNOWN] }
+    Requirement: { type: string, enum: [VISA_REQUIRED, VISA_FREE, VISA_ON_ARRIVAL, EVISA, ETA_REQUIRED, NOT_REQUIRED_RESIDENT, NO_ADMISSION, UNKNOWN], description: "NO_ADMISSION (1.3): entry appears not to be possible with this passport according to the cited source." }
     Channel: { type: string, enum: [VFS_GLOBAL, TLSCONTACT, BLS_INTERNATIONAL, OTHER_PROVIDER, EMBASSY, CONSULATE, EVISA_PORTAL, ETA_PORTAL, NOT_APPLICABLE, UNKNOWN] }
     Confidence: { type: string, enum: [HIGH, MEDIUM, LOW] }
     Severity: { type: string, enum: [HIGH, MEDIUM, LOW, INFO] }
@@ -136,6 +136,14 @@ components:
     PlaceSource: { type: string, enum: [GOOGLE_PLACES, WEB_SEARCH, AI_SUGGESTION], description: "AI_SUGGESTION (1.2): written by the LLM (named or generic); may not exist, verify." }
     ContentOrigin: { type: string, enum: [RULES, AI_DRAFT, AGENT], description: "1.2, server-set. Who wrote a tab: rule-based search links, a validated single-shot AI draft, or the agentic tool loop." }
     EstimateKind: { type: string, enum: [SECTION, COST_TABLE, DISTANCE], description: "1.2. SECTION: from a section; COST_TABLE and DISTANCE are rough server estimates (UI shows a rough badge)." }
+    DocStatus: { type: string, enum: [REQUIRED, LIKELY, OPTIONAL, VERIFY], description: "1.3, server-set. REQUIRED only from a fresh curated entry or a fetched confirmation." }
+    DocGroup: { type: string, enum: [IDENTITY, APPLICATION, TRAVEL, ACCOMMODATION, FINANCES, INSURANCE, TIES, PURPOSE, MINORS, PREVIOUS_TRAVEL, OTHER] }
+    FactOrigin: { type: string, enum: [CURATED, FETCHED, DATASET, RULE, PLAN, SEARCH, AI_EXPLANATION], description: "1.3. DATASET is indicative (Passport Index dataset), never shown as official." }
+    ChecklistKind: { type: string, enum: [VISA_FREE_ENTRY, ETA_EVISA_PORTAL, ARRIVAL_VISA, CONSULAR_VISA, NO_ADMISSION, CITIZEN, UNKNOWN] }
+    VisaStepKind: { type: string, enum: [CHECK, FORM, APPOINTMENT, DOCUMENTS, BIOMETRICS, PAYMENT, TRACK, COLLECT, OTHER] }
+    AmountKind: { type: string, enum: [OFFICIAL, PROVIDER_SEE_LINK], description: "1.3. PROVIDER_SEE_LINK: no amount is shown; the provider page has the figure." }
+    TimelineKind: { type: string, enum: [EARLIEST, BOOK_APPOINTMENT, LATEST, TRAVEL] }
+    FundsStatus: { type: string, enum: [MEETS, BELOW, VERIFY] }
     TimelineCategory: { type: string, enum: [VISA, BOOKING, HEALTH, MONEY, DOCUMENTS, PACKING, OTHER] }
 
     # ------------------------------------------------------------------ common
@@ -170,7 +178,7 @@ components:
       required: [severity, code, message]
       properties:
         severity: { $ref: "#/components/schemas/Severity" }
-        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING" }
+        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, ENTRY_DATA_UNAVAILABLE, ENTRY_DATA_STALE, RESIDENCE_MAY_CHANGE_RULE, VISA_DATA_CONFLICT, ENTRY_NOT_ADMITTED, VISA_KB_UNAVAILABLE, VISA_KB_STALE, VISA_SOURCE_CHANGED, VISA_SOURCE_UNAVAILABLE, PERMIT_EXPIRES_DURING_TRIP, VISA_TIME_SHORT, FUNDS_PLAN_MISMATCH, VISA_EXPLAIN_RULE_BASED, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING" }
         message: { type: string }
         traveler_refs: { type: array, items: { type: string } }
     Usage:
@@ -403,6 +411,25 @@ components:
         highlights: { type: array, items: { type: string } }
         warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
 
+    FactRef:
+      type: object
+      description: "1.3, server-set provenance of one visa fact. Never in LLM tool schemas."
+      required: [origin]
+      properties:
+        origin: { $ref: "#/components/schemas/FactOrigin" }
+        source_id: { type: string, pattern: "^[a-z0-9_.-]{1,64}$", nullable: true, description: "Knowledge-base id." }
+        source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true }
+        last_checked: { type: string, format: date, nullable: true, description: "KB date, or the accessed date for FETCHED." }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        stale: { type: boolean, default: false }
+    NationalityEntry:
+      type: object
+      required: [nationality]
+      properties:
+        nationality: { type: string, pattern: "^[A-Z]{2}$" }
+        requirement: { $ref: "#/components/schemas/Requirement" }
+        max_stay_days: { type: integer, nullable: true }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
     TravelerVisa:
       type: object
       properties:
@@ -415,6 +442,12 @@ components:
         passport_validity_ok: { type: boolean, nullable: true }
         notes: { type: string, nullable: true }
         confidence: { $ref: "#/components/schemas/Confidence" }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+        by_nationality: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NationalityEntry" }, description: "1.3. One entry per nationality of the traveller (never logged or sent to the LLM)." }
+        best_nationality: { type: string, pattern: "^[A-Z]{2}$", nullable: true }
+        max_stay_days: { type: integer, nullable: true }
+        checklist_kind: { $ref: "#/components/schemas/ChecklistKind" }
+        checker_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
     VisaCenter:
       type: object
       properties: { city: { type: string }, address: { type: string, nullable: true }, link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true } }
@@ -428,6 +461,8 @@ components:
         application_form_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
         appointment_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
         centers: { type: array, items: { $ref: "#/components/schemas/VisaCenter" } }
+        candidates: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/Link" }, description: "1.3. Provider pages found but not confirmed." }
+        channel_confirmed: { type: boolean, default: false }
     VisaStep:
       type: object
       properties:
@@ -435,6 +470,8 @@ components:
         title: { type: string }
         detail: { type: string, nullable: true }
         link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        kind: { $ref: "#/components/schemas/VisaStepKind" }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
     ProcessingTime:
       type: object
       properties:
@@ -443,6 +480,7 @@ components:
         apply_earliest_days_before: { type: integer, nullable: true }
         apply_latest_days_before: { type: integer, nullable: true }
         note: { type: string, nullable: true }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
     VisaFee:
       type: object
       properties:
@@ -452,14 +490,66 @@ components:
         applies_to: { type: array, items: { type: string }, description: 'Traveler refs or ["ALL"].' }
         note: { type: string, nullable: true }
         source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+        amount_kind: { $ref: "#/components/schemas/AmountKind" }
     RequiredDocument:
       type: object
       properties:
         name: { type: string }
-        required: { type: boolean }
+        required: { type: boolean, description: "Derived in 1.3: status == REQUIRED when status is set." }
         applies_to: { type: array, items: { type: string } }
         detail: { type: string, nullable: true }
         tips: { type: string, nullable: true }
+        id: { type: string, pattern: "^[a-z0-9_.-]{1,64}$", nullable: true }
+        group: { $ref: "#/components/schemas/DocGroup" }
+        status: { allOf: [{ $ref: "#/components/schemas/DocStatus" }], nullable: true }
+        prepare_tips: { type: array, maxItems: 3, items: { type: string } }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    VisaTimelineItem:
+      type: object
+      required: [id, date, label, kind]
+      properties:
+        id: { type: string, pattern: "^[a-z0-9_.-]{1,64}$" }
+        date: { type: string, format: date }
+        label: { type: string }
+        kind: { $ref: "#/components/schemas/TimelineKind" }
+        overdue: { type: boolean, default: false }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    VisaTip:
+      type: object
+      required: [id, title, text]
+      properties:
+        id: { type: string, pattern: "^[a-z0-9_.-]{1,64}$" }
+        title: { type: string }
+        text: { type: string }
+        traveler_refs: { type: array, items: { type: string } }
+        links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    FundsCheck:
+      type: object
+      properties:
+        plan_budget: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        per_person_per_day: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        plan_estimate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        reference: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        status: { $ref: "#/components/schemas/FundsStatus" }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    OfficialItem:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+        fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    EntryDataInfo:
+      type: object
+      required: [source_label]
+      properties:
+        source_label: { type: string }
+        licence: { type: string, nullable: true }
+        data_date: { type: string, format: date, nullable: true }
+        stale: { type: boolean, default: false }
+        upstream_terms_verified: { type: boolean, default: false }
+        attribution_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
     VisaSection:
       type: object
       properties:
@@ -468,13 +558,21 @@ components:
         summary: { type: string }
         per_traveler: { type: array, items: { $ref: "#/components/schemas/TravelerVisa" } }
         application: { allOf: [{ $ref: "#/components/schemas/VisaApplication" }], nullable: true }
-        steps: { type: array, items: { $ref: "#/components/schemas/VisaStep" } }
+        steps: { type: array, maxItems: 15, items: { $ref: "#/components/schemas/VisaStep" } }
         processing_time: { allOf: [{ $ref: "#/components/schemas/ProcessingTime" }], nullable: true }
         fees: { type: array, items: { $ref: "#/components/schemas/VisaFee" } }
-        documents: { type: array, items: { $ref: "#/components/schemas/RequiredDocument" } }
+        documents: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/RequiredDocument" }, description: "1.3: cap raised from 25 to 40 (per party; per-traveller sets are in applies_to)." }
         sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
         confidence: { $ref: "#/components/schemas/Confidence" }
         disclaimer: { type: string }
+        entry_data: { allOf: [{ $ref: "#/components/schemas/EntryDataInfo" }], nullable: true }
+        timeline: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/VisaTimelineItem" } }
+        tips: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/VisaTip" } }
+        funds_check: { allOf: [{ $ref: "#/components/schemas/FundsCheck" }], nullable: true }
+        extra_official_items: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/OfficialItem" } }
+        explanation: { type: string, nullable: true, description: "1.3. Optional AI-written summary; labelled by content_origin." }
+        content_origin: { $ref: "#/components/schemas/ContentOrigin" }
+        kb_version: { type: string, nullable: true }
 
     FlightSearchParams:
       type: object
@@ -842,7 +940,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.2", description: "1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status (all additive; 1.0 and 1.1 payloads still parse)." }
+        contract_version: { type: string, example: "1.3", description: "1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }

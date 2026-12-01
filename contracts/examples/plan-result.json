@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.2",
+  "contract_version": "1.3",
   "job_id": "3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55",
   "generated_at": "2026-11-30T10:21:40Z",
   "status": "SUCCEEDED",
@@ -93,7 +93,54 @@
         "passport_validity_rule": "Valid at least 3 months beyond intended departure from the Schengen area; issued within the last 10 years",
         "passport_validity_ok": true,
         "notes": "Prior Schengen C visa (2024) can support the application history.",
-        "confidence": "HIGH"
+        "confidence": "HIGH",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "req.lb.schengen",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        },
+        "by_nationality": [
+          {
+            "nationality": "LB",
+            "requirement": "VISA_REQUIRED",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "CURATED",
+              "source_id": "req.lb.schengen",
+              "source": {
+                "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+                "title": "Visa Code (Regulation 810/2009)",
+                "domain": "eur-lex.europa.eu",
+                "trust": "GOVERNMENT",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-10",
+              "confidence": "HIGH",
+              "stale": false
+            }
+          }
+        ],
+        "best_nationality": "LB",
+        "max_stay_days": 90,
+        "checklist_kind": "CONSULAR_VISA",
+        "checker_link": {
+          "url": "https://www.passportindex.org/travel-visa-checker/",
+          "label": "Check on Passport Index visa checker (indicative, not official)",
+          "kind": "INFO",
+          "domain": "www.passportindex.org",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": true
+        }
       },
       {
         "traveler_ref": "t2",
@@ -104,7 +151,73 @@
         "passport_validity_rule": "Valid at least 3 months beyond intended departure from the Schengen area",
         "passport_validity_ok": true,
         "notes": "ETIAS may become mandatory once in operation; check before travel. A parental consent letter is advised for a minor travelling with one parent.",
-        "confidence": "MEDIUM"
+        "confidence": "MEDIUM",
+        "fact": {
+          "origin": "DATASET",
+          "source_id": "dataset.passport_index",
+          "source": {
+            "url": "https://github.com/ilyankou/passport-index-dataset",
+            "title": "passport-index-dataset",
+            "domain": "github.com",
+            "trust": "COMMERCIAL",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-01",
+          "confidence": "LOW",
+          "stale": false
+        },
+        "by_nationality": [
+          {
+            "nationality": "LB",
+            "requirement": "VISA_REQUIRED",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "DATASET",
+              "source_id": "dataset.passport_index",
+              "source": {
+                "url": "https://github.com/ilyankou/passport-index-dataset",
+                "title": "passport-index-dataset",
+                "domain": "github.com",
+                "trust": "COMMERCIAL",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-01",
+              "confidence": "LOW",
+              "stale": false
+            }
+          },
+          {
+            "nationality": "CA",
+            "requirement": "VISA_FREE",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "DATASET",
+              "source_id": "dataset.passport_index",
+              "source": {
+                "url": "https://github.com/ilyankou/passport-index-dataset",
+                "title": "passport-index-dataset",
+                "domain": "github.com",
+                "trust": "COMMERCIAL",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-01",
+              "confidence": "LOW",
+              "stale": false
+            }
+          }
+        ],
+        "best_nationality": "CA",
+        "max_stay_days": 90,
+        "checklist_kind": "VISA_FREE_ENTRY",
+        "checker_link": {
+          "url": "https://www.passportindex.org/travel-visa-checker/",
+          "label": "Check on Passport Index visa checker (indicative, not official)",
+          "kind": "INFO",
+          "domain": "www.passportindex.org",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": true
+        }
       }
     ],
     "application": {
@@ -152,7 +265,28 @@
             "verified": false
           }
         }
-      ]
+      ],
+      "candidates": [
+        {
+          "url": "https://visa.vfsglobal.com/",
+          "label": "VFS Global (candidate, France-Visas confirms which applies)",
+          "kind": "INFO",
+          "domain": "visa.vfsglobal.com",
+          "trust": "AUTHORIZED_PROVIDER",
+          "from_tool": true,
+          "verified": false
+        },
+        {
+          "url": "https://ae-fr.tlscontact.com/",
+          "label": "TLScontact UAE (candidate)",
+          "kind": "INFO",
+          "domain": "ae-fr.tlscontact.com",
+          "trust": "AUTHORIZED_PROVIDER",
+          "from_tool": true,
+          "verified": false
+        }
+      ],
+      "channel_confirmed": false
     },
     "steps": [
       {
@@ -167,19 +301,64 @@
           "trust": "GOVERNMENT",
           "from_tool": true,
           "verified": true
+        },
+        "kind": "FORM",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.form",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
         }
       },
       {
         "order": 2,
         "title": "Book the biometrics appointment",
         "detail": "Book at the TLScontact center in Dubai as early as the earliest application window allows.",
-        "link": null
+        "link": null,
+        "kind": "APPOINTMENT",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.appointment",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
       },
       {
         "order": 3,
         "title": "Attend the appointment and pay fees",
         "detail": "Bring the printed form, passport, photo, and supporting documents.",
-        "link": null
+        "link": null,
+        "kind": "BIOMETRICS",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.biometrics",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
       }
     ],
     "processing_time": {
@@ -187,7 +366,21 @@
       "typical_days_max": 45,
       "apply_earliest_days_before": 180,
       "apply_latest_days_before": 15,
-      "note": "Processing can be longer in peak season."
+      "note": "Processing can be longer in peak season.",
+      "fact": {
+        "origin": "CURATED",
+        "source_id": "proc.schengen",
+        "source": {
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+          "title": "Visa Code (Regulation 810/2009)",
+          "domain": "eur-lex.europa.eu",
+          "trust": "GOVERNMENT",
+          "accessed_at": "2026-11-30T10:16:00Z"
+        },
+        "last_checked": "2026-11-10",
+        "confidence": "HIGH",
+        "stale": false
+      }
     },
     "fees": [
       {
@@ -207,7 +400,41 @@
           "domain": "france-visas.gouv.fr",
           "trust": "GOVERNMENT",
           "accessed_at": "2026-11-30T10:16:00Z"
-        }
+        },
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "fee.schengen.adult",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        },
+        "amount_kind": "OFFICIAL"
+      },
+      {
+        "label": "Provider service fee",
+        "fee": null,
+        "per": "PERSON",
+        "applies_to": [
+          "ALL"
+        ],
+        "note": "See the provider page for the current amount.",
+        "source": null,
+        "fact": {
+          "origin": "RULE",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "LOW",
+          "stale": false
+        },
+        "amount_kind": "PROVIDER_SEE_LINK"
       }
     ],
     "documents": [
@@ -218,7 +445,28 @@
           "ALL"
         ],
         "detail": "Showing regular income and sufficient funds.",
-        "tips": "Request stamped statements from the bank."
+        "tips": "Request stamped statements from the bank.",
+        "id": "schengen.bank_statements",
+        "group": "FINANCES",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Statements under your own name",
+          "Stamped by the bank"
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.bank_statements",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
       },
       {
         "name": "Travel medical insurance (EUR 30,000 minimum)",
@@ -227,7 +475,110 @@
           "t1"
         ],
         "detail": "Valid for the whole Schengen area.",
-        "tips": null
+        "tips": null,
+        "id": "schengen.insurance",
+        "group": "INSURANCE",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Covers every day in the Schengen area"
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.insurance",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "name": "Passport (valid 3 months beyond departure)",
+        "required": true,
+        "applies_to": [
+          "ALL"
+        ],
+        "detail": "Two blank pages; issued within the last 10 years.",
+        "tips": null,
+        "id": "schengen.passport",
+        "group": "IDENTITY",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Bring the old passports with previous visas"
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.passport",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "name": "Proof of ties to your country of residence",
+        "required": false,
+        "applies_to": [
+          "t1"
+        ],
+        "detail": "Employment letter or similar.",
+        "tips": null,
+        "id": "schengen.ties",
+        "group": "TIES",
+        "status": "LIKELY",
+        "prepare_tips": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.ties",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-05-01",
+          "confidence": "MEDIUM",
+          "stale": true
+        }
+      },
+      {
+        "name": "Parental consent and birth certificate",
+        "required": false,
+        "applies_to": [
+          "t2"
+        ],
+        "detail": "Needed when a minor travels with one parent.",
+        "tips": null,
+        "id": "schengen.minors",
+        "group": "MINORS",
+        "status": "VERIFY",
+        "prepare_tips": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.minors",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
       }
     ],
     "sources": [
@@ -240,7 +591,216 @@
       }
     ],
     "confidence": "HIGH",
-    "disclaimer": "Not legal or immigration advice. Requirements change; verify on the official sites linked before applying."
+    "disclaimer": "Not legal or immigration advice. Requirements change; verify on the official sites linked before applying.",
+    "entry_data": {
+      "source_label": "passport-index-dataset (derived from Passport Index)",
+      "licence": "MIT",
+      "data_date": "2026-11-01",
+      "stale": false,
+      "upstream_terms_verified": false,
+      "attribution_link": {
+        "url": "https://github.com/ilyankou/passport-index-dataset",
+        "label": "passport-index-dataset on GitHub",
+        "kind": "INFO",
+        "domain": "github.com",
+        "trust": "COMMERCIAL",
+        "from_tool": true,
+        "verified": true
+      }
+    },
+    "timeline": [
+      {
+        "id": "visa.earliest",
+        "date": "2026-11-12",
+        "label": "Earliest date you can apply",
+        "kind": "EARLIEST",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": "rule.schengen.earliest",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.book",
+        "date": "2027-03-13",
+        "label": "Recommended appointment booking (planning margin, slots can be scarce)",
+        "kind": "BOOK_APPOINTMENT",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.latest",
+        "date": "2027-04-27",
+        "label": "Latest safe application date (apply earlier: decisions can take up to 45 days)",
+        "kind": "LATEST",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": "rule.schengen.latest",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.travel",
+        "date": "2027-05-12",
+        "label": "Travel starts",
+        "kind": "TRAVEL",
+        "overdue": false,
+        "fact": {
+          "origin": "PLAN",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "HIGH",
+          "stale": false
+        }
+      }
+    ],
+    "tips": [
+      {
+        "id": "g.consistency",
+        "title": "Keep names, dates and cities consistent",
+        "text": "Use the same names, dates and cities on the form, bookings, insurance and invitation.",
+        "traveler_refs": [],
+        "links": [
+          {
+            "url": "https://france-visas.gouv.fr/",
+            "label": "France-Visas",
+            "kind": "OFFICIAL",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "from_tool": true,
+            "verified": true
+          }
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "g.consistency",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "g.plan_dates",
+        "title": "Bookings should match your plan",
+        "text": "Your bookings should cover 10 nights, 12 to 22 May 2027, in Paris and Nice.",
+        "traveler_refs": [
+          "t1"
+        ],
+        "links": [],
+        "fact": {
+          "origin": "PLAN",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "g.refundable",
+        "title": "Use refundable bookings first",
+        "text": "Use reservations or refundable bookings until the visa is issued.",
+        "traveler_refs": [
+          "t1"
+        ],
+        "links": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "g.refundable",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "funds_check": {
+      "plan_budget": {
+        "amount": 6000,
+        "currency": "EUR"
+      },
+      "per_person_per_day": {
+        "amount": 300,
+        "currency": "EUR"
+      },
+      "plan_estimate": {
+        "amount": 5400,
+        "currency": "EUR"
+      },
+      "reference": null,
+      "status": "VERIFY",
+      "fact": {
+        "origin": "PLAN",
+        "source_id": null,
+        "source": null,
+        "last_checked": null,
+        "confidence": "MEDIUM",
+        "stale": false
+      }
+    },
+    "extra_official_items": [
+      {
+        "text": "Hotel reservation covering the whole stay",
+        "fact": {
+          "origin": "FETCHED",
+          "source_id": null,
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-30",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "explanation": "Your pack is the form, passport, photo, insurance, bank statements and proof of ties. Start with the insurance and statements.",
+    "content_origin": "AI_DRAFT",
+    "kb_version": "2026.12.1"
   },
   "flights": {
     "data_source": "WEB_SEARCH",
