@@ -1,0 +1,117 @@
+{
+  "contract_version": "1.0",
+  "job_id": "3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55",
+  "generated_at": "2026-11-30T10:21:40Z",
+  "status": "PARTIAL",
+  "section_status": {"VISA": "OK", "FLIGHTS": "FALLBACK", "HOTELS": "OK", "ITINERARY": "OK", "DINING": "OK", "BUDGET": "OK", "ESSENTIALS": "OK", "CHECKLIST": "OK"},
+  "data_sources": {"flights": "DEEP_LINKS_ONLY", "hotels": "AMADEUS", "places": "WEB_SEARCH"},
+  "disclaimer": "This plan is informational only and is not legal or immigration advice.",
+  "usage": {"input_tokens": 182000, "output_tokens": 24000, "web_searches": 21, "web_fetches": 9},
+  "overview": {
+    "title": "10 days in Paris and Nice",
+    "summary": "A **relaxed** trip with museums and beaches.",
+    "resolved_dates": {"start_date": "2027-05-12", "end_date": "2027-05-22", "nights": 10, "rationale": "Mild weather.",
+      "alternatives": [{"start_date": "2027-05-05", "end_date": "2027-05-15", "note": "Cheaper flights"}]},
+    "city_plan": [{"city": "Paris", "country": "FR", "check_in": "2027-05-12", "check_out": "2027-05-18", "nights": 6},
+                  {"city": "Nice", "country": "FR", "check_in": "2027-05-18", "check_out": "2027-05-22", "nights": 4}],
+    "highlights": ["Louvre", "Promenade des Anglais"],
+    "warnings": [{"severity": "HIGH", "code": "VISA_LEAD_TIME", "message": "Book the visa appointment by 2027-03-28", "traveler_refs": ["t1"]}]
+  },
+  "visa": {
+    "destination_country": "FR",
+    "residence_country": "AE",
+    "summary": "A Schengen short-stay visa is required.",
+    "per_traveler": [{"traveler_ref": "t1", "requirement": "VISA_REQUIRED", "visa_type": "Schengen C", "max_stay": "90 days in 180",
+      "basis": "Lebanese nationality; UAE resident", "passport_validity_rule": "3 months beyond departure", "passport_validity_ok": true,
+      "notes": "Biometrics needed", "confidence": "HIGH"}],
+    "application": {
+      "channel": "TLSCONTACT", "provider_name": "TLScontact", "jurisdiction_note": "Apply in the UAE",
+      "official_info_link": {"url": "https://france-visas.gouv.fr/", "label": "France-Visas", "kind": "OFFICIAL", "domain": "france-visas.gouv.fr", "trust": "GOVERNMENT", "from_tool": true, "verified": true},
+      "application_form_link": null,
+      "appointment_link": {"url": "https://visa.tlscontact.com/", "label": "TLScontact", "kind": "APPOINTMENT", "domain": "visa.tlscontact.com", "trust": "AUTHORIZED_PROVIDER", "from_tool": true, "verified": false},
+      "centers": [{"city": "Dubai", "address": "Business Bay", "link": null}]
+    },
+    "steps": [{"order": 1, "title": "Create an account", "detail": "Use the **official** portal.", "link": null}],
+    "processing_time": {"typical_days_min": 15, "typical_days_max": 45, "apply_earliest_days_before": 180, "apply_latest_days_before": 15, "note": "Peak season is slower"},
+    "fees": [{"label": "Visa fee", "fee": {"amount": 90, "currency": "EUR"}, "per": "PERSON", "applies_to": ["t1"], "note": "Adult", "source": null}],
+    "documents": [{"name": "Bank statements", "required": true, "applies_to": ["ALL"], "detail": "Last 3 months", "tips": "Stamped by the bank"}],
+    "sources": [{"url": "https://france-visas.gouv.fr/", "title": "France-Visas", "domain": "france-visas.gouv.fr", "trust": "GOVERNMENT", "accessed_at": "2026-11-30T10:16:00Z"}],
+    "confidence": "HIGH",
+    "disclaimer": "Verify all visa requirements on the official sites linked before applying."
+  },
+  "flights": {
+    "data_source": "DEEP_LINKS_ONLY",
+    "search_params": {"origin_iata": "DXB", "destination_iata": "CDG", "return_origin_iata": "NCE", "depart_date": "2027-05-12", "return_date": "2027-05-22", "adults": 1, "children": 1, "infants": 0, "cabin_class": "ECONOMY", "trip_type": "OPEN_JAW"},
+    "options": [{"id": "f1", "label": "BEST_VALUE", "price": {"amount": 1420, "currency": "USD"}, "price_scope": "TOTAL_ALL_TRAVELERS",
+      "total_duration_minutes": 445, "stops": 0,
+      "outbound": [{"carrier_code": "EK", "carrier_name": "Emirates", "flight_number": "EK73", "from_iata": "DXB", "to_iata": "CDG", "depart_at_local": "2027-05-12T08:35", "arrive_at_local": "2027-05-12T13:50", "duration_minutes": 435}],
+      "inbound": [], "booking_links": [{"url": "https://www.google.com/travel/flights?q=DXB", "label": "Google Flights", "kind": "SEARCH", "domain": "www.google.com", "trust": "COMMERCIAL", "from_tool": true, "verified": true}],
+      "notes": "Fare rules unknown", "price_is_indicative": true}],
+    "search_links": [],
+    "tips": ["Book 2 to 3 months ahead"]
+  },
+  "hotels": {
+    "data_source": "AMADEUS",
+    "city_stays": [{"city": "Paris", "check_in": "2027-05-12", "check_out": "2027-05-18", "nights": 6,
+      "recommendations": [{"id": "h1", "name": "Hotel Marais", "stars": 4, "type": "HOTEL", "neighborhood": "Le Marais",
+        "price_per_night": {"amount": 210, "currency": "EUR"}, "total_price": {"amount": 1260, "currency": "EUR"},
+        "price_is_indicative": true, "rating": 8.7, "why": "Central", "amenities": ["WIFI", "FAMILY_ROOM"], "within_budget": true,
+        "links": [], "map_link": null}],
+      "search_links": []}]
+  },
+  "itinerary": {
+    "days": [{"day_number": 1, "date": "2027-05-12", "city": "Paris", "theme": "Arrival and Marais stroll",
+      "items": [{"id": "d1i1", "time_of_day": "AFTERNOON", "start_time": "15:30", "title": "Place des Vosges", "description": "Relaxed walk.",
+        "place": {"name": "Place des Vosges", "address": "Paris", "place_id": null, "map_link": null},
+        "opening_hours_hint": "Open daily", "duration_minutes": 60, "estimated_cost": {"amount": 0, "currency": "EUR"},
+        "booking_link": null, "accessibility_note": null,
+        "transport_to_next": {"mode": "WALK", "duration_minutes": 12, "note": "Along rue de Rivoli", "directions_link": null}}],
+      "restaurant_ids": ["r3"]}],
+    "local_transport_daily_estimate": {"amount": 15, "currency": "EUR"},
+    "local_transport_tips": ["Buy a weekly pass"],
+    "attribution": null
+  },
+  "dining": {
+    "diet_summary": "Halal and gluten free options.",
+    "restaurants": [{"id": "r3", "name": "Chez Layla", "city": "Paris", "neighborhood": "Marais", "cuisine": "Lebanese",
+      "diet_tags": ["HALAL"], "diet_confidence": "MEDIUM", "price_level": "MODERATE", "rating": 4.5, "address": "1 Rue Example",
+      "map_link": null, "website": null, "source": "WEB_SEARCH", "notes": "Ask about gluten-free bread"}],
+    "daily_food_cost_per_person": {"amount": 55, "currency": "EUR"},
+    "phrases": [{"language": "fr", "phrase": "Je suis allergique aux arachides", "translation": "I am allergic to peanuts"}],
+    "tips": ["Lunch menus are cheaper"],
+    "attribution": null
+  },
+  "budget": {
+    "currency": "USD",
+    "user_budget": {"amount": 9000, "currency": "USD", "scope": "TOTAL", "covers": ["FLIGHTS", "ACCOMMODATION"]},
+    "travelers_count": 2,
+    "lines": [{"category": "FLIGHTS", "description": "Best-value option f1", "amount": {"amount": 1420, "currency": "USD"}, "basis": "QUOTED", "in_scope": true}],
+    "total_estimated": {"amount": 7640, "currency": "USD"},
+    "total_in_scope": {"amount": 7480, "currency": "USD"},
+    "budget_total": {"amount": 9000, "currency": "USD"},
+    "difference": {"amount": 1520, "currency": "USD"},
+    "status": "UNDER",
+    "fx_rates_used": [{"from": "EUR", "to": "USD", "rate": 1.08, "as_of": "2026-11-29", "source": "ECB via Frankfurter"}],
+    "savings_tips": ["Travel midweek"]
+  },
+  "essentials": {
+    "insurance": {"required_for_visa": true, "min_coverage": "EUR 30,000 medical", "notes": "Buy before the appointment", "links": []},
+    "connectivity": {"options": [{"type": "ESIM", "provider_hint": "local", "approx_cost": {"amount": 20, "currency": "EUR"}, "notes": "Instant"}]},
+    "money": {"local_currency": "EUR", "cash_vs_card": "Cards are widely accepted", "atm_tips": "Use bank ATMs", "tipping": "Optional"},
+    "health": {"vaccinations": ["Routine vaccines up to date"], "notes": "None required", "links": []},
+    "safety": {"advisory_summary": "Normal precautions", "common_scams": ["Petition scam"], "links": []},
+    "weather": {"summary": "Mild", "avg_high_c": 21, "avg_low_c": 12, "rain_note": "Occasional showers"},
+    "power": {"plug_types": ["C", "E"], "voltage": "230V", "frequency_hz": 50, "adapter_needed_from_residence": true},
+    "customs_etiquette": ["Greet shopkeepers"],
+    "emergency_numbers": [{"service": "General emergency", "number": "112"}],
+    "language_tips": ["Learn a few French phrases"],
+    "other_entry_requirements": ["EES biometric registration"],
+    "sources": []
+  },
+  "checklist": {
+    "timeline": [{"due_date": "2027-03-28", "relative": "T-45d", "task": "Book visa appointment", "category": "VISA", "traveler_refs": ["t1"], "link": null}],
+    "packing_list": [{"category": "Documents", "items": ["Passport", "Printed confirmation"]}],
+    "documents_to_carry": ["Passport", "Insurance certificate"]
+  },
+  "sources": []
+}

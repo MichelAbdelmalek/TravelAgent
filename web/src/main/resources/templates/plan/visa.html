@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="v=${plan.visa()}">
+  <div class="alert alert-danger visa-banner d-flex gap-3" role="alert">
+    <i class="bi bi-exclamation-octagon fs-3 flex-shrink-0" aria-hidden="true"></i>
+    <div>
+      <strong>Not legal or immigration advice.</strong>
+      Verify on the official sites. Apply only through official portals or authorized providers; never pay unofficial sites.
+      Links marked <span class="badge text-bg-warning">Not an official site</span> are not government or authorized-provider domains.
+    </div>
+  </div>
+  <th:block th:replace="~{fragments/section-status :: banner('VISA')}"></th:block>
+
+  <div th:if="${v == null}" class="alert alert-secondary">No visa information is available for this plan.</div>
+
+  <th:block th:if="${v != null}">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3" th:if="${v.confidence() != null}">
+      <span class="small text-body-secondary">Overall confidence:</span>
+      <span class="badge" th:classappend="${fmt.badge(v.confidence())}" th:text="${fmt.label(v.confidence())}">High</span>
+    </div>
+    <div class="mb-4" th:if="${v.summary() != null}" th:utext="${md.toHtml(v.summary())}">Summary</div>
+
+    <h3 class="h5 section-title"><i class="bi bi-people" aria-hidden="true"></i>Requirement per traveler</h3>
+    <div class="table-responsive mb-4">
+      <table class="table table-sm align-middle">
+        <thead><tr>
+          <th scope="col">Traveler</th><th scope="col">Requirement</th><th scope="col">Visa type</th>
+          <th scope="col">Max stay</th><th scope="col">Passport</th><th scope="col">Confidence</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="tv : ${v.perTraveler()}">
+            <td class="fw-semibold" th:text="${fmt.who(names, tv.travelerRef())}">Traveler</td>
+            <td><span class="badge" th:classappend="${fmt.badge(tv.requirement())}" th:text="${fmt.label(tv.requirement())}">Visa required</span></td>
+            <td>
+              <span th:text="${tv.visaType()}">Schengen C</span>
+              <div class="small text-body-secondary" th:if="${tv.basis() != null}" th:text="${tv.basis()}">Basis</div>
+              <div class="small" th:if="${tv.notes() != null}" th:text="${tv.notes()}">Notes</div>
+            </td>
+            <td th:text="${tv.maxStay()}">90 days</td>
+            <td>
+              <span th:if="${tv.passportValidityOk() != null}">
+                <i class="bi" th:classappend="${tv.passportValidityOk()} ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'" aria-hidden="true"></i>
+                <span th:text="${tv.passportValidityOk()} ? 'OK' : 'Check validity'">OK</span>
+              </span>
+              <div class="small text-body-secondary" th:if="${tv.passportValidityRule() != null}" th:text="${tv.passportValidityRule()}">Rule</div>
+            </td>
+            <td><span class="badge" th:classappend="${fmt.badge(tv.confidence())}" th:text="${fmt.label(tv.confidence())}">High</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card section-card mb-4" th:if="${v.application() != null}" th:with="app=${v.application()}">
+      <div class="card-body">
+        <h3 class="h5 section-title"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Where and how to apply</h3>
+        <dl class="row mb-2">
+          <dt class="col-sm-3" th:if="${app.channel() != null}">Channel</dt>
+          <dd class="col-sm-9" th:if="${app.channel() != null}">
+            <span th:text="${fmt.label(app.channel())}">TLScontact</span>
+            <span th:if="${app.providerName() != null}" th:text="'(' + ${app.providerName()} + ')'">provider</span>
+          </dd>
+          <dt class="col-sm-3" th:if="${app.jurisdictionNote() != null}">Where to apply</dt>
+          <dd class="col-sm-9" th:if="${app.jurisdictionNote() != null}" th:text="${app.jurisdictionNote()}">Note</dd>
+          <dt class="col-sm-3" th:if="${links.visa(app.officialInfoLink()) != null}">Official information</dt>
+          <dd class="col-sm-9" th:if="${links.visa(app.officialInfoLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.officialInfoLink())})}"></th:block></dd>
+          <dt class="col-sm-3" th:if="${links.visa(app.applicationFormLink()) != null}">Application form</dt>
+          <dd class="col-sm-9" th:if="${links.visa(app.applicationFormLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.applicationFormLink())})}"></th:block></dd>
+          <dt class="col-sm-3" th:if="${links.visa(app.appointmentLink()) != null}">Book an appointment</dt>
+          <dd class="col-sm-9" th:if="${links.visa(app.appointmentLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.appointmentLink())})}"></th:block></dd>
+        </dl>
+        <div th:if="${fmt.notEmpty(app.centers())}">
+          <div class="fw-semibold small mb-1">Application centers</div>
+          <ul class="mb-0">
+            <li th:each="c : ${app.centers()}">
+              <strong th:text="${c.city()}">Dubai</strong>
+              <span th:if="${c.address() != null}" th:text="'- ' + ${c.address()}">address</span>
+              <th:block th:replace="~{fragments/link :: ext(${links.visa(c.link())})}"></th:block>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-4" th:if="${fmt.notEmpty(v.steps())}">
+      <h3 class="h5 section-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Step by step</h3>
+      <ol class="list-group list-group-numbered">
+        <li class="list-group-item" th:each="s : ${v.steps()}">
+          <strong th:text="${s.title()}">Create an account</strong>
+          <div class="small" th:if="${s.detail() != null}" th:utext="${md.toHtml(s.detail())}">Detail</div>
+          <div th:if="${links.visa(s.link()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(s.link())})}"></th:block></div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-5" th:if="${v.processingTime() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Processing time</h3>
+          <p class="fs-5 mb-1" th:if="${v.processingTime().typicalDaysMin() != null or v.processingTime().typicalDaysMax() != null}"
+             th:text="${v.processingTime().typicalDaysMin()} + ' to ' + ${v.processingTime().typicalDaysMax()} + ' days'">15 to 45 days</p>
+          <p class="small mb-1" th:if="${v.processingTime().applyEarliestDaysBefore() != null}"
+             th:text="'Apply at the earliest ' + ${v.processingTime().applyEarliestDaysBefore()} + ' days before departure'">Earliest</p>
+          <p class="small mb-1" th:if="${v.processingTime().applyLatestDaysBefore() != null}"
+             th:text="'Apply at the latest ' + ${v.processingTime().applyLatestDaysBefore()} + ' days before departure'">Latest</p>
+          <p class="small text-body-secondary mb-0" th:if="${v.processingTime().note() != null}" th:text="${v.processingTime().note()}">Note</p>
+        </div></div>
+      </div>
+      <div class="col-md-7" th:if="${fmt.notEmpty(v.fees())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-cash-stack" aria-hidden="true"></i>Fees</h3>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead><tr><th scope="col">Fee</th><th scope="col">Amount</th><th scope="col">Applies to</th></tr></thead>
+              <tbody>
+                <tr th:each="f : ${v.fees()}">
+                  <td>
+                    <span th:text="${f.label()}">Visa fee</span>
+                    <div class="small text-body-secondary" th:if="${f.note() != null}" th:text="${f.note()}">Note</div>
+                  </td>
+                  <td class="text-nowrap">
+                    <span th:text="${fmt.money(f.fee())}">EUR 90</span>
+                    <span class="small text-body-secondary" th:if="${f.per() != null}" th:text="'per ' + ${#strings.toLowerCase(fmt.label(f.per()))}">per person</span>
+                  </td>
+                  <td class="small" th:text="${fmt.whoList(names, f.appliesTo())}">All travelers</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="mb-4" th:if="${fmt.notEmpty(v.documents())}">
+      <h3 class="h5 section-title"><i class="bi bi-card-checklist" aria-hidden="true"></i>Documents checklist</h3>
+      <p class="small text-body-secondary">Tick items off as you collect them. Your ticks are not saved.</p>
+      <ul class="list-group">
+        <li class="list-group-item" th:each="d : ${v.documents()}">
+          <label class="doc-check d-flex gap-2">
+            <input type="checkbox" class="form-check-input flex-shrink-0"/>
+            <span>
+              <span class="doc-name fw-semibold" th:text="${d.name()}">Bank statements</span>
+              <span class="badge text-bg-light border ms-1" th:if="${d.required() != null and !d.required()}">Optional</span>
+              <span class="small text-body-secondary" th:if="${fmt.notEmpty(d.appliesTo()) and !(d.appliesTo().size() == 1 and d.appliesTo().get(0) == 'ALL')}"
+                    th:text="'(' + ${fmt.whoList(names, d.appliesTo())} + ')'">(t1)</span>
+              <span class="d-block small" th:if="${d.detail() != null}" th:text="${d.detail()}">Detail</span>
+              <span class="d-block small text-body-secondary" th:if="${d.tips() != null}" th:text="'Tip: ' + ${d.tips()}">Tip</span>
+            </span>
+          </label>
+        </li>
+      </ul>
+    </div>
+
+    <div class="mb-3" th:if="${fmt.notEmpty(v.sources())}">
+      <h3 class="h6 section-title"><i class="bi bi-journal-text" aria-hidden="true"></i>Sources</h3>
+      <ul class="small mb-0">
+        <li th:each="lv : ${links.sources(v.sources(), true)}">
+          <th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block>
+          <span class="badge" th:classappend="${fmt.badge(lv.trust())}" th:text="${fmt.label(lv.trust())}">Government</span>
+        </li>
+      </ul>
+    </div>
+
+    <p class="small text-body-secondary fst-italic mb-0" th:text="${v.disclaimer() != null} ? ${v.disclaimer()} : 'Verify all visa requirements on the official sites linked before applying.'">Disclaimer</p>
+  </th:block>
+</div>
+</body>
+</html>

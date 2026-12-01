@@ -1,0 +1,12 @@
+# Local development profile: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+# These values are for a developer machine only; never use them anywhere reachable by others.
+spring:
+  thymeleaf:
+    cache: false
+app:
+  agent:
+    hmac-key-id: ${AGENT_HMAC_KEY_ID:k1}
+    hmac-secret: ${AGENT_HMAC_SECRET:dev-only-secret-dev-only-secret-0123456789abcdef}
+logging:
+  level:
+    com.travelagent: DEBUG

@@ -1,0 +1,78 @@
+{
+  "contract_version": "1.0",
+  "locale": "en",
+  "trip_purpose": "TOURISM",
+  "residence": {
+    "country": "AE",
+    "status": "RESIDENCE_PERMIT",
+    "permit_type": "UAE residence visa (employment)",
+    "permit_expiry": "2028-01-31"
+  },
+  "origin": { "city": "Dubai", "airport_iata": "DXB" },
+  "destination": { "country": "FR", "cities": ["Paris", "Nice"] },
+  "dates": {
+    "mode": "FLEXIBLE",
+    "start_date": null,
+    "end_date": null,
+    "window_start": "2027-05-01",
+    "window_end": "2027-05-31",
+    "length_days": 10,
+    "flex_days": 2
+  },
+  "travelers": [
+    {
+      "ref": "t1",
+      "age_at_departure": 38,
+      "age_group": "ADULT",
+      "nationalities": ["LB"],
+      "passport_expiry": "2029-03-01",
+      "prior_visas": [
+        { "country": "FR", "visa_type": "Schengen C", "issued_year": 2024, "refused": false }
+      ]
+    },
+    {
+      "ref": "t2",
+      "age_at_departure": 7,
+      "age_group": "CHILD",
+      "nationalities": ["LB", "CA"],
+      "passport_expiry": "2027-09-15",
+      "prior_visas": []
+    }
+  ],
+  "budget": {
+    "amount": 9000,
+    "currency": "USD",
+    "scope": "TOTAL",
+    "covers": ["FLIGHTS", "ACCOMMODATION", "FOOD", "ACTIVITIES", "LOCAL_TRANSPORT", "VISA_FEES", "INSURANCE"]
+  },
+  "dietary": {
+    "tags": ["HALAL", "GLUTEN_FREE"],
+    "allergies": ["peanuts"],
+    "notes": "Child does not eat spicy food"
+  },
+  "preferences": {
+    "pace": "BALANCED",
+    "travel_styles": ["CULTURE", "FAMILY", "FOOD"],
+    "interests": ["museums", "beaches", "markets"],
+    "accommodation": {
+      "min_stars": 3,
+      "max_stars": 4,
+      "types": ["HOTEL", "APARTMENT"],
+      "rooms": 1,
+      "must_have": ["WIFI", "FAMILY_ROOM"]
+    },
+    "flights": {
+      "cabin_class": "ECONOMY",
+      "max_stops": 1,
+      "preferred_airlines": ["EK", "AF"],
+      "avoid_overnight": false,
+      "checked_bags": 1
+    },
+    "accessibility": { "wheelchair": false, "limited_walking": false, "step_free_required": false, "notes": "" },
+    "output_language": "en",
+    "notes": "First time in France for the child"
+  },
+  "options": {
+    "sections": ["VISA", "FLIGHTS", "HOTELS", "ITINERARY", "DINING", "BUDGET", "ESSENTIALS", "CHECKLIST"]
+  }
+}

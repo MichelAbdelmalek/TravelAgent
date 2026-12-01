@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="h=${plan.hotels()}">
+  <th:block th:replace="~{fragments/section-status :: banner('HOTELS')}"></th:block>
+  <div th:if="${h == null}" class="alert alert-secondary">No accommodation information is available for this plan.</div>
+
+  <th:block th:if="${h != null}">
+    <th:block th:replace="~{fragments/ai-label :: header(${h.contentOrigin()}, 'Area suggestions were written by an AI model. They are not hotel recommendations: compare places and prices with the search links.')}"></th:block>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <span class="badge" th:classappend="${h.dataSource() == 'AMADEUS'} ? 'text-bg-success' : 'text-bg-secondary'"
+            th:text="${h.dataSource() == 'AMADEUS'} ? 'Live Amadeus test data' : 'Estimates and search links'">Estimates and search links</span>
+      <span class="small text-body-secondary">Prices are indicative. Check the final price, cancellation terms and taxes on the booking site.</span>
+    </div>
+
+    <details class="card section-card mb-3" open="open" th:each="s : ${h.cityStays()}">
+      <summary class="card-header fw-semibold">
+        <i class="bi bi-geo-alt me-1" aria-hidden="true"></i><span th:text="${s.city()}">Paris</span>
+        <span class="small text-body-secondary ms-2"
+              th:text="${fmt.date(s.checkIn())} + ' to ' + ${fmt.date(s.checkOut())} + (${s.nights() != null} ? ' (' + ${s.nights()} + ' nights)' : '')">dates</span>
+      </summary>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-6" th:each="r : ${s.recommendations()}">
+            <div class="card h-100"><div class="card-body">
+              <div class="d-flex justify-content-between">
+                <h4 class="h6 mb-1" th:text="${r.name()}">Hotel</h4>
+                <span class="text-nowrap" th:if="${r.stars() != null}" th:attr="aria-label=${r.stars() + ' stars'}">
+                  <i class="bi bi-star-fill text-warning" th:each="n : ${fmt.seq(r.stars())}" aria-hidden="true"></i>
+                </span>
+              </div>
+              <div class="mb-1"><th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(r.aiGenerated())})}"></th:block></div>
+              <div class="small text-body-secondary mb-2">
+                <span th:if="${r.type() != null}" th:text="${fmt.label(r.type())}">Hotel</span>
+                <span th:if="${r.neighborhood() != null}" th:text="'&#183; ' + ${r.neighborhood()}">&#183; Le Marais</span>
+                <span th:if="${r.rating() != null}" th:text="'&#183; rating ' + ${fmt.number(r.rating())}">&#183; rating 8.7</span>
+              </div>
+              <p class="mb-2">
+                <span class="fs-5 fw-semibold" th:if="${r.pricePerNight() != null}" th:text="${fmt.money(r.pricePerNight())} + ' / night'">EUR 210 / night</span>
+                <span class="small text-body-secondary d-block" th:if="${r.totalPrice() != null}" th:text="'Total ' + ${fmt.money(r.totalPrice())}">Total</span>
+                <span class="badge text-bg-light border" th:if="${r.priceIsIndicative() == null or r.priceIsIndicative()}">Indicative</span>
+                <span class="badge" th:if="${r.withinBudget() != null}" th:classappend="${r.withinBudget()} ? 'text-bg-success' : 'text-bg-warning'"
+                      th:text="${r.withinBudget()} ? 'Within budget' : 'Above budget target'">Within budget</span>
+              </p>
+              <p class="small mb-2" th:if="${r.why() != null}" th:text="${r.why()}">Why</p>
+              <p class="small mb-2" th:if="${fmt.notEmpty(r.amenities())}">
+                <span th:each="a : ${r.amenities()}" class="badge text-bg-light border me-1" th:text="${fmt.label(a)}">Wifi</span>
+              </p>
+              <div class="d-flex flex-column gap-1">
+                <div th:each="lv : ${links.all(r.links())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+                <div th:if="${links.view(r.mapLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(r.mapLink())})}"></th:block></div>
+              </div>
+              <th:block th:replace="~{fragments/ai-label :: verify(${r.verifyLinks()})}"></th:block>
+            </div></div>
+          </div>
+        </div>
+        <div class="mt-3" th:if="${fmt.notEmpty(s.searchLinks())}">
+          <div class="small fw-semibold">Search more in this city</div>
+          <div th:each="lv : ${links.all(s.searchLinks())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div>
+      </div>
+    </details>
+  </th:block>
+</div>
+</body>
+</html>

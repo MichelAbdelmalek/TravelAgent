@@ -1,0 +1,185 @@
+# Rough planning cost levels in USD. NOT quotes. Rough planning figures: verify before booking.
+# Used by services/cost_levels.py and services/budget.py only when a section has no price of its own.
+# Integrity is pinned in CHECKSUMS (verified at load; a mismatch disables the table, fail closed).
+#
+# hotel_room_night:       one room per night (budget ~2-star or hostel, mid ~3-star, high ~4-5 star)
+# food_pp_day:            one adult, three meals
+# activities_pp_day:      one adult, entry fees and tours, averaged over the whole stay
+# local_transport_pp_day: one adult, metro/bus/taxi mix
+# Values are order-of-magnitude city-trip levels, rounded on purpose. Seasons, events and exact cities move them a lot.
+version: 1
+as_of: "2026-12"
+label: "rough planning figures, USD, verify before booking"
+countries:
+  FR:
+    note: "Paris-weighted national average"
+    levels:
+      hotel_room_night: {budget: 90, mid: 160, high: 330}
+      food_pp_day: {budget: 35, mid: 60, high: 110}
+      activities_pp_day: {budget: 15, mid: 30, high: 60}
+      local_transport_pp_day: {budget: 6, mid: 12, high: 20}
+  DE:
+    levels:
+      hotel_room_night: {budget: 80, mid: 135, high: 260}
+      food_pp_day: {budget: 30, mid: 50, high: 90}
+      activities_pp_day: {budget: 12, mid: 25, high: 50}
+      local_transport_pp_day: {budget: 6, mid: 11, high: 18}
+  ES:
+    levels:
+      hotel_room_night: {budget: 70, mid: 120, high: 240}
+      food_pp_day: {budget: 28, mid: 48, high: 85}
+      activities_pp_day: {budget: 12, mid: 25, high: 50}
+      local_transport_pp_day: {budget: 5, mid: 9, high: 16}
+  IT:
+    levels:
+      hotel_room_night: {budget: 80, mid: 145, high: 290}
+      food_pp_day: {budget: 30, mid: 55, high: 100}
+      activities_pp_day: {budget: 15, mid: 28, high: 55}
+      local_transport_pp_day: {budget: 5, mid: 10, high: 18}
+  NL:
+    levels:
+      hotel_room_night: {budget: 100, mid: 170, high: 320}
+      food_pp_day: {budget: 35, mid: 60, high: 105}
+      activities_pp_day: {budget: 15, mid: 30, high: 55}
+      local_transport_pp_day: {budget: 7, mid: 13, high: 22}
+  PT:
+    levels:
+      hotel_room_night: {budget: 60, mid: 105, high: 210}
+      food_pp_day: {budget: 25, mid: 42, high: 75}
+      activities_pp_day: {budget: 10, mid: 22, high: 45}
+      local_transport_pp_day: {budget: 4, mid: 8, high: 14}
+  GR:
+    levels:
+      hotel_room_night: {budget: 60, mid: 110, high: 230}
+      food_pp_day: {budget: 25, mid: 45, high: 80}
+      activities_pp_day: {budget: 10, mid: 22, high: 45}
+      local_transport_pp_day: {budget: 4, mid: 8, high: 14}
+  CH:
+    levels:
+      hotel_room_night: {budget: 150, mid: 250, high: 450}
+      food_pp_day: {budget: 50, mid: 80, high: 140}
+      activities_pp_day: {budget: 25, mid: 45, high: 80}
+      local_transport_pp_day: {budget: 10, mid: 18, high: 30}
+  GB:
+    note: "London-weighted national average"
+    levels:
+      hotel_room_night: {budget: 90, mid: 160, high: 320}
+      food_pp_day: {budget: 33, mid: 55, high: 100}
+      activities_pp_day: {budget: 15, mid: 30, high: 55}
+      local_transport_pp_day: {budget: 9, mid: 16, high: 26}
+  US:
+    note: "Big-city weighted"
+    levels:
+      hotel_room_night: {budget: 110, mid: 190, high: 380}
+      food_pp_day: {budget: 40, mid: 70, high: 125}
+      activities_pp_day: {budget: 20, mid: 40, high: 75}
+      local_transport_pp_day: {budget: 8, mid: 18, high: 32}
+  TR:
+    levels:
+      hotel_room_night: {budget: 40, mid: 75, high: 160}
+      food_pp_day: {budget: 15, mid: 28, high: 55}
+      activities_pp_day: {budget: 8, mid: 18, high: 35}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+  AE:
+    note: "Dubai-weighted"
+    levels:
+      hotel_room_night: {budget: 80, mid: 170, high: 380}
+      food_pp_day: {budget: 28, mid: 55, high: 110}
+      activities_pp_day: {budget: 20, mid: 45, high: 90}
+      local_transport_pp_day: {budget: 6, mid: 14, high: 28}
+  EG:
+    levels:
+      hotel_room_night: {budget: 25, mid: 60, high: 150}
+      food_pp_day: {budget: 10, mid: 20, high: 40}
+      activities_pp_day: {budget: 8, mid: 18, high: 35}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+  JO:
+    note: "Includes typical Petra-style entry fees in activities"
+    levels:
+      hotel_room_night: {budget: 45, mid: 85, high: 180}
+      food_pp_day: {budget: 14, mid: 26, high: 50}
+      activities_pp_day: {budget: 12, mid: 25, high: 45}
+      local_transport_pp_day: {budget: 4, mid: 8, high: 16}
+  LB:
+    levels:
+      hotel_room_night: {budget: 50, mid: 100, high: 220}
+      food_pp_day: {budget: 20, mid: 38, high: 70}
+      activities_pp_day: {budget: 8, mid: 18, high: 35}
+      local_transport_pp_day: {budget: 5, mid: 12, high: 22}
+  JP:
+    levels:
+      hotel_room_night: {budget: 55, mid: 110, high: 260}
+      food_pp_day: {budget: 22, mid: 40, high: 80}
+      activities_pp_day: {budget: 10, mid: 22, high: 45}
+      local_transport_pp_day: {budget: 6, mid: 12, high: 22}
+  TH:
+    levels:
+      hotel_room_night: {budget: 25, mid: 55, high: 150}
+      food_pp_day: {budget: 10, mid: 20, high: 45}
+      activities_pp_day: {budget: 8, mid: 18, high: 40}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+regions:
+  EU_WEST_OTHER:
+    note: "Austria, Belgium, Ireland, Luxembourg, Malta, Cyprus (regional default)"
+    countries: [AT, BE, IE, LU, MT, CY]
+    levels:
+      hotel_room_night: {budget: 85, mid: 150, high: 290}
+      food_pp_day: {budget: 32, mid: 55, high: 95}
+      activities_pp_day: {budget: 13, mid: 26, high: 50}
+      local_transport_pp_day: {budget: 5, mid: 10, high: 18}
+  EU_NORDIC:
+    note: "Nordic countries (regional default)"
+    countries: [SE, DK, FI, NO, IS]
+    levels:
+      hotel_room_night: {budget: 100, mid: 170, high: 320}
+      food_pp_day: {budget: 38, mid: 65, high: 115}
+      activities_pp_day: {budget: 15, mid: 30, high: 55}
+      local_transport_pp_day: {budget: 8, mid: 14, high: 22}
+  EU_CENTRAL_EAST:
+    note: "Central and eastern Europe, Baltics, Balkans (regional default)"
+    countries: [PL, CZ, HU, HR, SK, SI, RO, BG, EE, LV, LT, RS, ME, AL]
+    levels:
+      hotel_room_night: {budget: 45, mid: 80, high: 160}
+      food_pp_day: {budget: 18, mid: 32, high: 60}
+      activities_pp_day: {budget: 8, mid: 18, high: 35}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+  MIDDLE_EAST_GULF:
+    note: "Gulf states other than the UAE (regional default)"
+    countries: [SA, QA, KW, BH, OM]
+    levels:
+      hotel_room_night: {budget: 70, mid: 140, high: 320}
+      food_pp_day: {budget: 25, mid: 50, high: 95}
+      activities_pp_day: {budget: 15, mid: 35, high: 70}
+      local_transport_pp_day: {budget: 5, mid: 12, high: 24}
+  NORTH_AFRICA:
+    note: "Morocco, Tunisia, Algeria (regional default)"
+    countries: [MA, TN, DZ]
+    levels:
+      hotel_room_night: {budget: 30, mid: 65, high: 150}
+      food_pp_day: {budget: 12, mid: 22, high: 45}
+      activities_pp_day: {budget: 8, mid: 18, high: 35}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+  SOUTHEAST_ASIA:
+    note: "Southeast Asia other than Thailand (regional default)"
+    countries: [VN, ID, MY, KH, LA, PH]
+    levels:
+      hotel_room_night: {budget: 22, mid: 50, high: 140}
+      food_pp_day: {budget: 9, mid: 18, high: 40}
+      activities_pp_day: {budget: 7, mid: 16, high: 35}
+      local_transport_pp_day: {budget: 3, mid: 6, high: 11}
+  EAST_ASIA:
+    note: "South Korea, Taiwan (regional default)"
+    countries: [KR, TW]
+    levels:
+      hotel_room_night: {budget: 50, mid: 95, high: 220}
+      food_pp_day: {budget: 20, mid: 35, high: 70}
+      activities_pp_day: {budget: 9, mid: 20, high: 40}
+      local_transport_pp_day: {budget: 4, mid: 9, high: 18}
+  NORTH_AMERICA_OTHER:
+    note: "Canada, Mexico (regional default)"
+    countries: [CA, MX]
+    levels:
+      hotel_room_night: {budget: 80, mid: 140, high: 290}
+      food_pp_day: {budget: 30, mid: 55, high: 100}
+      activities_pp_day: {budget: 14, mid: 30, high: 58}
+      local_transport_pp_day: {budget: 5, mid: 11, high: 20}

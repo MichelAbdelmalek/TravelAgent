@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="o=${plan.overview()}">
+  <div th:if="${o == null}" class="alert alert-secondary">No overview is available for this plan.</div>
+
+  <th:block th:if="${o != null}">
+    <div th:each="w : ${o.warnings()}" class="alert d-flex gap-2" th:classappend="${fmt.severityClass(w.severity())}" role="alert">
+      <i class="bi flex-shrink-0" th:classappend="${fmt.severityIcon(w.severity())}" aria-hidden="true"></i>
+      <div>
+        <strong th:text="${fmt.label(w.severity())}">High</strong>:
+        <span th:text="${w.message()}">Warning</span>
+        <span th:if="${fmt.notEmpty(w.travelerRefs())}" class="small text-body-secondary"
+              th:text="'(' + ${fmt.whoList(names, w.travelerRefs())} + ')'">(t1)</span>
+      </div>
+    </div>
+
+    <div class="mb-4" th:if="${o.summary() != null}" th:utext="${md.toHtml(o.summary())}">Summary</div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-lg-6" th:if="${o.resolvedDates() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-calendar-event" aria-hidden="true"></i>Dates</h3>
+          <p class="fs-5 mb-1">
+            <span th:text="${fmt.date(o.resolvedDates().startDate())}">1 May 2027</span>
+            to
+            <span th:text="${fmt.date(o.resolvedDates().endDate())}">11 May 2027</span>
+            <span class="badge text-bg-light border" th:if="${o.resolvedDates().nights() != null}" th:text="${o.resolvedDates().nights()} + ' nights'">10 nights</span>
+          </p>
+          <p class="small text-body-secondary mb-2" th:if="${o.resolvedDates().rationale() != null}" th:text="${o.resolvedDates().rationale()}">Why these dates</p>
+          <div th:if="${fmt.notEmpty(o.resolvedDates().alternatives())}">
+            <div class="small fw-semibold">Alternatives</div>
+            <ul class="small mb-0">
+              <li th:each="a : ${o.resolvedDates().alternatives()}">
+                <span th:text="${fmt.date(a.startDate())} + ' to ' + ${fmt.date(a.endDate())}">dates</span>
+                <span th:if="${a.note() != null}" th:text="'- ' + ${a.note()}">note</span>
+              </li>
+            </ul>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="col-lg-6" th:if="${fmt.notEmpty(o.cityPlan())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-geo-alt" aria-hidden="true"></i>Where you stay</h3>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th scope="col">City</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Nights</th></tr></thead>
+              <tbody>
+                <tr th:each="c : ${o.cityPlan()}">
+                  <td th:text="${c.city()}">Paris</td>
+                  <td th:text="${fmt.date(c.checkIn())}">1 May</td>
+                  <td th:text="${fmt.date(c.checkOut())}">5 May</td>
+                  <td th:text="${c.nights()}">4</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="card section-card mb-4" th:if="${fmt.notEmpty(o.highlights())}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-stars" aria-hidden="true"></i>Highlights</h3>
+        <ul class="mb-0">
+          <li th:each="h : ${o.highlights()}" th:text="${h}">Highlight</li>
+        </ul>
+      </div>
+    </div>
+  </th:block>
+
+  <div th:replace="~{plan/essentials :: content}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="f=${plan.flights()}, v=${flightView}">
+  <th:block th:replace="~{fragments/section-status :: banner('FLIGHTS')}"></th:block>
+  <div th:if="${f == null or v == null}" class="alert alert-secondary">No flight information is available for this plan.</div>
+
+  <th:block th:if="${f != null and v != null}">
+    <!--/* 1. Header: params line, data badge, research line */-->
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <span class="badge" th:classappend="${v.dataBadgeClass()}" th:text="${v.dataBadgeText()}">Prices seen on the web, unverified</span>
+      <span class="small text-body-secondary" th:if="${f.searchParams() != null}">
+        <span th:text="${f.searchParams().originIata()}">DXB</span>
+        to
+        <span th:text="${f.searchParams().destinationIata()}">CDG</span>
+        <span th:if="${f.searchParams().returnOriginIata() != null and f.searchParams().returnOriginIata() != f.searchParams().destinationIata()}"
+              th:text="'(return from ' + ${f.searchParams().returnOriginIata()} + ')'">(return from NCE)</span>
+        &#183; <span th:text="${fmt.date(f.searchParams().departDate())}">12 May 2027</span>
+        <span th:if="${f.searchParams().returnDate() != null}" th:text="'to ' + ${fmt.date(f.searchParams().returnDate())}">22 May 2027</span>
+        &#183; <span th:text="${f.searchParams().adults()} + ' adult(s)'">1 adult(s)</span>
+        <span th:if="${f.searchParams().children() != null and f.searchParams().children() > 0}" th:text="', ' + ${f.searchParams().children()} + ' child(ren)'">, 1 child(ren)</span>
+        <span th:if="${f.searchParams().infants() != null and f.searchParams().infants() > 0}" th:text="', ' + ${f.searchParams().infants()} + ' infant(s)'">, 1 infant(s)</span>
+        &#183; <span th:text="${fmt.label(f.searchParams().cabinClass())}">Economy</span>
+      </span>
+    </div>
+    <p class="small text-body-secondary mb-2" th:if="${v.researchLine() != null}" th:text="${v.researchLine()}">Checked 4 searches and 3 pages</p>
+
+    <!--/* 8. Disclaimer (fixed text) */-->
+    <p class="small text-body-secondary flight-disclaimer"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${v.disclaimer()}">Disclaimer</span></p>
+
+    <!--/* 2. Picks row */-->
+    <div class="row g-3 mb-3 flight-picks" th:if="${v.showPicks()}">
+      <div class="col-12 col-md-4" th:each="p : ${v.picks()}">
+        <div class="card section-card h-100 flight-pick" th:attr="data-pick=${p.key()}">
+          <div class="card-body">
+            <h3 class="h6 section-title"><i class="bi" th:classappend="${p.icon()}" aria-hidden="true"></i><span th:text="${p.title()}">Cheapest</span></h3>
+            <p class="small text-body-secondary mb-0" th:if="${p.row() == null}" th:text="${p.noneText()}">None</p>
+            <th:block th:if="${p.row() != null}" th:with="r=${p.row()}">
+              <div class="fw-semibold" th:if="${!#strings.isEmpty(r.carriers())}" th:text="${r.carriersVia()}">EK via IST</div>
+              <div class="fs-4 fw-semibold" th:text="${r.price()}">from USD 1,290</div>
+              <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">seen up to USD 1,610</div>
+              <div class="mb-2">
+                <span class="badge" th:classappend="${r.basisClass()}" th:text="${r.basisBadge()}">Unverified</span>
+                <span class="badge text-bg-warning" th:if="${r.unverified() and r.basisBadge() != 'Unverified'}">Unverified</span>
+              </div>
+              <div class="small text-body-secondary mb-2" th:if="${r.sourceLine() != null}" th:text="${r.sourceLine()}">Seen on emirates.com</div>
+
+              <div class="small mb-1" th:text="${r.comfortText()}">Comfort 72/100</div>
+              <div class="progress mb-2 pct-bar" role="progressbar" th:attr="aria-label=${r.comfortText()},aria-valuenow=${r.comfort() != null ? r.comfort() : 0}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" th:attr="data-pct=${r.comfort() != null ? r.comfort() : 0}"></div>
+              </div>
+              <div class="small mb-2" th:text="${r.valueText()}">Value 84/100</div>
+
+              <ul class="list-unstyled small mb-2">
+                <li th:each="x : ${r.facts()}"><i class="bi me-1" th:classappend="${x.icon()}" aria-hidden="true"></i><span th:text="${x.label()} + ': ' + ${x.value()}">Stops: Non-stop</span></li>
+              </ul>
+              <ul class="small mb-2" th:if="${!r.reasons().isEmpty()}">
+                <li th:each="why : ${r.reasons()}" th:text="${why}">Reason</li>
+              </ul>
+              <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-outline-primary" th:if="${r.airlineLink() != null}" th:href="${r.airlineLink().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Airline site</a>
+                <a class="btn btn-sm btn-outline-secondary" th:if="${r.googleLink() != null}" th:href="${r.googleLink().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-google me-1" aria-hidden="true"></i>Google Flights</a>
+              </div>
+            </th:block>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!--/* 3. Summary */-->
+    <div class="mb-3 flight-summary" th:if="${v.summary() != null}">
+      <span class="fw-semibold small">Summary</span>
+      <span class="badge text-bg-light border" th:text="${v.summaryTag()}">AI-written</span>
+      <p class="mb-0" th:text="${v.summary()}">Summary text</p>
+    </div>
+
+    <!--/* 4. Comparison table, sorted by value score (nulls last) */-->
+    <div class="card section-card mb-3" th:if="${!v.rows().isEmpty()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-table" aria-hidden="true"></i>Compare options</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle flight-table">
+            <caption class="visually-hidden">Flight options sorted by value score</caption>
+            <thead>
+              <tr>
+                <th scope="col">Option</th><th scope="col">Carriers</th><th scope="col">Via</th><th scope="col">Stops</th>
+                <th scope="col">Duration (est.)</th><th scope="col">Longest layover</th><th scope="col">Overnight</th>
+                <th scope="col">Red-eye</th><th scope="col">Bags</th><th scope="col">Price</th>
+                <th scope="col">Value</th><th scope="col">Comfort</th><th scope="col">Link</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${v.rows()}" class="flight-row">
+                <td th:text="${#strings.isEmpty(r.labelsText()) ? (r.id() != null ? r.id() : 'Option') : r.labelsText()}">Best value</td>
+                <td th:text="${r.carriers()}">EK</td>
+                <td th:text="${r.via()}">IST</td>
+                <td th:text="${r.stops()}">Non-stop</td>
+                <td th:text="${r.duration()}">est. 7h 15m</td>
+                <td th:text="${r.longestLayover()}">unknown</td>
+                <td th:text="${r.overnight()}">unknown</td>
+                <td th:text="${r.redEye()}">unknown</td>
+                <td th:text="${r.bags()}">unknown</td>
+                <td>
+                  <div class="fw-semibold" th:text="${r.price()}">from USD 1,290</div>
+                  <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">seen up to USD 1,610</div>
+                  <span class="badge" th:classappend="${r.basisClass()}" th:text="${r.basisBadge()}">Unverified</span>
+                  <span class="badge text-bg-warning" th:if="${r.unverified() and r.basisBadge() != 'Unverified'}">Unverified</span>
+                </td>
+                <td th:text="${r.value() != null ? r.value() : 'unknown'}">84</td>
+                <td th:text="${r.comfort() != null ? r.comfort() : 'unknown'}">88</td>
+                <td>
+                  <a th:if="${r.tableLink() != null}" th:href="${r.tableLink().url()}" th:text="${r.tableLink().domain()}" target="_blank" rel="noopener noreferrer nofollow">link</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!--/* Legacy detail (segments, notes) kept for plans that have concrete itineraries */-->
+    <div class="row g-3 mb-3" th:if="${!v.rows().isEmpty()}">
+      <th:block th:each="r : ${v.rows()}" th:with="o=${r.option()}">
+        <div class="col-12 col-lg-6" th:if="${fmt.notEmpty(o.outbound()) or fmt.notEmpty(o.inbound()) or o.notes() != null}">
+          <div class="card section-card h-100">
+            <div class="card-body">
+              <div class="fw-semibold mb-1" th:text="${#strings.isEmpty(r.labelsText()) ? 'Option' : r.labelsText()}">Best value</div>
+              <div th:each="dir : ${ {'Outbound', 'Return'} }" th:with="segs=${dir == 'Outbound' ? o.outbound() : o.inbound()}">
+                <div th:if="${fmt.notEmpty(segs)}" class="mb-2">
+                  <div class="fw-semibold small" th:text="${dir}">Outbound</div>
+                  <div class="flight-segment mb-1" th:each="s : ${segs}">
+                    <span class="fw-semibold" th:text="${s.fromIata()} + ' to ' + ${s.toIata()}">DXB to CDG</span>
+                    <span class="small" th:text="${s.carrierName() != null ? s.carrierName() : s.carrierCode()} + ' ' + ${s.flightNumber()}">Emirates EK73</span>
+                    <div class="small text-body-secondary" th:text="${fmt.dateTime(s.departAtLocal())} + ' - ' + ${fmt.dateTime(s.arriveAtLocal())} + ' (' + ${fmt.duration(s.durationMinutes())} + ')'">times</div>
+                  </div>
+                </div>
+              </div>
+              <p class="small mb-0" th:if="${o.notes() != null}" th:text="${o.notes()}">Notes</p>
+            </div>
+          </div>
+        </div>
+      </th:block>
+    </div>
+
+    <!--/* 5. Price sources per option */-->
+    <div class="card section-card mb-3" th:if="${v.anyObservations()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-receipt" aria-hidden="true"></i>Price sources</h3>
+        <th:block th:each="r : ${v.rows()}">
+          <details class="mb-2 flight-sources" th:if="${!r.observations().isEmpty()}">
+            <summary th:text="${(#strings.isEmpty(r.labelsText()) ? 'Option' : r.labelsText()) + ' (' + #lists.size(r.observations()) + ' observations)'}">Best value (2 observations)</summary>
+            <ul class="list-unstyled small mt-2">
+              <li class="mb-2" th:each="ob : ${r.observations()}" th:classappend="${ob.outlier()} ? 'text-body-secondary'">
+                <span th:class="${ob.outlier()} ? 'text-decoration-line-through'">
+                  <span th:text="${ob.amountSeen()}">USD 1,290</span>
+                  <span th:if="${ob.amountConverted() != null}" th:text="'(converted ' + ${ob.amountConverted()} + ')'">(converted USD 1,290)</span>
+                </span>
+                <span class="badge text-bg-secondary" th:if="${ob.outlier()}">ignored (outlier)</span>
+                <span class="badge text-bg-warning">Unverified</span>
+                <span th:text="${ob.scope()}">Per person</span>
+                &#183; <span th:text="${ob.method()}">Snippet regex</span>
+                <span th:if="${ob.time() != null}">&#183; <span th:text="${ob.time()}">15 Jan 2027 10:00 UTC</span></span>
+                <div th:if="${ob.link() != null}"><th:block th:replace="~{fragments/link :: ext(${ob.link()})}"></th:block></div>
+                <div class="text-body-secondary" th:if="${ob.link() == null}">Source link not available</div>
+                <div class="text-body-secondary fst-italic" th:if="${ob.context() != null}" th:text="${ob.context()}">context</div>
+              </li>
+            </ul>
+          </details>
+        </th:block>
+      </div>
+    </div>
+
+    <!--/* 6. Compare on all engines */-->
+    <div class="card section-card mb-3" th:if="${!v.engines().isEmpty()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-search" aria-hidden="true"></i>Compare on all engines</h3>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2 flight-engines">
+          <div class="col" th:each="lv : ${v.engines()}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div>
+      </div>
+    </div>
+
+    <!--/* 7. Official airline sites */-->
+    <div class="card section-card mb-3" th:if="${!v.airlines().isEmpty()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-airplane" aria-hidden="true"></i>Check airlines directly</h3>
+        <p class="small text-body-secondary mb-2">Official site, check fare and bag rules</p>
+        <div class="d-flex flex-column gap-1 flight-airlines">
+          <div th:each="lv : ${v.airlines()}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div>
+      </div>
+    </div>
+
+    <div th:if="${fmt.notEmpty(f.tips())}">
+      <h3 class="h6 section-title"><i class="bi bi-lightbulb" aria-hidden="true"></i>Tips</h3>
+      <ul><li th:each="t : ${f.tips()}" th:text="${t}">Tip</li></ul>
+    </div>
+
+    <!--/* 9. Route facts footer */-->
+    <p class="small text-body-secondary mt-3 mb-0 flight-route-facts" th:if="${v.routeFacts() != null or v.routeFromWikipedia()}">
+      <span th:if="${v.routeFacts() != null}" th:text="${v.routeFacts()}">Distance about 5,250 km</span>
+      <span th:if="${v.routeFromWikipedia()}">&#183; Route info: Wikipedia (CC BY-SA 4.0)</span>
+    </p>
+  </th:block>
+</div>
+</body>
+</html>

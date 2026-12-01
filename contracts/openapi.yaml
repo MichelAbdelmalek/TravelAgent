@@ -1,0 +1,870 @@
+openapi: 3.0.3
+info:
+  title: TravelAgent agent service
+  version: "1.2"
+  description: |
+    Internal REST API of the Python agent service. Called only by the Java web app over the
+    internal `backend` Docker network.
+
+    Wire format: snake_case keys, UPPER_SNAKE enum values, ISO-8601 dates (YYYY-MM-DD),
+    UTC datetimes (2026-11-30T10:15:00Z), flight local times without offset (2027-05-10T08:35).
+    Money amounts are JSON numbers (decimals). Every Link field may be null; all lists default to [].
+
+    Authentication: every endpoint except /healthz requires HMAC headers
+      X-TA-Key-Id, X-TA-Timestamp (unix seconds), X-TA-Nonce (UUIDv4),
+      X-TA-Signature = base64(HMAC_SHA256(secret_utf8, canonical)).
+    canonical = METHOD_UPPER "\n" PATH_AND_QUERY_AS_SENT "\n" TIMESTAMP "\n" NONCE "\n" lowercase_hex(SHA256(raw body bytes)).
+    (no trailing newline; empty body hashes the empty string).
+servers:
+  - url: http://agent:8000
+security:
+  - hmac: []
+paths:
+  /v1/plans:
+    post:
+      operationId: submitPlan
+      summary: Submit a planning job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanRequest" }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/PlanAccepted" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/plans/{job_id}:
+    parameters:
+      - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPlanStatus
+      summary: Job status and per-agent progress (404 when unknown or expired)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanStatus" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deletePlan
+      summary: Cancel (if running) and purge the job
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/plans/{job_id}/result:
+    parameters:
+      - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPlanResult
+      summary: Final result (409 NOT_READY while QUEUED or RUNNING)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanResult" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/capabilities:
+    get:
+      operationId: getCapabilities
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Capabilities" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /healthz:
+    get:
+      operationId: healthz
+      security: []
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [ok] } } } } }
+
+components:
+  securitySchemes:
+    hmac:
+      type: apiKey
+      in: header
+      name: X-TA-Signature
+      description: See API description for the full HMAC scheme (X-TA-Key-Id, X-TA-Timestamp, X-TA-Nonce, X-TA-Signature).
+  responses:
+    Error:
+      description: Error body. Submitted values are never echoed.
+      content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+
+  schemas:
+    # ------------------------------------------------------------------ enums
+    TripPurpose: { type: string, enum: [TOURISM, BUSINESS, FAMILY_VISIT, FRIENDS_VISIT, TRANSIT, MEDICAL, OTHER] }
+    ResidenceStatus: { type: string, enum: [CITIZEN, PERMANENT_RESIDENT, RESIDENCE_PERMIT, STUDENT_PERMIT, WORK_PERMIT, OTHER] }
+    DatesMode: { type: string, enum: [EXACT, FLEXIBLE] }
+    AgeGroup: { type: string, enum: [INFANT, CHILD, TEEN, ADULT, SENIOR], description: "INFANT 0-1, CHILD 2-11, TEEN 12-17, ADULT 18-64, SENIOR 65+" }
+    BudgetScope: { type: string, enum: [TOTAL, PER_PERSON] }
+    BudgetItem: { type: string, enum: [FLIGHTS, ACCOMMODATION, FOOD, ACTIVITIES, LOCAL_TRANSPORT, VISA_FEES, INSURANCE, CONNECTIVITY, SHOPPING_MISC] }
+    DietTag: { type: string, enum: [VEGAN, VEGETARIAN, PESCATARIAN, HALAL, KOSHER, GLUTEN_FREE, LACTOSE_FREE, NUT_FREE, LOW_SODIUM, DIABETIC, OTHER] }
+    Pace: { type: string, enum: [RELAXED, BALANCED, PACKED] }
+    TravelStyle: { type: string, enum: [CULTURE, NATURE, ADVENTURE, FOOD, NIGHTLIFE, SHOPPING, FAMILY, ROMANTIC, LUXURY, BUDGET, WELLNESS, BUSINESS] }
+    AccommodationType: { type: string, enum: [HOTEL, APARTMENT, RESORT, HOSTEL, GUESTHOUSE, BNB, VILLA] }
+    MustHave: { type: string, enum: [WIFI, BREAKFAST, POOL, PARKING, KITCHEN, FAMILY_ROOM, ACCESSIBLE_ROOM, AIR_CONDITIONING, GYM, PET_FRIENDLY] }
+    CabinClass: { type: string, enum: [ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST] }
+    Section: { type: string, enum: [VISA, FLIGHTS, HOTELS, ITINERARY, DINING, BUDGET, ESSENTIALS, CHECKLIST] }
+    JobStatus: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, PARTIAL, FAILED, CANCELLED] }
+    AgentName: { type: string, enum: [PLANNER, VISA, FLIGHTS, HOTELS, ITINERARY, DINING, ESSENTIALS, BUDGET, SYNTHESIZER] }
+    AgentStatus: { type: string, enum: [PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, FALLBACK] }
+    AgentErrorCode: { type: string, enum: [TIMEOUT, ITERATION_LIMIT, COST_LIMIT, VALIDATION_FAILED, UPSTREAM_ERROR, CANCELLED, INTERNAL], description: "COST_LIMIT means the per-job token budget was exhausted." }
+    ErrorCode: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, NOT_READY, PAYLOAD_TOO_LARGE, RATE_LIMITED, QUEUE_FULL, INTERNAL_ERROR] }
+    LinkKind: { type: string, enum: [OFFICIAL, APPLICATION_FORM, APPOINTMENT, BOOKING, SEARCH, MAP, DIRECTIONS, INFO, RESTAURANT, TICKETS] }
+    Trust: { type: string, enum: [GOVERNMENT, AUTHORIZED_PROVIDER, COMMERCIAL, UNKNOWN], description: "Set by the server classifier, never by the LLM." }
+    SectionStatus: { type: string, enum: [OK, PARTIAL, FALLBACK, FAILED, SKIPPED] }
+    FlightLabel: { type: string, enum: [CHEAPEST, FASTEST, BEST_VALUE, PREFERRED_AIRLINE, ALTERNATIVE_DATES, MOST_COMFORTABLE] }
+    OfferKind: { type: string, enum: [ITINERARY, ROUTE_STRATEGY], description: "ITINERARY: concrete flights with times. ROUTE_STRATEGY: e.g. non-stop on EK, 1 stop via IST, partial data." }
+    PriceBasis: { type: string, enum: [QUOTED, OBSERVED_UNVERIFIED, ESTIMATED_RANGE], description: "QUOTED is reserved for a future real fare API. Everything else is unverified." }
+    ExtractionMethod: { type: string, enum: [JSON_LD, MICRODATA, SNIPPET_REGEX, PAGE_REGEX] }
+    ObservedTripKind: { type: string, enum: [ROUND_TRIP, ONE_WAY, UNKNOWN] }
+    Requirement: { type: string, enum: [VISA_REQUIRED, VISA_FREE, VISA_ON_ARRIVAL, EVISA, ETA_REQUIRED, NOT_REQUIRED_RESIDENT, UNKNOWN] }
+    Channel: { type: string, enum: [VFS_GLOBAL, TLSCONTACT, BLS_INTERNATIONAL, OTHER_PROVIDER, EMBASSY, CONSULATE, EVISA_PORTAL, ETA_PORTAL, NOT_APPLICABLE, UNKNOWN] }
+    Confidence: { type: string, enum: [HIGH, MEDIUM, LOW] }
+    Severity: { type: string, enum: [HIGH, MEDIUM, LOW, INFO] }
+    Basis: { type: string, enum: [QUOTED, ESTIMATED] }
+    BudgetStatus: { type: string, enum: [UNDER, WITHIN, OVER, INCOMPLETE], description: "UNDER: in-scope total < 90% of budget; WITHIN: 90-100%; OVER: > 100%; INCOMPLETE (1.2): a required category has no estimate (see not_estimated), so the total is a lower bound. null when currencies could not be converted." }
+    TransportMode: { type: string, enum: [WALK, METRO, BUS, TRAM, TRAIN, TAXI, RIDESHARE, FERRY, CAR, FLIGHT] }
+    TimeOfDay: { type: string, enum: [MORNING, MIDDAY, AFTERNOON, EVENING, NIGHT] }
+    PriceLevel: { type: string, enum: [BUDGET, MODERATE, EXPENSIVE, VERY_EXPENSIVE, UNKNOWN] }
+    DataSource: { type: string, enum: [AMADEUS, GOOGLE_PLACES, WEB_SEARCH, DEEP_LINKS_ONLY, MIXED] }
+    PriceScope: { type: string, enum: [TOTAL_ALL_TRAVELERS, PER_PERSON] }
+    TripType: { type: string, enum: [ROUND_TRIP, ONE_WAY, OPEN_JAW] }
+    FeeUnit: { type: string, enum: [PERSON, GROUP] }
+    ConnectivityType: { type: string, enum: [ESIM, LOCAL_SIM, ROAMING, PORTABLE_WIFI, OTHER] }
+    PlaceSource: { type: string, enum: [GOOGLE_PLACES, WEB_SEARCH, AI_SUGGESTION], description: "AI_SUGGESTION (1.2): written by the LLM (named or generic); may not exist, verify." }
+    ContentOrigin: { type: string, enum: [RULES, AI_DRAFT, AGENT], description: "1.2, server-set. Who wrote a tab: rule-based search links, a validated single-shot AI draft, or the agentic tool loop." }
+    EstimateKind: { type: string, enum: [SECTION, COST_TABLE, DISTANCE], description: "1.2. SECTION: from a section; COST_TABLE and DISTANCE are rough server estimates (UI shows a rough badge)." }
+    TimelineCategory: { type: string, enum: [VISA, BOOKING, HEALTH, MONEY, DOCUMENTS, PACKING, OTHER] }
+
+    # ------------------------------------------------------------------ common
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number, description: "Decimal. Java: BigDecimal." }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+    Link:
+      type: object
+      required: [url, label]
+      properties:
+        url: { type: string, maxLength: 2048 }
+        label: { type: string }
+        kind: { $ref: "#/components/schemas/LinkKind" }
+        domain: { type: string, nullable: true }
+        trust: { $ref: "#/components/schemas/Trust" }
+        from_tool: { type: boolean, description: "true when the URL appeared in a tool result or was produced by a link builder (provenance)." }
+        verified: { type: boolean, description: "true when the link checker confirmed a 2xx/3xx response; false when checking is disabled or failed." }
+    Source:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        title: { type: string }
+        domain: { type: string, nullable: true }
+        trust: { $ref: "#/components/schemas/Trust" }
+        accessed_at: { type: string, format: date-time, nullable: true }
+    Warning:
+      type: object
+      required: [severity, code, message]
+      properties:
+        severity: { $ref: "#/components/schemas/Severity" }
+        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING" }
+        message: { type: string }
+        traveler_refs: { type: array, items: { type: string } }
+    Usage:
+      type: object
+      properties:
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        web_searches: { type: integer }
+        web_fetches: { type: integer }
+        estimated_cost_usd: { type: number, nullable: true, description: Always null (self-hosted LLM; token budget only). }
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties: { field: { type: string }, issue: { type: string } }
+    Capabilities:
+      type: object
+      properties:
+        amadeus_enabled: { type: boolean }
+        places_enabled: { type: boolean }
+        web_fetch_enabled: { type: boolean }
+        models:
+          type: object
+          properties: { orchestrator: { type: string }, specialist: { type: string }, synthesizer: { type: string } }
+        contract_version: { type: string, example: "1.0" }
+
+    # ------------------------------------------------------------------ request
+    PlanRequest:
+      type: object
+      additionalProperties: false
+      required: [travelers, residence, origin, destination, dates, budget]
+      properties:
+        contract_version: { type: string, enum: ["1.0"] }
+        locale: { type: string, example: en }
+        trip_purpose: { $ref: "#/components/schemas/TripPurpose" }
+        residence:
+          type: object
+          additionalProperties: false
+          required: [country, status]
+          properties:
+            country: { type: string, pattern: "^[A-Z]{2}$", description: ISO-3166 alpha-2 }
+            status: { $ref: "#/components/schemas/ResidenceStatus" }
+            permit_type: { type: string, nullable: true, maxLength: 300 }
+            permit_expiry: { type: string, format: date, nullable: true }
+        origin:
+          type: object
+          additionalProperties: false
+          description: city or airport_iata must be present.
+          properties:
+            city: { type: string, nullable: true, maxLength: 80 }
+            airport_iata: { type: string, nullable: true, pattern: "^[A-Z]{3}$" }
+        destination:
+          type: object
+          additionalProperties: false
+          required: [country]
+          properties:
+            country: { type: string, pattern: "^[A-Z]{2}$" }
+            cities: { type: array, maxItems: 6, items: { type: string, maxLength: 80 } }
+        dates:
+          type: object
+          additionalProperties: false
+          required: [mode]
+          properties:
+            mode: { $ref: "#/components/schemas/DatesMode" }
+            start_date: { type: string, format: date, nullable: true }
+            end_date: { type: string, format: date, nullable: true }
+            window_start: { type: string, format: date, nullable: true }
+            window_end: { type: string, format: date, nullable: true }
+            length_days: { type: integer, minimum: 1, maximum: 60, nullable: true }
+            flex_days: { type: integer, minimum: 0, maximum: 7, nullable: true }
+        travelers:
+          type: array
+          minItems: 1
+          maxItems: 9
+          items: { $ref: "#/components/schemas/Traveler" }
+        budget:
+          type: object
+          additionalProperties: false
+          required: [amount, currency]
+          properties:
+            amount: { type: number, exclusiveMinimum: true, minimum: 0, maximum: 10000000 }
+            currency: { type: string, pattern: "^[A-Z]{3}$" }
+            scope: { $ref: "#/components/schemas/BudgetScope" }
+            covers: { type: array, items: { $ref: "#/components/schemas/BudgetItem" } }
+        dietary:
+          type: object
+          additionalProperties: false
+          properties:
+            tags: { type: array, items: { $ref: "#/components/schemas/DietTag" } }
+            allergies: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
+            notes: { type: string, maxLength: 500, nullable: true }
+        preferences:
+          type: object
+          additionalProperties: false
+          properties:
+            pace: { $ref: "#/components/schemas/Pace" }
+            travel_styles: { type: array, items: { $ref: "#/components/schemas/TravelStyle" } }
+            interests: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
+            accommodation:
+              type: object
+              additionalProperties: false
+              properties:
+                min_stars: { type: integer, minimum: 1, maximum: 5, nullable: true }
+                max_stars: { type: integer, minimum: 1, maximum: 5, nullable: true }
+                types: { type: array, items: { $ref: "#/components/schemas/AccommodationType" } }
+                rooms: { type: integer, minimum: 1, maximum: 5 }
+                must_have: { type: array, items: { $ref: "#/components/schemas/MustHave" } }
+            flights:
+              type: object
+              additionalProperties: false
+              properties:
+                cabin_class: { $ref: "#/components/schemas/CabinClass" }
+                max_stops: { type: integer, minimum: 0, maximum: 3, nullable: true }
+                preferred_airlines: { type: array, maxItems: 5, items: { type: string, pattern: "^[A-Z0-9]{2}$" } }
+                avoid_overnight: { type: boolean }
+                checked_bags: { type: integer, minimum: 0, maximum: 3 }
+            accessibility:
+              type: object
+              additionalProperties: false
+              properties:
+                wheelchair: { type: boolean }
+                limited_walking: { type: boolean }
+                step_free_required: { type: boolean }
+                notes: { type: string, maxLength: 500, nullable: true }
+            output_language: { type: string, example: en }
+            notes: { type: string, maxLength: 500, nullable: true }
+        options:
+          type: object
+          additionalProperties: false
+          properties:
+            sections: { type: array, items: { $ref: "#/components/schemas/Section" } }
+    Traveler:
+      type: object
+      additionalProperties: false
+      description: No name, DOB or passport-number fields exist. Unknown fields are rejected.
+      required: [ref, age_at_departure, age_group, nationalities, passport_expiry]
+      properties:
+        ref: { type: string, pattern: "^t[1-9]$" }
+        age_at_departure: { type: integer, minimum: 0, maximum: 120 }
+        age_group: { $ref: "#/components/schemas/AgeGroup" }
+        nationalities: { type: array, minItems: 1, maxItems: 3, items: { type: string, pattern: "^[A-Z]{2}$" } }
+        passport_expiry: { type: string, format: date }
+        prior_visas:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [country, visa_type]
+            properties:
+              country: { type: string, pattern: "^[A-Z]{2}$" }
+              visa_type: { type: string, maxLength: 300 }
+              issued_year: { type: integer, minimum: 1950, nullable: true }
+              refused: { type: boolean }
+
+    # ------------------------------------------------------------------ status
+    PlanAccepted:
+      type: object
+      required: [job_id, status, created_at, expires_at]
+      properties:
+        job_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    AgentProgress:
+      type: object
+      required: [name, status]
+      properties:
+        name: { $ref: "#/components/schemas/AgentName" }
+        status: { $ref: "#/components/schemas/AgentStatus" }
+        message: { type: string, nullable: true, description: Fixed server-chosen string. Never LLM text. }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        error_code: { allOf: [{ $ref: "#/components/schemas/AgentErrorCode" }], nullable: true }
+    PlanStatus:
+      type: object
+      required: [job_id, status, progress_pct, created_at, updated_at, expires_at, result_available, agents]
+      properties:
+        job_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        progress_pct: { type: integer, minimum: 0, maximum: 100, description: "Weights: Planner 10, six specialists 12 each, Budget 3, Synthesizer 15 (normalised over the agents actually requested)." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        result_available: { type: boolean }
+        agents: { type: array, items: { $ref: "#/components/schemas/AgentProgress" } }
+        error:
+          type: object
+          nullable: true
+          properties: { code: { type: string }, message: { type: string } }
+
+    # ------------------------------------------------------------------ result
+    ResolvedDates:
+      type: object
+      properties:
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        nights: { type: integer }
+        rationale: { type: string, nullable: true }
+        alternatives:
+          type: array
+          items:
+            type: object
+            properties: { start_date: { type: string, format: date }, end_date: { type: string, format: date }, note: { type: string, nullable: true } }
+    CityPlan:
+      type: object
+      properties:
+        city: { type: string }
+        country: { type: string }
+        check_in: { type: string, format: date }
+        check_out: { type: string, format: date }
+        nights: { type: integer }
+    Overview:
+      type: object
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        resolved_dates: { $ref: "#/components/schemas/ResolvedDates" }
+        city_plan: { type: array, items: { $ref: "#/components/schemas/CityPlan" } }
+        highlights: { type: array, items: { type: string } }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+
+    TravelerVisa:
+      type: object
+      properties:
+        traveler_ref: { type: string }
+        requirement: { $ref: "#/components/schemas/Requirement" }
+        visa_type: { type: string, nullable: true }
+        max_stay: { type: string, nullable: true }
+        basis: { type: string, nullable: true }
+        passport_validity_rule: { type: string, nullable: true }
+        passport_validity_ok: { type: boolean, nullable: true }
+        notes: { type: string, nullable: true }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+    VisaCenter:
+      type: object
+      properties: { city: { type: string }, address: { type: string, nullable: true }, link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true } }
+    VisaApplication:
+      type: object
+      properties:
+        channel: { $ref: "#/components/schemas/Channel" }
+        provider_name: { type: string, nullable: true }
+        jurisdiction_note: { type: string, nullable: true }
+        official_info_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        application_form_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        appointment_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        centers: { type: array, items: { $ref: "#/components/schemas/VisaCenter" } }
+    VisaStep:
+      type: object
+      properties:
+        order: { type: integer }
+        title: { type: string }
+        detail: { type: string, nullable: true }
+        link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+    ProcessingTime:
+      type: object
+      properties:
+        typical_days_min: { type: integer, nullable: true }
+        typical_days_max: { type: integer, nullable: true }
+        apply_earliest_days_before: { type: integer, nullable: true }
+        apply_latest_days_before: { type: integer, nullable: true }
+        note: { type: string, nullable: true }
+    VisaFee:
+      type: object
+      properties:
+        label: { type: string }
+        fee: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        per: { $ref: "#/components/schemas/FeeUnit" }
+        applies_to: { type: array, items: { type: string }, description: 'Traveler refs or ["ALL"].' }
+        note: { type: string, nullable: true }
+        source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true }
+    RequiredDocument:
+      type: object
+      properties:
+        name: { type: string }
+        required: { type: boolean }
+        applies_to: { type: array, items: { type: string } }
+        detail: { type: string, nullable: true }
+        tips: { type: string, nullable: true }
+    VisaSection:
+      type: object
+      properties:
+        destination_country: { type: string }
+        residence_country: { type: string }
+        summary: { type: string }
+        per_traveler: { type: array, items: { $ref: "#/components/schemas/TravelerVisa" } }
+        application: { allOf: [{ $ref: "#/components/schemas/VisaApplication" }], nullable: true }
+        steps: { type: array, items: { $ref: "#/components/schemas/VisaStep" } }
+        processing_time: { allOf: [{ $ref: "#/components/schemas/ProcessingTime" }], nullable: true }
+        fees: { type: array, items: { $ref: "#/components/schemas/VisaFee" } }
+        documents: { type: array, items: { $ref: "#/components/schemas/RequiredDocument" } }
+        sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        disclaimer: { type: string }
+
+    FlightSearchParams:
+      type: object
+      properties:
+        origin_iata: { type: string, nullable: true }
+        destination_iata: { type: string, nullable: true }
+        return_origin_iata: { type: string, nullable: true }
+        depart_date: { type: string, format: date }
+        return_date: { type: string, format: date, nullable: true }
+        adults: { type: integer }
+        children: { type: integer }
+        infants: { type: integer }
+        cabin_class: { $ref: "#/components/schemas/CabinClass" }
+        trip_type: { $ref: "#/components/schemas/TripType" }
+    FlightSegment:
+      type: object
+      properties:
+        carrier_code: { type: string }
+        carrier_name: { type: string, nullable: true }
+        flight_number: { type: string }
+        from_iata: { type: string }
+        to_iata: { type: string }
+        depart_at_local: { type: string, example: "2027-05-12T08:35" }
+        arrive_at_local: { type: string, example: "2027-05-12T13:50" }
+        duration_minutes: { type: integer, nullable: true }
+    PriceObservation:
+      type: object
+      required: [amount, source]
+      description: One price seen on a page or snippet. Server-built; the source must pass URL provenance.
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        amount_converted: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "In the request currency; null when FX is unavailable." }
+        trip_kind: { $ref: "#/components/schemas/ObservedTripKind" }
+        scope: { $ref: "#/components/schemas/PriceScope" }
+        source: { $ref: "#/components/schemas/Source" }
+        extraction: { $ref: "#/components/schemas/ExtractionMethod" }
+        context: { type: string, maxLength: 160, description: "Snippet around the number. Plain text; escaped on render; never logged." }
+        outlier: { type: boolean, description: "Set by the sanity filter; outliers are never used for picks." }
+    FlightPicks:
+      type: object
+      properties:
+        cheapest_id: { type: string, nullable: true }
+        best_value_id: { type: string, nullable: true }
+        most_comfortable_id: { type: string, nullable: true }
+    FlightResearch:
+      type: object
+      properties:
+        searches_run: { type: integer }
+        pages_checked: { type: integer }
+        observations: { type: integer }
+        generated_at: { type: string, format: date-time, nullable: true }
+        note: { type: string }
+    FlightScoring:
+      type: object
+      properties:
+        version: { type: string }
+        w_price: { type: number }
+        w_comfort: { type: number }
+        w_duration: { type: number }
+    RouteFacts:
+      type: object
+      properties:
+        distance_km: { type: integer, nullable: true }
+        nonstop_estimate_minutes: { type: integer, nullable: true }
+        nonstop_carriers: { type: array, items: { type: string } }
+        attribution: { type: string, nullable: true }
+    FlightOption:
+      type: object
+      properties:
+        id: { type: string }
+        label: { $ref: "#/components/schemas/FlightLabel", description: "Legacy single label; set to the first of labels." }
+        price: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "For ESTIMATED_RANGE this is the median." }
+        price_scope: { $ref: "#/components/schemas/PriceScope" }
+        total_duration_minutes: { type: integer, nullable: true }
+        stops: { type: integer, nullable: true }
+        outbound: { type: array, items: { $ref: "#/components/schemas/FlightSegment" } }
+        inbound: { type: array, items: { $ref: "#/components/schemas/FlightSegment" } }
+        booking_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        notes: { type: string, nullable: true }
+        price_is_indicative: { type: boolean, description: "Always true." }
+        # ---- 1.1 additive. Model-reportable facts (null = unknown)
+        kind: { $ref: "#/components/schemas/OfferKind" }
+        carriers: { type: array, items: { type: string, pattern: "^[A-Z0-9]{2}$" } }
+        via_iata: { type: array, items: { type: string } }
+        duration_is_estimated: { type: boolean }
+        longest_layover_minutes: { type: integer, nullable: true }
+        overnight_layover: { type: boolean, nullable: true }
+        red_eye: { type: boolean, nullable: true }
+        self_transfer: { type: boolean, nullable: true }
+        airport_change: { type: boolean, nullable: true }
+        checked_bags_included: { type: integer, nullable: true, description: Per person per direction. }
+        cabin_bag_included: { type: boolean, nullable: true }
+        # ---- 1.1 additive. Server-computed; never present in LLM tool schemas
+        labels: { type: array, items: { $ref: "#/components/schemas/FlightLabel" } }
+        price_basis: { $ref: "#/components/schemas/PriceBasis" }
+        price_low: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        price_high: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        price_observations: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/PriceObservation" } }
+        price_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        duration_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        comfort_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        value_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        comfort_confidence: { $ref: "#/components/schemas/Confidence" }
+        reasons: { type: array, maxItems: 5, items: { type: string } }
+        missing: { type: array, items: { type: string } }
+        violates_prefs: { type: array, items: { type: string } }
+    FlightSection:
+      type: object
+      properties:
+        data_source: { $ref: "#/components/schemas/DataSource" }
+        search_params: { allOf: [{ $ref: "#/components/schemas/FlightSearchParams" }], nullable: true }
+        options: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/FlightOption" } }
+        search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        tips: { type: array, items: { type: string } }
+        # ---- 1.1 additive, server-computed
+        picks: { allOf: [{ $ref: "#/components/schemas/FlightPicks" }], nullable: true }
+        picks_summary: { type: string, maxLength: 600, nullable: true }
+        airline_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        research: { allOf: [{ $ref: "#/components/schemas/FlightResearch" }], nullable: true }
+        scoring: { allOf: [{ $ref: "#/components/schemas/FlightScoring" }], nullable: true }
+        route_facts: { allOf: [{ $ref: "#/components/schemas/RouteFacts" }], nullable: true }
+
+    HotelRecommendation:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        stars: { type: integer, nullable: true }
+        type: { allOf: [{ $ref: "#/components/schemas/AccommodationType" }], nullable: true }
+        neighborhood: { type: string, nullable: true }
+        price_per_night: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        total_price: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        price_is_indicative: { type: boolean }
+        rating: { type: number, nullable: true }
+        why: { type: string, nullable: true }
+        amenities: { type: array, items: { type: string } }
+        within_budget: { type: boolean, nullable: true }
+        links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        map_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        # ---- 1.2 additive, server-only
+        ai_generated: { type: boolean, default: false, description: "AI-written, possibly non-existent place (source of truth for the AI suggestion badge)." }
+        verify_links: { type: array, items: { $ref: "#/components/schemas/Link" }, description: "Server-built search/map links to verify the place exists (kind SEARCH or MAP)." }
+    CityStay:
+      type: object
+      properties:
+        city: { type: string }
+        check_in: { type: string, format: date }
+        check_out: { type: string, format: date }
+        nights: { type: integer }
+        recommendations: { type: array, items: { $ref: "#/components/schemas/HotelRecommendation" } }
+        search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+    HotelSection:
+      type: object
+      properties:
+        data_source: { $ref: "#/components/schemas/DataSource" }
+        city_stays: { type: array, items: { $ref: "#/components/schemas/CityStay" } }
+        content_origin: { allOf: [{ $ref: "#/components/schemas/ContentOrigin" }], description: "1.2 additive, server-only. Default RULES." }
+
+    PlaceRef:
+      type: object
+      properties:
+        name: { type: string }
+        address: { type: string, nullable: true }
+        place_id: { type: string, nullable: true }
+        map_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+    TransportLeg:
+      type: object
+      properties:
+        mode: { $ref: "#/components/schemas/TransportMode" }
+        duration_minutes: { type: integer, nullable: true }
+        note: { type: string, nullable: true }
+        directions_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+    ItineraryItem:
+      type: object
+      properties:
+        id: { type: string }
+        time_of_day: { $ref: "#/components/schemas/TimeOfDay" }
+        start_time: { type: string, nullable: true, example: "15:30" }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        place: { allOf: [{ $ref: "#/components/schemas/PlaceRef" }], nullable: true }
+        opening_hours_hint: { type: string, nullable: true }
+        duration_minutes: { type: integer, nullable: true }
+        estimated_cost: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: Per person. }
+        booking_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        accessibility_note: { type: string, nullable: true }
+        transport_to_next: { allOf: [{ $ref: "#/components/schemas/TransportLeg" }], nullable: true }
+        # ---- 1.2 additive, server-only
+        ai_generated: { type: boolean, default: false }
+        verify_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+    ItineraryDay:
+      type: object
+      properties:
+        day_number: { type: integer }
+        date: { type: string, format: date }
+        city: { type: string }
+        theme: { type: string, nullable: true }
+        items: { type: array, items: { $ref: "#/components/schemas/ItineraryItem" } }
+        restaurant_ids: { type: array, items: { type: string } }
+    ItinerarySection:
+      type: object
+      properties:
+        days: { type: array, items: { $ref: "#/components/schemas/ItineraryDay" } }
+        local_transport_daily_estimate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: Per person per day. }
+        local_transport_tips: { type: array, items: { type: string } }
+        attribution: { type: string, nullable: true, description: 'Set to "Contains data from Google Maps" when Places data was used.' }
+        content_origin: { allOf: [{ $ref: "#/components/schemas/ContentOrigin" }], description: "1.2 additive, server-only. Default RULES." }
+
+    Restaurant:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        neighborhood: { type: string, nullable: true }
+        cuisine: { type: string, nullable: true }
+        diet_tags: { type: array, items: { type: string } }
+        diet_confidence: { $ref: "#/components/schemas/Confidence" }
+        price_level: { $ref: "#/components/schemas/PriceLevel" }
+        rating: { type: number, nullable: true }
+        address: { type: string, nullable: true }
+        map_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        website: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        source: { $ref: "#/components/schemas/PlaceSource" }
+        notes: { type: string, nullable: true }
+        # ---- 1.2 additive, server-only. Named AI places are allowed: ai_generated=true, source=AI_SUGGESTION.
+        ai_generated: { type: boolean, default: false }
+        verify_links: { type: array, items: { $ref: "#/components/schemas/Link" }, description: "Server-built search/map links to verify the restaurant exists." }
+    Phrase:
+      type: object
+      properties: { language: { type: string }, phrase: { type: string }, translation: { type: string } }
+    DiningSection:
+      type: object
+      properties:
+        diet_summary: { type: string, nullable: true }
+        restaurants: { type: array, items: { $ref: "#/components/schemas/Restaurant" } }
+        daily_food_cost_per_person: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" } }
+        tips: { type: array, items: { type: string } }
+        attribution: { type: string, nullable: true }
+        content_origin: { allOf: [{ $ref: "#/components/schemas/ContentOrigin" }], description: "1.2 additive, server-only. Default RULES." }
+
+    BudgetLine:
+      type: object
+      properties:
+        category: { $ref: "#/components/schemas/BudgetItem" }
+        description: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        basis: { $ref: "#/components/schemas/Basis" }
+        in_scope: { type: boolean }
+        estimate_kind: { allOf: [{ $ref: "#/components/schemas/EstimateKind" }], description: "1.2 additive. Default SECTION." }
+    FxRate:
+      type: object
+      properties:
+        from: { type: string }
+        to: { type: string }
+        rate: { type: number }
+        as_of: { type: string, format: date, nullable: true }
+        source: { type: string }
+    BudgetSection:
+      type: object
+      properties:
+        currency: { type: string }
+        user_budget:
+          type: object
+          properties:
+            amount: { type: number }
+            currency: { type: string }
+            scope: { $ref: "#/components/schemas/BudgetScope" }
+            covers: { type: array, items: { $ref: "#/components/schemas/BudgetItem" } }
+        travelers_count: { type: integer }
+        lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
+        total_estimated: { $ref: "#/components/schemas/Money" }
+        total_in_scope: { $ref: "#/components/schemas/Money" }
+        budget_total: { $ref: "#/components/schemas/Money" }
+        difference: { $ref: "#/components/schemas/Money" }
+        status: { allOf: [{ $ref: "#/components/schemas/BudgetStatus" }], nullable: true }
+        fx_rates_used: { type: array, items: { $ref: "#/components/schemas/FxRate" } }
+        savings_tips: { type: array, items: { type: string } }
+        not_estimated: { type: array, items: { $ref: "#/components/schemas/BudgetItem" }, description: "1.2 additive, server-computed. Required categories with no estimate; non-empty implies status OVER or INCOMPLETE." }
+
+    EssentialsSection:
+      type: object
+      properties:
+        insurance:
+          type: object
+          properties:
+            required_for_visa: { type: boolean, nullable: true }
+            min_coverage: { type: string, nullable: true }
+            notes: { type: string, nullable: true }
+            links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        connectivity:
+          type: object
+          properties:
+            options:
+              type: array
+              items:
+                type: object
+                properties:
+                  type: { $ref: "#/components/schemas/ConnectivityType" }
+                  provider_hint: { type: string, nullable: true }
+                  approx_cost: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+                  notes: { type: string, nullable: true }
+        money:
+          type: object
+          properties:
+            local_currency: { type: string, nullable: true }
+            cash_vs_card: { type: string, nullable: true }
+            atm_tips: { type: string, nullable: true }
+            tipping: { type: string, nullable: true }
+        health:
+          type: object
+          properties:
+            vaccinations: { type: array, items: { type: string } }
+            notes: { type: string, nullable: true }
+            links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        safety:
+          type: object
+          properties:
+            advisory_summary: { type: string, nullable: true }
+            common_scams: { type: array, items: { type: string } }
+            links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        weather:
+          type: object
+          properties:
+            summary: { type: string, nullable: true }
+            avg_high_c: { type: number, nullable: true }
+            avg_low_c: { type: number, nullable: true }
+            rain_note: { type: string, nullable: true }
+        power:
+          type: object
+          properties:
+            plug_types: { type: array, items: { type: string } }
+            voltage: { type: string, nullable: true }
+            frequency_hz: { type: integer, nullable: true }
+            adapter_needed_from_residence: { type: boolean, nullable: true }
+        customs_etiquette: { type: array, items: { type: string } }
+        emergency_numbers:
+          type: array
+          items: { type: object, properties: { service: { type: string }, number: { type: string } } }
+        language_tips: { type: array, items: { type: string } }
+        other_entry_requirements: { type: array, items: { type: string } }
+        sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
+
+    TimelineItem:
+      type: object
+      properties:
+        due_date: { type: string, format: date, nullable: true }
+        relative: { type: string, nullable: true, example: T-45d }
+        task: { type: string }
+        category: { $ref: "#/components/schemas/TimelineCategory" }
+        traveler_refs: { type: array, items: { type: string } }
+        link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+    PackingCategory:
+      type: object
+      properties: { category: { type: string }, items: { type: array, items: { type: string } } }
+    ChecklistSection:
+      type: object
+      properties:
+        timeline: { type: array, items: { $ref: "#/components/schemas/TimelineItem" } }
+        packing_list: { type: array, items: { $ref: "#/components/schemas/PackingCategory" } }
+        documents_to_carry: { type: array, items: { type: string } }
+
+    PlanResult:
+      type: object
+      required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
+      properties:
+        contract_version: { type: string, example: "1.2", description: "1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status (all additive; 1.0 and 1.1 payloads still parse)." }
+        job_id: { type: string, format: uuid }
+        generated_at: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        section_status:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/SectionStatus" }
+          description: Keys are Section values.
+        data_sources:
+          type: object
+          properties:
+            flights: { $ref: "#/components/schemas/DataSource" }
+            hotels: { $ref: "#/components/schemas/DataSource" }
+            places: { $ref: "#/components/schemas/DataSource" }
+        disclaimer: { type: string }
+        usage: { $ref: "#/components/schemas/Usage" }
+        overview: { $ref: "#/components/schemas/Overview" }
+        visa: { allOf: [{ $ref: "#/components/schemas/VisaSection" }], nullable: true }
+        flights: { allOf: [{ $ref: "#/components/schemas/FlightSection" }], nullable: true }
+        hotels: { allOf: [{ $ref: "#/components/schemas/HotelSection" }], nullable: true }
+        itinerary: { allOf: [{ $ref: "#/components/schemas/ItinerarySection" }], nullable: true }
+        dining: { allOf: [{ $ref: "#/components/schemas/DiningSection" }], nullable: true }
+        budget: { allOf: [{ $ref: "#/components/schemas/BudgetSection" }], nullable: true }
+        essentials: { allOf: [{ $ref: "#/components/schemas/EssentialsSection" }], nullable: true }
+        checklist: { allOf: [{ $ref: "#/components/schemas/ChecklistSection" }], nullable: true }
+        sources: { type: array, items: { $ref: "#/components/schemas/Source" } }

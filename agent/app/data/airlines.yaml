@@ -1,0 +1,86 @@
+# Curated airline reference data. Verify each carrier and domain before adding or changing an entry.
+# `domains` are official carrier sites (host matching is by whole DNS labels, see link_policy.host_matches).
+# Airline sites are classified COMMERCIAL: they are never allowed for visa fetches.
+# Integrity is pinned in CHECKSUMS (verified at load by services/flight_data.py).
+airlines:
+  # Middle East
+  - {code: EK, name: Emirates, domains: [emirates.com]}
+  - {code: QR, name: Qatar Airways, domains: [qatarairways.com]}
+  - {code: EY, name: Etihad Airways, domains: [etihad.com]}
+  - {code: WY, name: Oman Air, domains: [omanair.com]}
+  - {code: GF, name: Gulf Air, domains: [gulfair.com]}
+  - {code: KU, name: Kuwait Airways, domains: [kuwaitairways.com]}
+  - {code: SV, name: Saudia, domains: [saudia.com]}
+  - {code: XY, name: flynas, domains: [flynas.com]}
+  - {code: FZ, name: flydubai, domains: [flydubai.com]}
+  - {code: G9, name: Air Arabia, domains: [airarabia.com]}
+  - {code: RJ, name: Royal Jordanian, domains: [rj.com]}
+  - {code: MS, name: EgyptAir, domains: [egyptair.com]}
+  - {code: LY, name: El Al, domains: [elal.com]}
+  - {code: ME, name: Middle East Airlines, domains: [mea.com.lb]}
+  - {code: TK, name: Turkish Airlines, domains: [turkishairlines.com]}
+  - {code: PC, name: Pegasus Airlines, domains: [flypgs.com]}
+  - {code: CY, name: Cyprus Airways, domains: [cyprusairways.com]}
+  # Europe
+  - {code: A3, name: Aegean Airlines, domains: [aegeanair.com]}
+  - {code: AF, name: Air France, domains: [airfrance.com]}
+  - {code: KL, name: KLM, domains: [klm.com]}
+  - {code: BA, name: British Airways, domains: [britishairways.com]}
+  - {code: LH, name: Lufthansa, domains: [lufthansa.com]}
+  - {code: LX, name: SWISS, domains: [swiss.com]}
+  - {code: OS, name: Austrian Airlines, domains: [austrian.com]}
+  - {code: SN, name: Brussels Airlines, domains: [brusselsairlines.com]}
+  - {code: IB, name: Iberia, domains: [iberia.com]}
+  - {code: VY, name: Vueling, domains: [vueling.com]}
+  - {code: UX, name: Air Europa, domains: [aireuropa.com]}
+  - {code: TP, name: TAP Air Portugal, domains: [flytap.com]}
+  - {code: AZ, name: ITA Airways, domains: [ita-airways.com]}
+  - {code: SK, name: SAS, domains: [flysas.com]}
+  - {code: AY, name: Finnair, domains: [finnair.com]}
+  - {code: DY, name: Norwegian, domains: [norwegian.com]}
+  - {code: FR, name: Ryanair, domains: [ryanair.com]}
+  - {code: U2, name: easyJet, domains: [easyjet.com]}
+  - {code: W6, name: Wizz Air, domains: [wizzair.com]}
+  - {code: LO, name: LOT Polish Airlines, domains: [lot.com]}
+  - {code: OK, name: Czech Airlines, domains: [csa.cz]}
+  - {code: RO, name: TAROM, domains: [tarom.ro]}
+  - {code: JU, name: Air Serbia, domains: [airserbia.com]}
+  - {code: OU, name: Croatia Airlines, domains: [croatiaairlines.com]}
+  - {code: FI, name: Icelandair, domains: [icelandair.com]}
+  - {code: EI, name: Aer Lingus, domains: [aerlingus.com]}
+  - {code: TO, name: Transavia France, domains: [transavia.com]}
+  - {code: EW, name: Eurowings, domains: [eurowings.com]}
+  - {code: VS, name: Virgin Atlantic, domains: [virginatlantic.com]}
+  # Africa
+  - {code: AT, name: Royal Air Maroc, domains: [royalairmaroc.com]}
+  - {code: TU, name: Tunisair, domains: [tunisair.com]}
+  - {code: AH, name: Air Algerie, domains: [airalgerie.dz]}
+  - {code: ET, name: Ethiopian Airlines, domains: [ethiopianairlines.com]}
+  - {code: KQ, name: Kenya Airways, domains: [kenya-airways.com]}
+  - {code: SA, name: South African Airways, domains: [flysaa.com]}
+  # Americas
+  - {code: AA, name: American Airlines, domains: [aa.com]}
+  - {code: DL, name: Delta Air Lines, domains: [delta.com]}
+  - {code: UA, name: United Airlines, domains: [united.com]}
+  - {code: AC, name: Air Canada, domains: [aircanada.com]}
+  - {code: AM, name: Aeromexico, domains: [aeromexico.com]}
+  - {code: LA, name: LATAM Airlines, domains: [latamairlines.com]}
+  - {code: AV, name: Avianca, domains: [avianca.com]}
+  - {code: CM, name: Copa Airlines, domains: [copaair.com]}
+  # Asia-Pacific
+  - {code: SQ, name: Singapore Airlines, domains: [singaporeair.com]}
+  - {code: CX, name: Cathay Pacific, domains: [cathaypacific.com]}
+  - {code: QF, name: Qantas, domains: [qantas.com]}
+  - {code: NZ, name: Air New Zealand, domains: [airnewzealand.com]}
+  - {code: JL, name: Japan Airlines, domains: [jal.com]}
+  - {code: NH, name: All Nippon Airways, domains: [ana.co.jp]}
+  - {code: KE, name: Korean Air, domains: [koreanair.com]}
+  - {code: AI, name: Air India, domains: [airindia.com]}
+  - {code: 6E, name: IndiGo, domains: [goindigo.in]}
+  - {code: TG, name: Thai Airways, domains: [thaiairways.com]}
+  - {code: MH, name: Malaysia Airlines, domains: [malaysiaairlines.com]}
+  - {code: GA, name: Garuda Indonesia, domains: [garuda-indonesia.com]}
+  - {code: CA, name: Air China, domains: [airchina.com]}
+  - {code: MU, name: China Eastern Airlines, domains: [ceair.com]}
+  - {code: CZ, name: China Southern Airlines, domains: [csair.com]}
+  - {code: BR, name: EVA Air, domains: [evaair.com]}

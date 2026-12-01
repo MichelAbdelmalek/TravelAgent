@@ -1,0 +1,11 @@
+spring:
+  thymeleaf:
+    cache: false
+app:
+  agent:
+    base-url: http://localhost:65000
+    hmac-key-id: k1
+    hmac-secret: test-secret-test-secret-test-secret-0123456789
+  rate-limit:
+    submits-per-hour: 5
+    requests-per-minute: 1000

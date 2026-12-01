@@ -1,0 +1,38 @@
+[
+  {
+    "name": "POST with body",
+    "secret": "test-secret-test-secret-test-secret-000",
+    "method": "POST",
+    "path": "/v1/plans",
+    "timestamp": "1700000000",
+    "nonce": "2b1f6d0e-3c1a-4c55-9a52-0f6d8f1c7a01",
+    "body": "{\"contract_version\":\"1.0\",\"locale\":\"en\"}",
+    "expected_body_sha256": "68e3b1a97bd08dc05d44b211e903b768e9531e229028677bfcf134607514c600",
+    "expected_canonical": "POST\n/v1/plans\n1700000000\n2b1f6d0e-3c1a-4c55-9a52-0f6d8f1c7a01\n68e3b1a97bd08dc05d44b211e903b768e9531e229028677bfcf134607514c600",
+    "expected_signature": "LYBUp4knp10FnSVi9I/NvbKJNMNwVQTmTuoi1irP+8s="
+  },
+  {
+    "name": "GET with query",
+    "secret": "test-secret-test-secret-test-secret-000",
+    "method": "GET",
+    "path": "/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55?x=1",
+    "timestamp": "1700000100",
+    "nonce": "9c0a5b44-7d0e-4b0b-8a2c-5d4e3f2a1b00",
+    "body": "",
+    "expected_body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected_canonical": "GET\n/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55?x=1\n1700000100\n9c0a5b44-7d0e-4b0b-8a2c-5d4e3f2a1b00\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected_signature": "YQVLy9kxMeKIBRhOOvVL6obFfbrpcUy+9ZACLulVeos="
+  },
+  {
+    "name": "DELETE empty body",
+    "secret": "test-secret-test-secret-test-secret-000",
+    "method": "DELETE",
+    "path": "/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55",
+    "timestamp": "1700000200",
+    "nonce": "5e6f7a8b-1c2d-4e3f-9a4b-6c7d8e9f0a11",
+    "body": "",
+    "expected_body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected_canonical": "DELETE\n/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55\n1700000200\n5e6f7a8b-1c2d-4e3f-9a4b-6c7d8e9f0a11\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected_signature": "g1HR5FCcJRHHwZSYR+1G8zXrcBqH8Y1pBU6n+8Qjtj0="
+  }
+]

@@ -1,0 +1,93 @@
+"""HTTP routes. All /v1 routes require HMAC auth; /healthz does not."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ValidationError
+
+from app.errors import ApiError, details_from_validation_error
+from app.models.common import JobStatus
+from app.models.request import PlanRequest
+from app.models.status import Capabilities
+from app.security import verify_hmac
+
+v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
+health = APIRouter()
+
+
+def _json(model: BaseModel, status_code: int = 200) -> JSONResponse:
+    return JSONResponse(model.model_dump(mode="json", by_alias=True), status_code=status_code)
+
+
+def _parse_uuid(value: str) -> UUID:
+    try:
+        return UUID(value)
+    except ValueError:
+        raise ApiError(404, "NOT_FOUND", "Not found") from None
+
+
+def _job_or_404(request: Request, job_id: str):
+    job = request.app.state.store.get(_parse_uuid(job_id))
+    if job is None:
+        raise ApiError(404, "NOT_FOUND", "Not found")
+    return job
+
+
+@v1.post("/plans", status_code=202)
+async def submit_plan(request: Request) -> JSONResponse:
+    raw = await request.body()
+    try:
+        data: Any = json.loads(raw)
+        plan = PlanRequest.model_validate(data)
+    except (ValueError, ValidationError) as exc:
+        details = details_from_validation_error(exc) if isinstance(exc, ValidationError) else [
+            {"field": "", "issue": "body must be valid JSON"}
+        ]
+        raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
+    job = request.app.state.runner.submit(plan)
+    return _json(job.to_accepted(), 202)
+
+
+@v1.get("/plans/{job_id}")
+async def get_status(request: Request, job_id: str) -> JSONResponse:
+    return _json(_job_or_404(request, job_id).to_status())
+
+
+@v1.get("/plans/{job_id}/result")
+async def get_result(request: Request, job_id: str) -> JSONResponse:
+    job = _job_or_404(request, job_id)
+    if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+        raise ApiError(409, "NOT_READY", "Result is not ready yet")
+    if job.result is None:
+        raise ApiError(404, "NOT_FOUND", "Not found")
+    return _json(job.result)
+
+
+@v1.delete("/plans/{job_id}", status_code=204)
+async def delete_plan(request: Request, job_id: str) -> Response:
+    job = _job_or_404(request, job_id)
+    request.app.state.store.delete(job.job_id)
+    return Response(status_code=204)
+
+
+@v1.get("/capabilities")
+async def capabilities(request: Request) -> JSONResponse:
+    s = request.app.state.settings
+    return _json(
+        Capabilities(
+            amadeus_enabled=s.amadeus_enabled,
+            places_enabled=s.places_enabled,
+            web_fetch_enabled=s.web_fetch_enabled,
+            models={"orchestrator": s.llm_model_planner, "specialist": s.llm_model_specialist, "synthesizer": s.llm_model_synth},
+        )
+    )
+
+
+@health.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}

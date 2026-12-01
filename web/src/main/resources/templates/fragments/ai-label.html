@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Tab header: "AI-written, verify" + fixed notice for AI_DRAFT, a neutral "Rule-based" tag otherwise. */-->
+<th:block th:fragment="header(origin, note)">
+  <div class="mb-3 ai-header" th:attr="data-origin=${ai.isAiDraft(origin)} ? 'AI_DRAFT' : 'RULES'">
+    <span class="badge text-bg-warning ai-badge" th:if="${ai.isAiDraft(origin)}"><i class="bi bi-stars" aria-hidden="true"></i> <span>AI-written, verify</span></span>
+    <span class="badge text-bg-light border rules-badge" th:unless="${ai.isAiDraft(origin)}">Rule-based</span>
+    <p class="small mb-0 mt-2" th:if="${ai.isAiDraft(origin)}" th:text="${note}">Notice</p>
+  </div>
+</th:block>
+
+<!--/* Per-item badge for AI-suggested content. */-->
+<th:block th:fragment="item(flag)">
+  <span class="badge text-bg-warning ai-item-badge" th:if="${flag}">AI-suggested, may not exist, verify</span>
+</th:block>
+
+<!--/* Verify links: validated and relabelled by LinkHelper.verify. */-->
+<th:block th:fragment="verify(list)">
+  <th:block th:with="vl=${links.verify(list)}">
+    <div class="small verify-links" th:if="${!vl.isEmpty()}">
+      <div th:each="lv : ${vl}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+    </div>
+  </th:block>
+</th:block>
+</body>
+</html>

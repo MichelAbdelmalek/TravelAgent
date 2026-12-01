@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main}, ~{})}">
+<head>
+  <title>TravelAgent - plan your whole trip</title>
+</head>
+<body>
+<main id="main" tabindex="-1">
+  <section class="hero text-white">
+    <div class="container py-5">
+      <div th:if="${deleted}" class="alert alert-success" role="status">
+        <i class="bi bi-check-circle me-1" aria-hidden="true"></i>Your data was deleted.
+      </div>
+      <div th:if="${deleteFailed}" class="alert alert-warning" role="status">
+        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+        We removed the plan from your session, but could not reach the planning service to delete it right away.
+        It will be purged automatically when it expires.
+      </div>
+      <div class="row align-items-center">
+        <div class="col-lg-8">
+          <h1 class="display-5 fw-bold">One plan for the whole trip</h1>
+          <p class="lead">Tell us who is travelling and where. A team of AI agents checks entry requirements,
+            finds flights and hotels, designs your itinerary, picks restaurants that fit your diet and keeps an eye on your budget.</p>
+          <a class="btn btn-light btn-lg" th:href="@{/plan/new}">
+            <i class="bi bi-compass me-2" aria-hidden="true"></i>Start planning
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="container py-5">
+    <h2 class="h4 mb-4">What you get</h2>
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-3">
+        <div class="card h-100 feature-card"><div class="card-body">
+          <div class="feature-icon"><i class="bi bi-passport" aria-hidden="true"></i></div>
+          <h3 class="h6">Visa guidance</h3>
+          <p class="small text-body-secondary mb-0">Per traveler, based on every nationality and your residence, with official sources and a step-by-step application guide.</p>
+        </div></div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="card h-100 feature-card"><div class="card-body">
+          <div class="feature-icon"><i class="bi bi-airplane" aria-hidden="true"></i></div>
+          <h3 class="h6">Flights and hotels</h3>
+          <p class="small text-body-secondary mb-0">Options that match your preferences, plus ready-made search links so you can compare and book.</p>
+        </div></div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="card h-100 feature-card"><div class="card-body">
+          <div class="feature-icon"><i class="bi bi-map" aria-hidden="true"></i></div>
+          <h3 class="h6">Itinerary and food</h3>
+          <p class="small text-body-secondary mb-0">A day-by-day plan at your pace, and restaurants that respect halal, vegan, allergy and other needs.</p>
+        </div></div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="card h-100 feature-card"><div class="card-body">
+          <div class="feature-icon"><i class="bi bi-piggy-bank" aria-hidden="true"></i></div>
+          <h3 class="h6">Budget and checklist</h3>
+          <p class="small text-body-secondary mb-0">A transparent cost breakdown, a dated to-do timeline and a packing list. Export as PDF, Markdown or JSON.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="alert alert-warning mt-5" role="note">
+      <h3 class="h6"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Please read</h3>
+      <p class="mb-1">AI can be wrong. Visa and entry rules change and mistakes can be costly, so treat everything here as a starting point and confirm it on the official sites we link.</p>
+      <p class="mb-0">We send only pseudonymous traveler data (no names or dates of birth) to the planning service. See <a th:href="@{/privacy}">Privacy</a>.</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

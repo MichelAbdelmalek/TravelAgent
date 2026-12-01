@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* An external link that already passed LinkPolicy (a LinkView) or null (renders nothing). */-->
+<th:block th:fragment="ext(lv)">
+  <span th:if="${lv != null}" class="link-chip">
+    <a th:href="${lv.url()}" th:text="${lv.label()}" target="_blank" rel="noopener noreferrer nofollow">link</a>
+    <span th:if="${lv.official()}" class="badge text-bg-success"><i class="bi bi-patch-check" aria-hidden="true"></i> Official</span>
+    <span th:if="${lv.warning() == 'UNOFFICIAL'}" class="badge text-bg-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Not an official site</span>
+    <span th:if="${lv.unverified()}" class="badge text-bg-secondary" title="This link could not be verified">Unverified</span>
+    <span class="link-domain" th:text="${lv.domain()}">example.com</span>
+  </span>
+</th:block>
+</body>
+</html>

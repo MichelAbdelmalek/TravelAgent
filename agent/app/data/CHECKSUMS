@@ -1,0 +1,4 @@
+# SHA-256 of the bundled data files. Regenerate with: shasum -a 256 airports.csv airlines.yaml cost_levels.yaml (flight files first, cost_levels.yaml is its own entry)
+45f117b8624d10a6c3b3da22815bc09b4ec3b7a6f85f4090c4762166f16b4693  airports.csv
+b1e3e4ac7cc913c2477ab103f7ba9b137b4c587755feb8e5de7081d5ddef1fcf  airlines.yaml
+353e383896e63fe934db0540adeab4203efc7a89d29bd940ef183e4dd6b9808a  cost_levels.yaml

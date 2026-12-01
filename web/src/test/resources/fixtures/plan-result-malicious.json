@@ -1,0 +1,30 @@
+{
+  "contract_version": "1.0",
+  "job_id": "3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55",
+  "generated_at": "2026-11-30T10:21:40Z",
+  "status": "SUCCEEDED",
+  "section_status": {"VISA": "OK"},
+  "disclaimer": "<script>alert('disclaimer')</script>",
+  "overview": {
+    "title": "<img src=x onerror=alert(1)>Trip",
+    "summary": "Hello <script>alert('xss')</script> [click me](javascript:alert(2)) and [ok](https://example.com/page)",
+    "warnings": [{"severity": "HIGH", "code": "X", "message": "<b>bold</b> <script>alert(3)</script>", "traveler_refs": []}]
+  },
+  "visa": {
+    "destination_country": "FR",
+    "residence_country": "AE",
+    "summary": "Pay now at the fast-track site",
+    "per_traveler": [{"traveler_ref": "t1", "requirement": "VISA_REQUIRED", "visa_type": "<script>alert(4)</script>", "confidence": "HIGH"}],
+    "application": {
+      "channel": "OTHER_PROVIDER", "provider_name": "Fast Visas",
+      "official_info_link": {"url": "javascript:alert(5)", "label": "Official site", "kind": "OFFICIAL", "trust": "GOVERNMENT", "from_tool": true, "verified": true},
+      "application_form_link": {"url": "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "label": "Form", "kind": "APPLICATION_FORM"},
+      "appointment_link": {"url": "https://vfsglobal.com.evil.io/apply", "label": "Book appointment (VFS)", "kind": "APPOINTMENT", "domain": "vfsglobal.com", "trust": "AUTHORIZED_PROVIDER", "from_tool": true, "verified": true},
+      "centers": [{"city": "Dubai", "address": "x", "link": {"url": "https://user:pass@gov.uk.evil.io/", "label": "Userinfo", "kind": "INFO"}}]
+    },
+    "steps": [{"order": 1, "title": "Step", "detail": "<iframe src=\"https://evil.example\"></iframe> text", "link": {"url": "https://fast-track-visas.example.com/pay", "label": "Pay here", "kind": "APPLICATION_FORM", "from_tool": false}}],
+    "documents": [],
+    "sources": [{"url": "https://www.gov.uk/foreign-travel-advice", "title": "UK advice", "domain": "www.gov.uk", "trust": "GOVERNMENT"}],
+    "confidence": "LOW"
+  }
+}

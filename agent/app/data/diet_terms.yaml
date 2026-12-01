@@ -1,0 +1,89 @@
+# Diet deny-lists for the AI dining check (PLAN_AMENDMENT_FLIGHTS A2.11.2).
+# CURATED BY HAND. Verify before adding: a wrong entry silently drops good ideas, a missing entry lets a bad idea through.
+# This is a safety net, not a guarantee: the UI still says "AI-suggested, verify" and tells people to ask the restaurant.
+#
+# Matching (app/orchestration/tabs.py): text is lower-cased and accent-stripped, split into word tokens, and a trailing
+# plural "s" is dropped on both sides. A term matches whole tokens only ("ham" does not match "hamburg"). A match is
+# ignored when one of the exempt words occurs within the 2 tokens before it ("vegetarian kebab", "no meat").
+# Terms are English plus French, Spanish, German, Italian and common Arabic transliterations.
+version: 1
+
+exempt:
+  # words (single tokens) and two-token phrases written with a space
+  - vegetarian
+  - vegan
+  - veggie
+  - vegetarien
+  - vegetariano
+  - vegetarisch
+  - vegano
+  - plant based
+  - meat free
+  - meatless
+  - sans viande
+  - sin carne
+  - ohne
+  - senza
+  - without
+  - "no"  # quoted: bare no is a YAML boolean
+
+groups:
+  meat:
+    [meat, beef, veal, lamb, mutton, goat, pork, ham, bacon, sausage, salami, prosciutto, chorizo, pancetta, steak,
+     burger, kebab, kebap, shawarma, kofta, kefta, brisket, ribs, rib, ragu, bolognese, meatball, venison, rabbit,
+     boeuf, veau, agneau, mouton, porc, jambon, saucisse, saucisson, lardon, viande, carne, ternera, cordero, cerdo,
+     jamon, salchicha, fleisch, kalb, lamm, schwein, schinken, wurst, speck, manzo, vitello, agnello, maiale,
+     prosciutto, salsiccia, lahm, lahme, lahem, laham, kharouf, dajaj]
+  poultry:
+    [chicken, turkey, duck, goose, poultry, quail, poulet, dinde, canard, oie, pintade, volaille, pollo, pavo, pato,
+     huhn, hahnchen, pute, ente, gans, tacchino, anatra, djaj, farrouj]
+  fish_seafood:
+    [fish, seafood, salmon, tuna, cod, trout, sardine, mackerel, herring, anchovy, bass, bream, sole, haddock,
+     shrimp, prawn, crab, lobster, oyster, mussel, clam, squid, calamari, octopus, scallop, caviar, eel,
+     poisson, fruits de mer, saumon, thon, morue, truite, crevette, homard, huitre, moule, calmar, poulpe,
+     pescado, mariscos, atun, bacalao, gamba, langosta, pulpo, calamares, boqueron,
+     fisch, meeresfruchte, lachs, thunfisch, garnele, hummer, muschel, tintenfisch,
+     pesce, frutti di mare, salmone, tonno, gambero, aragosta, polpo, vongole, cozze,
+     samak, sayadieh, gambari]
+  shellfish:
+    [shellfish, shrimp, prawn, crab, lobster, oyster, mussel, clam, scallop, crevette, homard, huitre, moule,
+     mariscos, gamba, langosta, garnele, hummer, muschel, gambero, aragosta, vongole, cozze, gambari]
+  animal_other:
+    [gelatin, gelatine, lard, foie gras, escargot, escargots, snail, anchovy, anchois, suet, tallow, saindoux, manteca,
+     schmalz]
+  pork:
+    [pork, pig, ham, bacon, lard, prosciutto, chorizo, pancetta, salami, porc, jambon, lardon, cerdo, jamon,
+     schwein, schinken, speck, maiale, saindoux, manteca, schmalz]
+  dairy:
+    [milk, cheese, butter, cream, yogurt, yoghurt, whey, ghee, custard, ice cream, mozzarella, parmesan, feta, halloumi,
+     fondue, raclette, lait, fromage, beurre, creme, yaourt, leche, queso, mantequilla, nata, yogur,
+     milch, kase, butter, sahne, joghurt, latte, formaggio, burro, panna, yogurt,
+     laban, jibneh, labneh, zebdeh, qeshta]
+  egg:
+    [egg, eggs, omelette, omelet, frittata, quiche, mayonnaise, meringue, oeuf, oeufs, huevo, huevos, tortilla espanola,
+     ei, eier, uovo, uova, bayd, baydh]
+  honey:
+    [honey, miel, honig, miele, asal]
+  alcohol:
+    [alcohol, wine, beer, spirits, whisky, whiskey, vodka, rum, gin, cocktail, champagne, liqueur, brandy, sake,
+     vin, biere, alcool, vino, cerveza, wein, bier, birra, nabidh, araq, arak]
+  gluten:
+    [wheat, bread, pasta, couscous, baguette, croissant, seitan, pizza, noodle, noodles, ravioli, gnocchi, pastry,
+     cake, flour, pain, pates, ble, brot, nudeln, pane, farina, pan de trigo, khobz, ma3ajin, burghul, bulgur]
+  nuts:
+    [nut, nuts, peanut, almond, hazelnut, walnut, cashew, pistachio, pecan, arachide, amande, noisette, noix,
+     cacahuete, almendra, avellana, nuss, nusse, mandel, haselnuss, walnuss, mandorla, nocciola, noce, loz, fostok]
+
+# diet tag -> groups that must not appear. VEGAN = VEGETARIAN + dairy, egg, honey (see below).
+tags:
+  VEGETARIAN: [meat, poultry, fish_seafood, animal_other]
+  VEGAN: [meat, poultry, fish_seafood, animal_other, dairy, egg, honey]
+  PESCATARIAN: [meat, poultry]
+  HALAL: [pork, alcohol]
+  KOSHER: [pork, shellfish]
+  GLUTEN_FREE: [gluten]
+  LACTOSE_FREE: [dairy]
+  NUT_FREE: [nuts]
+
+# Tags with no (or only a partial) machine check. They get the fixed note "Not checked automatically; confirm with the restaurant."
+unchecked_tags: [KOSHER, DIABETIC, LOW_SODIUM, OTHER]

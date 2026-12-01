@@ -1,0 +1,97 @@
+/* TravelAgent UI. No inline styles are used anywhere (strict CSP): everything lives here. */
+:root {
+  --ta-primary: #0b5ed7;
+  --ta-deep: #0a2a5e;
+  --ta-accent: #12b886;
+  --ta-surface: #f5f8fc;
+}
+
+body { background: var(--ta-surface); }
+
+.skip-link { position: absolute; left: .5rem; top: .5rem; z-index: 2000; background: #fff; padding: .5rem .75rem; border-radius: .25rem; }
+
+.ta-navbar { background: linear-gradient(90deg, var(--ta-deep), var(--ta-primary)); }
+.ta-footer { background: #fff; border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); }
+
+/* ---------- landing ---------- */
+.hero { background: radial-gradient(1200px 400px at 80% -10%, rgba(18, 184, 134, .35), transparent), linear-gradient(135deg, var(--ta-deep), var(--ta-primary)); }
+.feature-card { border: 0; box-shadow: 0 1px 3px rgba(10, 42, 94, .12); transition: transform .15s ease, box-shadow .15s ease; }
+.feature-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(10, 42, 94, .15); }
+.feature-icon { width: 2.75rem; height: 2.75rem; border-radius: .75rem; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(11, 94, 215, .1); color: var(--ta-primary); font-size: 1.4rem; margin-bottom: .75rem; }
+
+/* ---------- wizard: progressive enhancement ---------- */
+html.js .wizard-step { display: none; }
+html.js .wizard-step.is-active { display: block; }
+.wizard-step { background: #fff; border-radius: .75rem; padding: 1.5rem; box-shadow: 0 1px 3px rgba(10, 42, 94, .1); margin-bottom: 1rem; }
+.stepper, .stepper-progress { display: none; }
+html.js .stepper { display: flex; }
+html.js .stepper-progress { display: flex; }
+html:not(.js) .wizard-nav button[data-action] { display: none; }
+
+.stepper { list-style: none; padding: 0; margin: 0 0 .75rem; gap: .25rem; justify-content: space-between; }
+.stepper-item { flex: 1 1 0; min-width: 0; }
+.stepper-btn { width: 100%; background: none; border: 0; padding: .25rem; display: flex; flex-direction: column; align-items: center; color: var(--bs-secondary-color); cursor: pointer; }
+.stepper-num { width: 2rem; height: 2rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: #e2e8f0; color: #334155; font-weight: 600; transition: background .15s; }
+.stepper-label { font-size: .75rem; margin-top: .25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.stepper-btn.is-active .stepper-num { background: var(--ta-primary); color: #fff; }
+.stepper-btn.is-active { color: var(--ta-primary); font-weight: 600; }
+.stepper-btn.is-done .stepper-num { background: var(--ta-accent); color: #fff; }
+.stepper-btn:focus-visible { outline: 3px solid rgba(11, 94, 215, .4); outline-offset: 2px; border-radius: .5rem; }
+.stepper-progress { height: .35rem; }
+@media (max-width: 575.98px) { .stepper-label { display: none; } }
+
+.traveler-row { border-left: 4px solid var(--ta-primary); }
+.prior-visa-row { border-style: dashed !important; }
+
+.spin { display: inline-block; animation: ta-spin 1.2s linear infinite; }
+@keyframes ta-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .feature-card { transition: none; } }
+
+/* ---------- status page ---------- */
+.agent-list .bi { font-size: 1.25rem; line-height: 1.5; }
+
+/* ---------- plan page ---------- */
+.plan-header { background: linear-gradient(135deg, var(--ta-deep), var(--ta-primary)); color: #fff; border-radius: .75rem; }
+.plan-tabs { border-bottom: 2px solid var(--bs-border-color); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+.plan-tabs .nav-link { white-space: nowrap; color: var(--bs-body-color); border: 0; border-bottom: 3px solid transparent; }
+.plan-tabs .nav-link.active { color: var(--ta-primary); border-bottom-color: var(--ta-primary); background: transparent; font-weight: 600; }
+.plan-pane { background: #fff; border-radius: 0 0 .75rem .75rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(10, 42, 94, .1); }
+.section-card { border: 0; box-shadow: 0 1px 3px rgba(10, 42, 94, .12); }
+.section-title { display: flex; align-items: center; gap: .5rem; }
+.section-title .bi { color: var(--ta-primary); }
+
+.timeline { list-style: none; margin: 0; padding-left: 1.25rem; border-left: 2px solid var(--bs-border-color); }
+.timeline > li { position: relative; padding: 0 0 1rem 1rem; }
+.timeline > li::before { content: ""; position: absolute; left: -1.7rem; top: .35rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--ta-primary); border: 2px solid #fff; }
+.timeline > li.is-overdue::before { background: var(--bs-danger); }
+.timeline .time-label { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ta-primary); }
+
+.flight-segment { border-left: 3px solid var(--ta-primary); padding-left: .75rem; }
+.day-card .day-badge { background: var(--ta-primary); color: #fff; border-radius: .5rem; padding: .25rem .6rem; font-weight: 600; }
+
+.link-chip { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.link-domain { color: var(--bs-secondary-color); font-size: .8em; }
+.visa-banner { border-left: 6px solid var(--bs-danger); }
+
+.doc-check { cursor: pointer; }
+.doc-check:has(input:checked) .doc-name { text-decoration: line-through; color: var(--bs-secondary-color); }
+
+.pct-bar { height: 1rem; }
+
+/* Generic width helpers for progress bars set by JS (data-pct) */
+.progress-bar { transition: width .4s ease; }
+@media (prefers-reduced-motion: reduce) { .progress-bar { transition: none; } }
+
+@media print { .no-print { display: none !important; } }
+
+/* flights tab */
+.flight-table th, .flight-table td { white-space: nowrap; }
+.flight-pick .pct-bar { height: .6rem; }
+.flight-sources summary { cursor: pointer; }
+
+/* AI labelling and rough budget figures (contract 1.2) */
+.ai-badge, .ai-item-badge, .rough-badge { white-space: normal; text-align: left; }
+.ai-item-badge { font-weight: 500; }
+.verify-links { margin-top: .25rem; }

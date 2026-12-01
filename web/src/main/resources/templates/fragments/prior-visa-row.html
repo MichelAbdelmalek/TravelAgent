@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+  Prior visa row. Parameters: i = traveler index, j = visa index (integers, or '__i__' / '__j__' inside
+  <template>), v = PriorVisaForm or null, tpl = true for the JS clone template.
+*/-->
+<div th:fragment="row(i, j, v, tpl)" class="border rounded p-2 bg-body-tertiary prior-visa-row" data-visa-row="data-visa-row">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small mb-1" th:for="|t${i}-pv${j}-country|">Country</label>
+      <select class="form-select form-select-sm" th:id="|t${i}-pv${j}-country|" th:name="|travelers[${i}].priorVisas[${j}].country|">
+        <option value="">Choose country</option>
+        <option th:each="c : ${ref.countries()}" th:value="${c.value()}" th:text="${c.label()}"
+                th:selected="${v != null and v.country == c.value()}">Country</option>
+      </select>
+      <div class="text-danger small" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].priorVisas[' + j + '].country')}"
+           th:errors="*{travelers[__${i}__].priorVisas[__${j}__].country}">Error</div>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small mb-1" th:for="|t${i}-pv${j}-type|">Visa type</label>
+      <input type="text" class="form-control form-control-sm" maxlength="100" th:id="|t${i}-pv${j}-type|"
+             th:name="|travelers[${i}].priorVisas[${j}].visaType|" th:value="${v != null} ? ${v.visaType} : null"
+             placeholder="e.g. Schengen C"/>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small mb-1" th:for="|t${i}-pv${j}-year|">Year</label>
+      <input type="number" class="form-control form-control-sm" min="1950" max="2100" th:id="|t${i}-pv${j}-year|"
+             th:name="|travelers[${i}].priorVisas[${j}].issuedYear|"
+             th:value="${v != null and v.issuedYear != null} ? ${v.issuedYear} : null"/>
+      <div class="text-danger small" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].priorVisas[' + j + '].issuedYear')}"
+           th:errors="*{travelers[__${i}__].priorVisas[__${j}__].issuedYear}">Error</div>
+    </div>
+    <div class="col-md-2">
+      <div class="form-check">
+        <input type="checkbox" class="form-check-input" value="true" th:id="|t${i}-pv${j}-refused|"
+               th:name="|travelers[${i}].priorVisas[${j}].refused|" th:checked="${v != null and v.refused}"/>
+        <label class="form-check-label small" th:for="|t${i}-pv${j}-refused|">Refused</label>
+      </div>
+    </div>
+    <div class="col-md-1 text-md-end">
+      <button type="submit" class="btn btn-sm btn-outline-danger" name="removeVisa" th:value="|${i}:${j}|"
+              th:formaction="@{/plan/new}" formnovalidate="formnovalidate" data-action="remove-visa"
+              aria-label="Remove prior visa"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

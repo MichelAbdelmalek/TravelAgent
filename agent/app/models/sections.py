@@ -1,0 +1,673 @@
+"""Section models. The same classes are used as the LLM's `submit_*` tool schema and as the
+final result. Server-controlled Link/Source fields are hidden from the tool schema
+(app.llm.schema) and overwritten by app.services.link_policy during post-processing.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BeforeValidator, Field, field_validator
+from pydantic.json_schema import JsonDict
+
+from app.models.common import (
+    AccommodationType,
+    Basis,
+    BudgetItem,
+    BudgetScope,
+    CabinClass,
+    Confidence,
+    ContentOrigin,
+    DataSource,
+    Link,
+    Money,
+    Short,
+    Source,
+    Txt,
+    _Lenient,
+    _truncating,
+)
+
+_IATA2 = re.compile(r"[A-Z0-9]{2}")
+
+# ----------------------------------------------------------------------------- enums local to sections
+
+
+class Requirement(StrEnum):
+    VISA_REQUIRED = "VISA_REQUIRED"
+    VISA_FREE = "VISA_FREE"
+    VISA_ON_ARRIVAL = "VISA_ON_ARRIVAL"
+    EVISA = "EVISA"
+    ETA_REQUIRED = "ETA_REQUIRED"
+    NOT_REQUIRED_RESIDENT = "NOT_REQUIRED_RESIDENT"
+    UNKNOWN = "UNKNOWN"
+
+
+class Channel(StrEnum):
+    VFS_GLOBAL = "VFS_GLOBAL"
+    TLSCONTACT = "TLSCONTACT"
+    BLS_INTERNATIONAL = "BLS_INTERNATIONAL"
+    OTHER_PROVIDER = "OTHER_PROVIDER"
+    EMBASSY = "EMBASSY"
+    CONSULATE = "CONSULATE"
+    EVISA_PORTAL = "EVISA_PORTAL"
+    ETA_PORTAL = "ETA_PORTAL"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    UNKNOWN = "UNKNOWN"
+
+
+class FeeUnit(StrEnum):
+    PERSON = "PERSON"
+    GROUP = "GROUP"
+
+
+class FlightLabel(StrEnum):
+    CHEAPEST = "CHEAPEST"
+    FASTEST = "FASTEST"
+    BEST_VALUE = "BEST_VALUE"
+    PREFERRED_AIRLINE = "PREFERRED_AIRLINE"
+    ALTERNATIVE_DATES = "ALTERNATIVE_DATES"
+    MOST_COMFORTABLE = "MOST_COMFORTABLE"
+
+
+class OfferKind(StrEnum):
+    ITINERARY = "ITINERARY"
+    ROUTE_STRATEGY = "ROUTE_STRATEGY"
+
+
+class PriceBasis(StrEnum):
+    QUOTED = "QUOTED"
+    OBSERVED_UNVERIFIED = "OBSERVED_UNVERIFIED"
+    ESTIMATED_RANGE = "ESTIMATED_RANGE"
+
+
+class ExtractionMethod(StrEnum):
+    JSON_LD = "JSON_LD"
+    MICRODATA = "MICRODATA"
+    SNIPPET_REGEX = "SNIPPET_REGEX"
+    PAGE_REGEX = "PAGE_REGEX"
+
+
+class ObservedTripKind(StrEnum):
+    ROUND_TRIP = "ROUND_TRIP"
+    ONE_WAY = "ONE_WAY"
+    UNKNOWN = "UNKNOWN"
+
+
+class PriceScope(StrEnum):
+    TOTAL_ALL_TRAVELERS = "TOTAL_ALL_TRAVELERS"
+    PER_PERSON = "PER_PERSON"
+
+
+class TripType(StrEnum):
+    ROUND_TRIP = "ROUND_TRIP"
+    ONE_WAY = "ONE_WAY"
+    OPEN_JAW = "OPEN_JAW"
+
+
+class TransportMode(StrEnum):
+    WALK = "WALK"
+    METRO = "METRO"
+    BUS = "BUS"
+    TRAM = "TRAM"
+    TRAIN = "TRAIN"
+    TAXI = "TAXI"
+    RIDESHARE = "RIDESHARE"
+    FERRY = "FERRY"
+    CAR = "CAR"
+    FLIGHT = "FLIGHT"
+
+
+class TimeOfDay(StrEnum):
+    MORNING = "MORNING"
+    MIDDAY = "MIDDAY"
+    AFTERNOON = "AFTERNOON"
+    EVENING = "EVENING"
+    NIGHT = "NIGHT"
+
+
+class PriceLevel(StrEnum):
+    BUDGET = "BUDGET"
+    MODERATE = "MODERATE"
+    EXPENSIVE = "EXPENSIVE"
+    VERY_EXPENSIVE = "VERY_EXPENSIVE"
+    UNKNOWN = "UNKNOWN"
+
+
+class PlaceSource(StrEnum):
+    GOOGLE_PLACES = "GOOGLE_PLACES"
+    WEB_SEARCH = "WEB_SEARCH"
+    AI_SUGGESTION = "AI_SUGGESTION"  # contract 1.2: named or generic place written by the LLM; may not exist
+
+
+class BudgetStatus(StrEnum):
+    UNDER = "UNDER"
+    WITHIN = "WITHIN"
+    OVER = "OVER"
+    INCOMPLETE = "INCOMPLETE"  # contract 1.2: a required category has no estimate
+
+
+class EstimateKind(StrEnum):
+    SECTION = "SECTION"  # taken from a section (priced option, itinerary cost, ...)
+    COST_TABLE = "COST_TABLE"  # rough, from the server cost table
+    DISTANCE = "DISTANCE"  # rough, distance-based flight estimate
+
+
+class ConnectivityType(StrEnum):
+    ESIM = "ESIM"
+    LOCAL_SIM = "LOCAL_SIM"
+    ROAMING = "ROAMING"
+    PORTABLE_WIFI = "PORTABLE_WIFI"
+    OTHER = "OTHER"
+
+
+class TimelineCategory(StrEnum):
+    VISA = "VISA"
+    BOOKING = "BOOKING"
+    HEALTH = "HEALTH"
+    MONEY = "MONEY"
+    DOCUMENTS = "DOCUMENTS"
+    PACKING = "PACKING"
+    OTHER = "OTHER"
+
+
+# ----------------------------------------------------------------------------- VISA
+
+
+class TravelerVisa(_Lenient):
+    traveler_ref: str = Field(description="Traveler ref such as t1")
+    requirement: Requirement = Field(description="Entry requirement; UNKNOWN if not determined")
+    visa_type: Short | None = Field(default=None, description="Visa/permit name, null if none needed")
+    max_stay: Short | None = None
+    basis: Txt | None = Field(default=None, description="Which nationality/residence status the answer is based on")
+    passport_validity_rule: Txt | None = None
+    passport_validity_ok: bool | None = None
+    notes: Txt | None = None
+    confidence: Confidence = Confidence.LOW
+
+
+class VisaCenter(_Lenient):
+    city: Short
+    address: Txt | None = None
+    link: Link | None = None
+
+
+class VisaApplication(_Lenient):
+    channel: Channel = Channel.UNKNOWN
+    provider_name: Short | None = None
+    jurisdiction_note: Txt | None = None
+    official_info_link: Link | None = None
+    application_form_link: Link | None = None
+    appointment_link: Link | None = None
+    centers: list[VisaCenter] = Field(default_factory=list)
+
+
+class VisaStep(_Lenient):
+    order: int
+    title: Short
+    detail: Txt | None = None
+    link: Link | None = None
+
+
+class ProcessingTime(_Lenient):
+    typical_days_min: int | None = None
+    typical_days_max: int | None = None
+    apply_earliest_days_before: int | None = None
+    apply_latest_days_before: int | None = None
+    note: Txt | None = None
+
+
+class VisaFee(_Lenient):
+    label: Short
+    fee: Money | None = None
+    per: FeeUnit = FeeUnit.PERSON
+    applies_to: list[str] = Field(default_factory=list, description='Traveler refs or ["ALL"]')
+    note: Txt | None = None
+    source: Source | None = None
+
+
+class RequiredDocument(_Lenient):
+    name: Short
+    required: bool = True
+    applies_to: list[str] = Field(default_factory=list, description='Traveler refs or ["ALL"]')
+    detail: Txt | None = None
+    tips: Txt | None = None
+
+
+class VisaSection(_Lenient):
+    destination_country: str = Field(description="ISO2 of the destination")
+    residence_country: str = Field(description="ISO2 of the residence country")
+    summary: Txt
+    per_traveler: list[TravelerVisa] = Field(default_factory=list, description="One entry per traveler ref")
+    application: VisaApplication | None = None
+    steps: list[VisaStep] = Field(default_factory=list)
+    processing_time: ProcessingTime | None = None
+    fees: list[VisaFee] = Field(default_factory=list)
+    documents: list[RequiredDocument] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list, description="Official pages used (url and title only)")
+    confidence: Confidence = Confidence.LOW
+    disclaimer: Txt = ""
+
+
+# ----------------------------------------------------------------------------- FLIGHTS
+
+
+class FlightSearchParams(_Lenient):
+    origin_iata: str | None = None
+    destination_iata: str | None = None
+    return_origin_iata: str | None = None
+    depart_date: dt.date
+    return_date: dt.date | None = None
+    adults: int = 1
+    children: int = 0
+    infants: int = 0
+    cabin_class: CabinClass = CabinClass.ECONOMY
+    trip_type: TripType = TripType.ROUND_TRIP
+
+
+class FlightSegment(_Lenient):
+    carrier_code: str
+    carrier_name: Short | None = None
+    flight_number: str
+    from_iata: str
+    to_iata: str
+    depart_at_local: str = Field(description="Local time without offset, e.g. 2027-05-12T08:35")
+    arrive_at_local: str
+    duration_minutes: int | None = None
+
+
+# Fields the server computes. Hidden from every LLM tool schema (see app.llm.schema).
+SERVER_ONLY: JsonDict = {"server_only": True}
+Score = Annotated[int, Field(ge=0, le=100)]
+_Ctx = Annotated[str, BeforeValidator(_truncating(160))]
+
+
+class PriceObservation(_Lenient):
+    """One price seen on a page or snippet. Built by the server only; never by the LLM."""
+
+    amount: Money
+    amount_converted: Money | None = None
+    trip_kind: ObservedTripKind = ObservedTripKind.UNKNOWN
+    scope: PriceScope = PriceScope.PER_PERSON
+    source: Source
+    extraction: ExtractionMethod = ExtractionMethod.SNIPPET_REGEX
+    context: _Ctx = ""
+    outlier: bool = False
+
+
+class FlightPicks(_Lenient):
+    cheapest_id: str | None = None
+    best_value_id: str | None = None
+    most_comfortable_id: str | None = None
+
+
+class FlightResearch(_Lenient):
+    searches_run: int = 0
+    pages_checked: int = 0
+    observations: int = 0
+    generated_at: dt.datetime | None = None
+    note: Txt = ""
+
+
+class FlightScoring(_Lenient):
+    version: str = ""
+    w_price: float = 0.0
+    w_comfort: float = 0.0
+    w_duration: float = 0.0
+
+
+class RouteFacts(_Lenient):
+    distance_km: int | None = None
+    nonstop_estimate_minutes: int | None = None
+    nonstop_carriers: list[str] = Field(default_factory=list)
+    attribution: Short | None = None
+
+
+class FlightOption(_Lenient):
+    id: str = ""
+    label: FlightLabel = FlightLabel.ALTERNATIVE_DATES
+    price: Money | None = None
+    price_scope: PriceScope = PriceScope.TOTAL_ALL_TRAVELERS
+    total_duration_minutes: int | None = None
+    stops: int | None = None
+    outbound: list[FlightSegment] = Field(default_factory=list)
+    inbound: list[FlightSegment] = Field(default_factory=list)
+    booking_links: list[Link] = Field(default_factory=list)
+    notes: Txt | None = None
+    price_is_indicative: bool = True
+    # --- contract 1.1: additive. Facts the model may report (all optional, null = unknown).
+    kind: OfferKind = OfferKind.ROUTE_STRATEGY
+    carriers: list[str] = Field(default_factory=list, description="IATA 2-char airline codes")
+    via_iata: list[str] = Field(default_factory=list, description="Connection airports")
+    duration_is_estimated: bool = True
+    longest_layover_minutes: int | None = None
+    overnight_layover: bool | None = None
+    red_eye: bool | None = None
+    self_transfer: bool | None = None
+    airport_change: bool | None = None
+    checked_bags_included: int | None = Field(default=None, description="Per person per direction")
+    cabin_bag_included: bool | None = None
+    # --- contract 1.1: server-computed. Hidden from the LLM tool schema.
+    labels: list[FlightLabel] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    price_basis: PriceBasis = Field(default=PriceBasis.OBSERVED_UNVERIFIED, json_schema_extra=SERVER_ONLY)
+    price_low: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    price_high: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    price_observations: list[PriceObservation] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    price_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    duration_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    comfort_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    value_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    comfort_confidence: Confidence = Field(default=Confidence.LOW, json_schema_extra=SERVER_ONLY)
+    reasons: list[Txt] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    missing: list[Short] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    violates_prefs: list[Short] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+
+    @field_validator("carriers", mode="before")
+    @classmethod
+    def _clean_carriers(cls, v: object) -> object:
+        if not isinstance(v, list):
+            return v
+        out: list[str] = []
+        for c in v:
+            code = str(c).strip().upper()
+            if _IATA2.fullmatch(code) and code not in out:
+                out.append(code)
+        return out
+
+    @field_validator("price_observations", mode="after")
+    @classmethod
+    def _cap_observations(cls, v: list[PriceObservation]) -> list[PriceObservation]:
+        return v[:5]
+
+    @field_validator("reasons", mode="after")
+    @classmethod
+    def _cap_reasons(cls, v: list[str]) -> list[str]:
+        return v[:5]
+
+
+class FlightSection(_Lenient):
+    data_source: DataSource = DataSource.WEB_SEARCH
+    search_params: FlightSearchParams | None = None
+    options: list[FlightOption] = Field(default_factory=list, description="At most 8 options")
+    search_links: list[Link] = Field(default_factory=list)
+    tips: list[Txt] = Field(default_factory=list)
+    # --- contract 1.1: server-computed. Hidden from the LLM tool schema.
+    picks: FlightPicks | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    picks_summary: Annotated[str, BeforeValidator(_truncating(600))] | None = Field(
+        default=None, json_schema_extra=SERVER_ONLY
+    )
+    airline_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    research: FlightResearch | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    scoring: FlightScoring | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    route_facts: RouteFacts | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+
+
+# ----------------------------------------------------------------------------- HOTELS
+
+
+class HotelRecommendation(_Lenient):
+    id: str = ""
+    name: Short
+    stars: int | None = None
+    type: AccommodationType | None = None
+    neighborhood: Short | None = None
+    price_per_night: Money | None = None
+    total_price: Money | None = None
+    price_is_indicative: bool = True
+    rating: float | None = None
+    why: Txt | None = Field(default=None, description="One sentence")
+    amenities: list[Short] = Field(default_factory=list)
+    within_budget: bool | None = None
+    links: list[Link] = Field(default_factory=list)
+    map_link: Link | None = None
+    # ---- 1.2 additive, server-only
+    ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+
+
+class CityStay(_Lenient):
+    city: Short
+    check_in: dt.date
+    check_out: dt.date
+    nights: int
+    recommendations: list[HotelRecommendation] = Field(default_factory=list, description="At most 4")
+    search_links: list[Link] = Field(default_factory=list)
+
+
+class HotelSection(_Lenient):
+    data_source: DataSource = DataSource.WEB_SEARCH
+    city_stays: list[CityStay] = Field(default_factory=list)
+    content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
+
+
+# ----------------------------------------------------------------------------- ITINERARY
+
+
+class PlaceRef(_Lenient):
+    name: Short
+    address: Txt | None = None
+    place_id: str | None = None
+    map_link: Link | None = None
+
+
+class TransportLeg(_Lenient):
+    mode: TransportMode = TransportMode.WALK
+    duration_minutes: int | None = None
+    note: Txt | None = None
+    directions_link: Link | None = None
+
+
+class ItineraryItem(_Lenient):
+    id: str = ""
+    time_of_day: TimeOfDay = TimeOfDay.MORNING
+    start_time: str | None = Field(default=None, description="HH:MM")
+    title: Short
+    description: Txt | None = None
+    place: PlaceRef | None = None
+    opening_hours_hint: Short | None = None
+    duration_minutes: int | None = None
+    estimated_cost: Money | None = Field(default=None, description="PER PERSON; amount 0 if free")
+    booking_link: Link | None = None
+    accessibility_note: Txt | None = None
+    transport_to_next: TransportLeg | None = None
+    # ---- 1.2 additive, server-only
+    ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+
+
+class ItineraryDay(_Lenient):
+    day_number: int
+    date: dt.date
+    city: Short
+    theme: Short | None = None
+    items: list[ItineraryItem] = Field(default_factory=list)
+    restaurant_ids: list[str] = Field(default_factory=list)
+
+
+class ItinerarySection(_Lenient):
+    days: list[ItineraryDay] = Field(default_factory=list)
+    local_transport_daily_estimate: Money | None = Field(default=None, description="Per person per day")
+    local_transport_tips: list[Txt] = Field(default_factory=list)
+    attribution: str | None = None
+    content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
+
+
+# ----------------------------------------------------------------------------- DINING
+
+
+class Restaurant(_Lenient):
+    id: str = ""
+    name: Short
+    city: Short
+    neighborhood: Short | None = None
+    cuisine: Short | None = None
+    diet_tags: list[Short] = Field(default_factory=list)
+    diet_confidence: Confidence = Confidence.LOW
+    price_level: PriceLevel = PriceLevel.UNKNOWN
+    rating: float | None = None
+    address: Txt | None = None
+    map_link: Link | None = None
+    website: Link | None = None
+    source: PlaceSource = PlaceSource.WEB_SEARCH
+    notes: Txt | None = None
+    # ---- 1.2 additive, server-only
+    ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+
+
+class Phrase(_Lenient):
+    language: Short
+    phrase: Short
+    translation: Short
+
+
+class DiningSection(_Lenient):
+    diet_summary: Txt | None = None
+    restaurants: list[Restaurant] = Field(default_factory=list)
+    daily_food_cost_per_person: Money | None = None
+    phrases: list[Phrase] = Field(default_factory=list)
+    tips: list[Txt] = Field(default_factory=list)
+    attribution: str | None = None
+    content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
+
+
+# ----------------------------------------------------------------------------- BUDGET (server-computed)
+
+
+class BudgetLine(_Lenient):
+    category: BudgetItem
+    description: str
+    amount: Money
+    basis: Basis
+    in_scope: bool
+    estimate_kind: EstimateKind = Field(default=EstimateKind.SECTION, json_schema_extra=SERVER_ONLY)  # 1.2
+
+
+class FxRate(_Lenient):
+    from_: str = Field(alias="from")
+    to: str
+    rate: float
+    as_of: dt.date | None = None
+    source: str
+
+
+class UserBudget(_Lenient):
+    amount: float
+    currency: str
+    scope: BudgetScope
+    covers: list[BudgetItem] = Field(default_factory=list)
+
+
+class BudgetSection(_Lenient):
+    currency: str
+    user_budget: UserBudget
+    travelers_count: int
+    lines: list[BudgetLine] = Field(default_factory=list)
+    total_estimated: Money
+    total_in_scope: Money
+    budget_total: Money
+    difference: Money
+    status: BudgetStatus | None = None
+    fx_rates_used: list[FxRate] = Field(default_factory=list)
+    savings_tips: list[str] = Field(default_factory=list)
+    not_estimated: list[BudgetItem] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)  # 1.2
+
+
+# ----------------------------------------------------------------------------- ESSENTIALS
+
+
+class Insurance(_Lenient):
+    required_for_visa: bool | None = None
+    min_coverage: Short | None = None
+    notes: Txt | None = None
+    links: list[Link] = Field(default_factory=list)
+
+
+class ConnectivityOption(_Lenient):
+    type: ConnectivityType = ConnectivityType.ESIM
+    provider_hint: Short | None = None
+    approx_cost: Money | None = None
+    notes: Txt | None = None
+
+
+class Connectivity(_Lenient):
+    options: list[ConnectivityOption] = Field(default_factory=list)
+
+
+class MoneyInfo(_Lenient):
+    local_currency: Short | None = None
+    cash_vs_card: Txt | None = None
+    atm_tips: Txt | None = None
+    tipping: Txt | None = None
+
+
+class Health(_Lenient):
+    vaccinations: list[Short] = Field(default_factory=list)
+    notes: Txt | None = None
+    links: list[Link] = Field(default_factory=list)
+
+
+class Safety(_Lenient):
+    advisory_summary: Txt | None = None
+    common_scams: list[Txt] = Field(default_factory=list)
+    links: list[Link] = Field(default_factory=list)
+
+
+class Weather(_Lenient):
+    summary: Txt | None = None
+    avg_high_c: float | None = None
+    avg_low_c: float | None = None
+    rain_note: Txt | None = None
+
+
+class Power(_Lenient):
+    plug_types: list[Short] = Field(default_factory=list)
+    voltage: Short | None = None
+    frequency_hz: int | None = None
+    adapter_needed_from_residence: bool | None = None
+
+
+class EmergencyNumber(_Lenient):
+    service: Short
+    number: Short
+
+
+class EssentialsSection(_Lenient):
+    insurance: Insurance | None = None
+    connectivity: Connectivity | None = None
+    money: MoneyInfo | None = None
+    health: Health | None = None
+    safety: Safety | None = None
+    weather: Weather | None = None
+    power: Power | None = None
+    customs_etiquette: list[Txt] = Field(default_factory=list)
+    emergency_numbers: list[EmergencyNumber] = Field(default_factory=list)
+    language_tips: list[Txt] = Field(default_factory=list)
+    other_entry_requirements: list[Txt] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
+
+
+# ----------------------------------------------------------------------------- CHECKLIST
+
+
+class TimelineItem(_Lenient):
+    due_date: dt.date | None = None
+    relative: Short | None = Field(default=None, description="e.g. T-45d")
+    task: Short
+    category: TimelineCategory = TimelineCategory.OTHER
+    traveler_refs: list[str] = Field(default_factory=list)
+    link: Link | None = None
+
+
+class PackingCategory(_Lenient):
+    category: Short
+    items: list[Short] = Field(default_factory=list)
+
+
+class ChecklistSection(_Lenient):
+    timeline: list[TimelineItem] = Field(default_factory=list)
+    packing_list: list[PackingCategory] = Field(default_factory=list)
+    documents_to_carry: list[Short] = Field(default_factory=list)

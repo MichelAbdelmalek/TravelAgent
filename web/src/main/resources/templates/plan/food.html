@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="d=${plan.dining()}">
+  <th:block th:replace="~{fragments/section-status :: banner('DINING')}"></th:block>
+  <div th:if="${d == null}" class="alert alert-secondary">No dining information is available for this plan.</div>
+
+  <th:block th:if="${d != null}">
+    <th:block th:replace="~{fragments/ai-label :: header(${d.contentOrigin()}, 'Food ideas were written by an AI model. They are not verified restaurants: check menus for your diet and tell staff about allergies.')}"></th:block>
+    <div class="alert alert-warning small" role="note">
+      <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+      <strong>Allergies and strict diets:</strong> diet labels below are estimates. Always tell the staff about allergies and
+      confirm ingredients and certification yourself.
+    </div>
+    <div class="mb-3" th:if="${d.dietSummary() != null}" th:utext="${md.toHtml(d.dietSummary())}">Diet summary</div>
+    <p class="small" th:if="${d.dailyFoodCostPerPerson() != null}"
+       th:text="'Typical food cost: about ' + ${fmt.money(d.dailyFoodCostPerPerson())} + ' per adult per day.'">Food cost</p>
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 no-print" th:if="${fmt.notEmpty(fmt.cities(d.restaurants()))}">
+      <label for="city-filter" class="form-label mb-0 small">Show city</label>
+      <select id="city-filter" class="form-select form-select-sm w-auto no-print" data-filter="restaurants">
+        <option value="">All cities</option>
+        <option th:each="c : ${fmt.cities(d.restaurants())}" th:value="${fmt.slug(c)}" th:text="${c}">Paris</option>
+      </select>
+    </div>
+
+    <div class="table-responsive mb-4" th:if="${fmt.notEmpty(d.restaurants())}">
+      <table class="table table-sm align-middle" id="restaurant-table">
+        <thead><tr>
+          <th scope="col">Restaurant</th><th scope="col">City</th><th scope="col">Diet</th>
+          <th scope="col">Price</th><th scope="col">Rating</th><th scope="col">Links</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="r : ${d.restaurants()}" th:attr="data-city=${fmt.slug(r.city())}">
+            <td>
+              <strong th:text="${r.name()}">Restaurant</strong>
+              <div th:if="${ai.isAi(r)}"><th:block th:replace="~{fragments/ai-label :: item(true)}"></th:block></div>
+              <div class="small text-body-secondary" th:if="${r.cuisine() != null}" th:text="${r.cuisine()}">Lebanese</div>
+              <div class="small" th:if="${r.address() != null}" th:text="${r.address()}">Address</div>
+              <div class="small fst-italic" th:if="${r.notes() != null}" th:text="${r.notes()}">Notes</div>
+            </td>
+            <td><span th:text="${r.city()}">Paris</span><div class="small text-body-secondary" th:if="${r.neighborhood() != null}" th:text="${r.neighborhood()}">Marais</div></td>
+            <td>
+              <span class="badge text-bg-light border me-1" th:each="t : ${r.dietTags()}" th:text="${fmt.label(t)}">Halal</span>
+              <div th:if="${r.dietConfidence() != null}">
+                <span class="badge" th:classappend="${fmt.badge(r.dietConfidence())}" th:text="${fmt.label(r.dietConfidence())} + ' confidence'">Medium confidence</span>
+              </div>
+            </td>
+            <td th:text="${fmt.label(r.priceLevel())}">Moderate</td>
+            <td th:text="${r.rating() != null} ? ${fmt.number(r.rating())} : ''">4.5</td>
+            <td>
+              <div th:if="${links.view(r.mapLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(r.mapLink())})}"></th:block></div>
+              <div th:if="${links.view(r.website()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(r.website())})}"></th:block></div>
+              <th:block th:replace="~{fragments/ai-label :: verify(${r.verifyLinks()})}"></th:block>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6" th:if="${fmt.notEmpty(d.phrases())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-translate" aria-hidden="true"></i>Useful phrases</h3>
+          <ul class="mb-0 small">
+            <li th:each="p : ${d.phrases()}">
+              <strong th:text="${p.phrase()}">Je suis allergique</strong><br/>
+              <span class="text-body-secondary" th:text="${p.translation()}">I am allergic</span>
+            </li>
+          </ul>
+        </div></div>
+      </div>
+      <div class="col-md-6" th:if="${fmt.notEmpty(d.tips())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-lightbulb" aria-hidden="true"></i>Tips</h3>
+          <ul class="mb-0 small"><li th:each="t : ${d.tips()}" th:text="${t}">Tip</li></ul>
+        </div></div>
+      </div>
+    </div>
+    <p class="small text-body-secondary mt-3" th:if="${d.attribution() != null}" th:text="${d.attribution()}">Some place data from Google</p>
+  </th:block>
+</div>
+</body>
+</html>

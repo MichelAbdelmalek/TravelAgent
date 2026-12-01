@@ -1,0 +1,60 @@
+[project]
+name = "travelagent-agent"
+version = "1.0.0"
+description = "TravelAgent multi-agent planning service (FastAPI + Ollama/OpenAI-compatible LLM)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn[standard]==0.34.0",
+  "pydantic==2.10.4",
+  "pydantic-settings==2.7.1",
+  "openai==1.58.1",
+  "httpx==0.28.1",
+  "tenacity==9.0.0",
+  "cachetools==5.5.0",
+  "pycountry==24.6.1",
+  "pyyaml==6.0.2",
+  "trafilatura==2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.3.4",
+  "pytest-asyncio==0.25.0",
+  "respx==0.22.0",
+  "ruff==0.8.4",
+  "mypy==1.14.0",
+  "pip-audit==2.7.3",
+  "time-machine==2.16.0",
+  "types-cachetools==5.5.0.20240820",
+  "types-PyYAML==6.0.12.20241230",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["data/*.yaml", "data/*.csv", "data/CHECKSUMS", "agents/prompts/*.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["live: hits real APIs (needs RUN_LIVE=1)"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "B008", "E501"]  # long prompt strings and URLs; formatter handles code
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S104"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true

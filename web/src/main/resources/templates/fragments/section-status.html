@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Banner for sections that fell back to a simpler version. key = Section enum name, e.g. 'VISA'. */-->
+<th:block th:fragment="banner(key)">
+  <th:block th:with="st=${plan.sectionStatus() != null} ? ${plan.sectionStatus().get(key)} : null">
+    <div th:if="${st == 'FALLBACK' or st == 'PARTIAL' or st == 'FAILED'}" class="alert alert-warning" role="status">
+      <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+      <strong th:text="${st == 'PARTIAL'} ? 'Partly complete.' : 'Simplified version.'">Simplified version.</strong>
+      <span th:text="${st == 'PARTIAL'} ? 'Some details in this section are missing.' : 'Our agents could not finish this section, so you see search links and general guidance instead.'">Explanation</span>
+    </div>
+  </th:block>
+</th:block>
+</body>
+</html>

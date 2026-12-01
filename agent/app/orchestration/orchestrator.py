@@ -1,0 +1,463 @@
+"""Orchestrator: planner -> parallel specialists -> budget -> synthesizer -> post-processing."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.agents.base import AgentContext, BaseSpecialist, SpecialistResult
+from app.agents.dining import DiningAgent
+from app.agents.essentials import EssentialsAgent
+from app.agents.flights import FlightAgent
+from app.agents.hotels import HotelAgent
+from app.agents.itinerary import ItineraryAgent
+from app.agents.runtime import AgentError, AgentRuntime
+from app.agents.trace import RunTrace
+from app.agents.visa import VisaAgent
+from app.config import PipelineMode, Settings
+from app.jobs.store import Job, JobStore
+from app.llm.client import LLMClient
+from app.models.common import (
+    AgentErrorCode,
+    AgentName,
+    AgentStatus,
+    JobStatus,
+    Section,
+    SectionStatus,
+    Severity,
+    Warning_,
+)
+from app.models.request import PlanRequest
+from app.models.result import PlanResult, SynthesisDraft, SynthOverview
+from app.models.sections import (
+    BudgetSection,
+    DiningSection,
+    EssentialsSection,
+    FlightSection,
+    HotelSection,
+    ItinerarySection,
+    VisaSection,
+)
+from app.orchestration import fallbacks
+from app.orchestration.deadline import DeadlineScheduler
+from app.orchestration.enrich import TAB_STEPS, Enricher, Overview
+from app.orchestration.hybrid import build_visa_hybrid
+from app.orchestration.planner import PlannerAgent
+from app.orchestration.postprocess import assemble
+from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
+from app.orchestration.tabs import SECTION_FOR_STEP
+from app.services.budget import BudgetCalculator
+from app.services.cache import ResultCache, cache_key
+from app.services.fx import FxService
+from app.services.link_checker import LinkChecker
+from app.services.link_policy import OfficialDomains, iter_links
+from app.services.usage import TokenBudgetExceeded
+from app.tools.amadeus import AmadeusClient
+from app.tools.places import PlacesClient
+from app.tools.web import WebToolkit
+
+logger = logging.getLogger(__name__)
+
+SPECIALISTS: tuple[type[BaseSpecialist], ...] = (
+    VisaAgent,
+    FlightAgent,
+    HotelAgent,
+    ItineraryAgent,
+    DiningAgent,
+    EssentialsAgent,
+)
+
+
+@dataclass
+class Services:
+    settings: Settings
+    store: JobStore
+    llm: LLMClient
+    http: httpx.AsyncClient
+    official: OfficialDomains
+    cache: ResultCache
+    fx: FxService
+    link_checker: LinkChecker
+    amadeus: AmadeusClient | None = None
+    places: PlacesClient | None = None
+
+
+def error_code_for(exc: BaseException) -> AgentErrorCode:
+    if isinstance(exc, TimeoutError):
+        return AgentErrorCode.TIMEOUT
+    if isinstance(exc, TokenBudgetExceeded):
+        return AgentErrorCode.COST_LIMIT
+    if isinstance(exc, AgentError):
+        return exc.code
+    return AgentErrorCode.INTERNAL
+
+
+class Orchestrator:
+    def __init__(self, svc: Services) -> None:
+        self.svc = svc
+        self.settings = svc.settings
+        self.store = svc.store
+
+    def _ctx(self, job: Job) -> AgentContext:
+        runtime = AgentRuntime(self.svc.llm, self.settings, job.usage)
+        web = WebToolkit(self.settings, self.svc.http, job.usage, self.svc.official)
+        return AgentContext(
+            settings=self.settings,
+            runtime=runtime,
+            web=web,
+            official=self.svc.official,
+            amadeus=self.svc.amadeus,
+            places=self.svc.places,
+            places_cache={},
+        )
+
+    # ------------------------------------------------------------------ main flow
+    async def run(self, job: Job) -> None:
+        req = job.request
+        assert req is not None
+        ctx = self._ctx(job)
+        self.store.set_status(job, JobStatus.RUNNING)
+
+        if self.settings.pipeline_mode != PipelineMode.AGENTIC:
+            await self._run_deterministic_first(job, req, ctx)
+            return
+
+        brief = await self._plan(job, req, ctx)
+        job.brief = brief
+
+        selected = [s for s in SPECIALISTS if s.section in req.options.sections]
+        await asyncio.gather(*(self._run_specialist(cls, ctx, req, job) for cls in selected))
+
+        budget = await self._budget(job, req)
+        synth = await self._synthesize(job, req, ctx, budget)
+        result = self._assemble(job, req, synth, budget)
+        await self._finish(job, result)
+
+    # ------------------------------------------------------------------ hybrid / deterministic flow
+    async def _run_deterministic_first(self, job: Job, req: PlanRequest, ctx: AgentContext) -> None:
+        """L0 first (A2.2.6): brief, all sections, budget, rule-based overview, all without the LLM.
+        Then the optional LLM enrichment steps (hybrid only), each gated by the deadline scheduler."""
+        st = self.store
+        deadline = time.monotonic() + self.settings.job_timeout_seconds
+        st.update_agent(job, AgentName.PLANNER, AgentStatus.RUNNING, "Planning the trip")
+        brief = fallbacks.deterministic_brief(req, self.svc.official)
+        job.brief = brief
+        st.update_agent(job, AgentName.PLANNER, AgentStatus.SUCCEEDED, "Trip brief ready")
+
+        selected = [c for c in SPECIALISTS if c.section in req.options.sections]
+        await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in selected))
+
+        budget = await self._budget(job, req)
+
+        # L0 overview: rule-based, always available
+        s = job.sections
+        flights = _as(s.get(Section.FLIGHTS), FlightSection)
+        overview = Overview(
+            *fallbacks.deterministic_overview(req, brief, flights=flights, budget=budget),
+            fallbacks.deterministic_highlights(req, brief, flights=flights, budget=budget),
+        )
+        use_llm = self.settings.pipeline_mode == PipelineMode.HYBRID and bool(self.settings.enrich_steps)
+        if use_llm:
+            st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Writing the summary")
+        else:
+            st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Building the summary")
+        usd = await self._usd_rate(req.budget.currency) if use_llm and _has_tab_step(self.settings, req) else None
+        enriched = await Enricher(ctx, DeadlineScheduler(self.settings, deadline=deadline)).run(
+            req,
+            brief,
+            dict(s),
+            budget,
+            overview,
+            list(job.warnings),
+            mode_allows_llm=use_llm,
+            on_section=lambda section, model, urls, warning: self._publish_tab(job, section, model, urls, warning),
+            usd_per_unit=usd,
+        )
+        if self.settings.pipeline_mode == PipelineMode.DETERMINISTIC:
+            enriched.warnings = [w for w in enriched.warnings if w.code != "AI_SUMMARY_UNAVAILABLE"]
+        ov = enriched.overview
+        draft = SynthesisDraft(
+            overview=SynthOverview(title=ov.title, summary=ov.summary, highlights=ov.highlights, extra_warnings=[]),
+            checklist=fallbacks.deterministic_checklist(req, brief),
+        )
+        st.update_agent(
+            job,
+            AgentName.SYNTHESIZER,
+            AgentStatus.SUCCEEDED,
+            "Summary ready" if enriched.ai_overview else "Rule-based summary ready",
+        )
+        result = assemble(
+            job=job,
+            req=req,
+            brief=brief,
+            sections=job.sections,
+            budget=budget,
+            synth=draft,
+            official=self.svc.official,
+            extra_warnings=enriched.warnings,
+        )
+        await self._finish(job, result)
+
+    def _publish_tab(self, job: Job, section: Section, model: Any, urls: list[str], warning: Warning_) -> None:
+        """Store a validated AI tab right away (before the next LLM step) so a job timeout keeps it.
+
+        Provenance: every server-built URL (maps/search/booking links, including `verify_links`) is registered, so the
+        provenance check accepts them while any URL a model might have written is not in the set."""
+        job.sections[section] = model
+        job.section_status[section] = SectionStatus.OK
+        for u in urls:
+            job.provenance.add(u)
+        for ln in iter_links(model):
+            job.provenance.add(ln.url)
+        if not any(w.code == warning.code for w in job.warnings):
+            job.warnings.append(warning)  # survives finalize_after_timeout; assemble() de-duplicates
+
+    async def _usd_rate(self, currency: str) -> float | None:
+        """USD per 1 unit of the budget currency, only used to pick the LOW/MID/HIGH enum sent to the model."""
+        try:
+            fx = await asyncio.wait_for(self.svc.fx.rate(currency, "USD"), 12)
+        except Exception:  # noqa: BLE001 - optional; the budget level then defaults to MID
+            return None
+        return fx.rate if fx is not None else None
+
+    async def _run_deterministic_specialist(self, cls: type[BaseSpecialist], ctx: AgentContext, req: PlanRequest, job: Job) -> None:
+        st, name, section = self.store, cls.agent_name, cls.section
+        brief = job.brief
+        assert brief is not None
+        st.update_agent(job, name, AgentStatus.RUNNING, "Starting")
+        progress = lambda m: st.update_agent(job, name, message=m)  # noqa: E731
+        try:
+            res = await asyncio.wait_for(
+                self._build_deterministic(cls, ctx, req, brief, progress), self.settings.deterministic_stage_timeout_s
+            )
+        except Exception as exc:  # noqa: BLE001 - a failing builder degrades to the plain link fallback
+            code = error_code_for(exc)
+            logger.warning("builder_failed", extra={"event": "builder_failed", "agent": name.value, "error_code": code.value})
+            fb = fallbacks.section_fallback(section, req, brief, self.svc.official)
+            for ln in iter_links(fb):
+                job.provenance.add(ln.url)
+            job.sections[section] = fb
+            job.section_status[section] = SectionStatus.FALLBACK
+            st.update_agent(job, name, AgentStatus.FALLBACK, "Using search links instead", code)
+            return
+        job.sections[section] = res.section_model
+        job.warnings.extend(res.warnings)
+        job.provenance.merge(res.trace.seen_urls)
+        job.section_status[section] = SectionStatus.OK
+        st.update_agent(job, name, AgentStatus.SUCCEEDED, "Section ready")
+
+    async def _build_deterministic(self, cls, ctx: AgentContext, req: PlanRequest, brief, progress):
+        official = self.svc.official
+        if cls is FlightAgent:
+            return await FlightAgent(ctx).build_deterministic(req, brief, fx=self.svc.fx, cache=self.svc.cache, progress=progress)
+        trace = RunTrace()
+        if cls is VisaAgent:
+            progress("Looking for official sources")
+            model = await build_visa_hybrid(ctx.web, req, brief, official, trace)
+        else:
+            progress("Preparing links")
+            model = fallbacks.section_fallback(cls.section, req, brief, official)
+        for ln in iter_links(model):
+            trace.add_url(ln.url)
+        return SpecialistResult(section_model=model, trace=trace)
+
+    async def finalize_after_timeout(self, job: Job) -> None:
+        """Called by the runner when JOB_TIMEOUT hit: fill gaps with fallbacks and publish a PARTIAL result."""
+        req = job.request
+        if req is None or job.brief is None:
+            self.store.set_failed(job, "TIMEOUT", "Job timed out")
+            return
+        brief = job.brief
+        for cls in SPECIALISTS:
+            if cls.section in req.options.sections and cls.section not in job.sections:
+                job.sections[cls.section] = fallbacks.section_fallback(cls.section, req, brief, self.svc.official)
+                job.section_status[cls.section] = SectionStatus.FALLBACK
+                self.store.update_agent(job, cls.agent_name, AgentStatus.FALLBACK, "Using search links instead", AgentErrorCode.TIMEOUT)
+        job.warnings.append(
+            Warning_(severity=Severity.HIGH, code="JOB_TIMEOUT", message="The job took too long; unfinished sections use search links instead.")
+        )
+        budget = None
+        try:
+            budget = await asyncio.wait_for(self._budget(job, req), 30)
+        except Exception:  # noqa: BLE001
+            budget = None
+        self.store.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.FALLBACK, "Basic summary", AgentErrorCode.TIMEOUT)
+        result = self._assemble(job, req, None, budget)
+        await self._finish(job, result, force_partial=True)
+
+    # ------------------------------------------------------------------ steps
+    async def _plan(self, job: Job, req: PlanRequest, ctx: AgentContext):
+        st = self.store
+        st.update_agent(job, AgentName.PLANNER, AgentStatus.RUNNING, "Planning the trip")
+        try:
+            brief, warnings, trace = await asyncio.wait_for(
+                PlannerAgent(ctx).run(req, progress=lambda m: st.update_agent(job, AgentName.PLANNER, message=m)),
+                self.settings.agent_timeout_seconds,
+            )
+            job.warnings.extend(warnings)
+            job.provenance.merge(trace.seen_urls)
+            st.update_agent(job, AgentName.PLANNER, AgentStatus.SUCCEEDED, "Trip brief ready")
+            return brief
+        except Exception as exc:  # noqa: BLE001 - planner failure degrades to a deterministic brief
+            code = error_code_for(exc)
+            logger.warning("planner_failed", extra={"event": "planner_failed", "agent": "PLANNER", "error_code": code.value})
+            job.warnings.append(
+                Warning_(severity=Severity.INFO, code="PLANNER_FALLBACK", message="Dates and cities were computed by a deterministic rule.")
+            )
+            st.update_agent(job, AgentName.PLANNER, AgentStatus.FALLBACK, "Basic trip brief", code)
+            return fallbacks.deterministic_brief(req, self.svc.official)
+
+    async def _run_specialist(self, cls: type[BaseSpecialist], ctx: AgentContext, req: PlanRequest, job: Job) -> None:
+        st, name, section = self.store, cls.agent_name, cls.section
+        brief = job.brief
+        assert brief is not None
+        spec = cls(ctx)
+        st.update_agent(job, name, AgentStatus.RUNNING, "Starting")
+        key = None
+        ci = spec.cache_inputs(req, brief)
+        if ci is not None:
+            key = cache_key(section.value, spec.prompt_version, self.settings.llm_model_specialist, ci)
+            hit = self.svc.cache.get(section.value, key)
+            if hit is not None:
+                job.sections[section] = hit
+                job.section_status[section] = SectionStatus.OK
+                st.update_agent(job, name, AgentStatus.SUCCEEDED, "Reused a recent result")
+                return
+        try:
+            res = await asyncio.wait_for(
+                spec.run(req, brief, progress=lambda m: st.update_agent(job, name, message=m)),
+                self.settings.agent_timeout_seconds,
+            )
+        except Exception as exc:  # noqa: BLE001 - any specialist failure degrades to a fallback section
+            code = error_code_for(exc)
+            logger.warning("specialist_failed", extra={"event": "specialist_failed", "agent": name.value, "error_code": code.value})
+            job.sections[section] = fallbacks.section_fallback(section, req, brief, self.svc.official)
+            job.section_status[section] = SectionStatus.FALLBACK
+            if code == AgentErrorCode.COST_LIMIT and not any(w.code == "COST_LIMIT" for w in job.warnings):
+                job.warnings.append(
+                    Warning_(severity=Severity.HIGH, code="COST_LIMIT", message="The token budget for this plan was exhausted; some sections use search links instead.")
+                )
+            st.update_agent(job, name, AgentStatus.FALLBACK, "Using search links instead", code)
+            return
+        job.sections[section] = res.section_model
+        job.warnings.extend(res.warnings)
+        job.provenance.merge(res.trace.seen_urls)
+        job.section_status[section] = SectionStatus.OK
+        if key is not None:
+            self.svc.cache.put(section.value, key, res.section_model)
+        st.update_agent(job, name, AgentStatus.SUCCEEDED, "Section ready")
+
+    async def _budget(self, job: Job, req: PlanRequest) -> BudgetSection | None:
+        if Section.BUDGET not in req.options.sections:
+            return None
+        assert job.brief is not None
+        st = self.store
+        st.update_agent(job, AgentName.BUDGET, AgentStatus.RUNNING, "Calculating costs")
+        s = job.sections
+        try:
+            budget, budget_warns = await BudgetCalculator(self.svc.fx).compute_with_warnings(
+                req,
+                job.brief,
+                visa=_as(s.get(Section.VISA), VisaSection),
+                flights=_as(s.get(Section.FLIGHTS), FlightSection),
+                hotels=_as(s.get(Section.HOTELS), HotelSection),
+                itinerary=_as(s.get(Section.ITINERARY), ItinerarySection),
+                dining=_as(s.get(Section.DINING), DiningSection),
+                essentials=_as(s.get(Section.ESSENTIALS), EssentialsSection),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("budget_failed", extra={"event": "budget_failed", "agent": "BUDGET", "reason": type(exc).__name__})
+            job.section_status[Section.BUDGET] = SectionStatus.FAILED
+            st.update_agent(job, AgentName.BUDGET, AgentStatus.FAILED, "Cost estimate unavailable", AgentErrorCode.INTERNAL)
+            return None
+        job.warnings.extend(budget_warns)
+        job.section_status[Section.BUDGET] = SectionStatus.OK
+        st.update_agent(job, AgentName.BUDGET, AgentStatus.SUCCEEDED, "Costs calculated")
+        return budget
+
+    async def _synthesize(self, job: Job, req: PlanRequest, ctx: AgentContext, budget: BudgetSection | None):
+        st = self.store
+        assert job.brief is not None
+        st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Writing the summary")
+        s = job.sections
+        payload = synth_payload(
+            req,
+            job.brief,
+            visa=_as(s.get(Section.VISA), VisaSection),
+            flights=_as(s.get(Section.FLIGHTS), FlightSection),
+            hotels=_as(s.get(Section.HOTELS), HotelSection),
+            itinerary=_as(s.get(Section.ITINERARY), ItinerarySection),
+            dining=_as(s.get(Section.DINING), DiningSection),
+            budget=budget,
+            warnings=job.warnings,
+        )
+        try:
+            draft, trace = await asyncio.wait_for(SynthesizerAgent(ctx).run(req, payload), self.settings.agent_timeout_seconds)
+        except Exception as exc:  # noqa: BLE001
+            code = error_code_for(exc)
+            logger.warning("synth_failed", extra={"event": "synth_failed", "agent": "SYNTHESIZER", "error_code": code.value})
+            st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.FALLBACK, "Basic summary", code)
+            return None
+        job.provenance.merge(trace.seen_urls)
+        st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.SUCCEEDED, "Summary ready")
+        return draft
+
+    def _assemble(self, job: Job, req: PlanRequest, synth, budget: BudgetSection | None) -> PlanResult:
+        assert job.brief is not None
+        return assemble(
+            job=job,
+            req=req,
+            brief=job.brief,
+            sections=job.sections,
+            budget=budget,
+            synth=synth,
+            official=self.svc.official,
+        )
+
+    async def _finish(self, job: Job, result: PlanResult, force_partial: bool = False) -> None:
+        if self.settings.link_check_enabled:
+            try:
+                await asyncio.wait_for(self.svc.link_checker.verify_result(result), 60)
+            except Exception as exc:  # noqa: BLE001 - link checking is best effort
+                logger.info("link_check_failed", extra={"event": "link_check_failed", "reason": type(exc).__name__})
+        status = JobStatus.PARTIAL if force_partial else result.status
+        result.status = status
+        self.store.set_result(job, result, status)
+
+
+def _as(value: Any, cls: type):
+    return value if isinstance(value, cls) else None
+
+
+def _has_tab_step(settings: Settings, req: PlanRequest) -> bool:
+    return any(st in TAB_STEPS and SECTION_FOR_STEP[st] in req.options.sections for st in settings.enrich_steps)
+
+
+class StubOrchestrator:
+    """Dev-only (AGENT_STUB_MODE with LOG_LEVEL=DEBUG): returns a canned PlanResult after a short delay."""
+
+    def __init__(self, svc: Services) -> None:
+        self.svc = svc
+        path = svc.settings.stub_result_path or str(Path(__file__).resolve().parents[3] / "contracts" / "examples" / "plan-result.json")
+        self._payload = json.loads(Path(path).read_text(encoding="utf-8"))
+
+    async def run(self, job: Job) -> None:
+        st = self.svc.store
+        st.set_status(job, JobStatus.RUNNING)
+        for name in list(job.agents):
+            st.update_agent(job, name, AgentStatus.RUNNING, "Working")
+            await asyncio.sleep(0.3)
+            st.update_agent(job, name, AgentStatus.SUCCEEDED, "Done")
+        data = dict(self._payload)
+        data["job_id"] = str(job.job_id)
+        st.set_result(job, PlanResult.model_validate(data), JobStatus.SUCCEEDED)
+
+    async def finalize_after_timeout(self, job: Job) -> None:
+        self.svc.store.set_failed(job, "TIMEOUT", "Job timed out")

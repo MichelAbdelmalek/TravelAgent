@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main}, ~{::scripts})}">
+<head>
+  <title>Your travel plan - TravelAgent</title>
+</head>
+<body>
+<main id="main" class="container py-4" tabindex="-1">
+
+  <header class="plan-header p-4 mb-3">
+    <div class="d-flex flex-wrap justify-content-between gap-3">
+      <div>
+        <h1 class="h3 mb-1" th:text="${plan.overview() != null and plan.overview().title() != null} ? ${plan.overview().title()} : 'Your travel plan'">Your travel plan</h1>
+        <p class="mb-1" th:if="${plan.overview() != null and plan.overview().resolvedDates() != null}">
+          <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
+          <span th:text="${fmt.date(plan.overview().resolvedDates().startDate())}">1 May 2027</span>
+          to
+          <span th:text="${fmt.date(plan.overview().resolvedDates().endDate())}">11 May 2027</span>
+        </p>
+        <p class="mb-0 small" th:if="${!#strings.isEmpty(travelerNames)}">
+          <i class="bi bi-people me-1" aria-hidden="true"></i><span th:text="${travelerNames}">Travelers</span>
+        </p>
+      </div>
+      <div class="d-flex flex-wrap align-content-start gap-2 no-print">
+        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/print(id=${jobId})}" target="_blank" rel="noopener">
+          <i class="bi bi-printer me-1" aria-hidden="true"></i>Print view</a>
+        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.pdf(id=${jobId})}">
+          <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>PDF</a>
+        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.md(id=${jobId})}">
+          <i class="bi bi-markdown me-1" aria-hidden="true"></i>Markdown</a>
+        <a class="btn btn-light btn-sm" th:href="@{/plans/{id}/export.json(id=${jobId})}">
+          <i class="bi bi-filetype-json me-1" aria-hidden="true"></i>JSON</a>
+        <button type="button" class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal">
+          <i class="bi bi-trash me-1" aria-hidden="true"></i>Delete my data</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="alert alert-warning d-flex gap-2" role="status" th:if="${plan.status() == 'PARTIAL'}">
+    <i class="bi bi-exclamation-triangle flex-shrink-0" aria-hidden="true"></i>
+    <div><strong>Some sections are simplified.</strong> Our agents could not finish everything, so the affected tabs
+      show search links and general guidance. Look for the notice at the top of each tab.</div>
+  </div>
+
+  <ul class="nav nav-tabs plan-tabs" id="plan-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-overview-btn" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button" role="tab" aria-controls="tab-overview" aria-selected="true"><i class="bi bi-compass me-1" aria-hidden="true"></i>Overview</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-visa-btn" data-bs-toggle="tab" data-bs-target="#tab-visa" type="button" role="tab" aria-controls="tab-visa" aria-selected="false"><i class="bi bi-passport me-1" aria-hidden="true"></i>Visa</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-flights-btn" data-bs-toggle="tab" data-bs-target="#tab-flights" type="button" role="tab" aria-controls="tab-flights" aria-selected="false"><i class="bi bi-airplane me-1" aria-hidden="true"></i>Flights</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-hotels-btn" data-bs-toggle="tab" data-bs-target="#tab-hotels" type="button" role="tab" aria-controls="tab-hotels" aria-selected="false"><i class="bi bi-building me-1" aria-hidden="true"></i>Hotels</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-itinerary-btn" data-bs-toggle="tab" data-bs-target="#tab-itinerary" type="button" role="tab" aria-controls="tab-itinerary" aria-selected="false"><i class="bi bi-map me-1" aria-hidden="true"></i>Itinerary</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-food-btn" data-bs-toggle="tab" data-bs-target="#tab-food" type="button" role="tab" aria-controls="tab-food" aria-selected="false"><i class="bi bi-cup-hot me-1" aria-hidden="true"></i>Food</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-budget-btn" data-bs-toggle="tab" data-bs-target="#tab-budget" type="button" role="tab" aria-controls="tab-budget" aria-selected="false"><i class="bi bi-piggy-bank me-1" aria-hidden="true"></i>Budget</button></li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-checklist-btn" data-bs-toggle="tab" data-bs-target="#tab-checklist" type="button" role="tab" aria-controls="tab-checklist" aria-selected="false"><i class="bi bi-card-checklist me-1" aria-hidden="true"></i>Checklist</button></li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active plan-pane" id="tab-overview" role="tabpanel" aria-labelledby="tab-overview-btn" tabindex="0">
+      <div th:replace="~{plan/overview :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-visa" role="tabpanel" aria-labelledby="tab-visa-btn" tabindex="0">
+      <div th:replace="~{plan/visa :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-flights" role="tabpanel" aria-labelledby="tab-flights-btn" tabindex="0">
+      <div th:replace="~{plan/flights :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-hotels" role="tabpanel" aria-labelledby="tab-hotels-btn" tabindex="0">
+      <div th:replace="~{plan/hotels :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-itinerary" role="tabpanel" aria-labelledby="tab-itinerary-btn" tabindex="0">
+      <div th:replace="~{plan/itinerary :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-food" role="tabpanel" aria-labelledby="tab-food-btn" tabindex="0">
+      <div th:replace="~{plan/food :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-budget" role="tabpanel" aria-labelledby="tab-budget-btn" tabindex="0">
+      <div th:replace="~{plan/budget :: content}"></div></div>
+    <div class="tab-pane fade plan-pane" id="tab-checklist" role="tabpanel" aria-labelledby="tab-checklist-btn" tabindex="0">
+      <div th:replace="~{plan/checklist :: content}"></div></div>
+  </div>
+
+  <p class="small text-body-secondary mt-3" th:text="${plan.disclaimer() != null} ? ${plan.disclaimer()} : 'This plan is informational only and is not legal or immigration advice. Verify everything on the official sites linked.'">Disclaimer</p>
+
+  <!-- Delete confirmation (no confirm() dialogs) -->
+  <div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="deleteModalLabel">Delete this plan?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">This removes the plan from the planning service and from your session right away.
+        Download a copy first if you want to keep it.</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <form th:action="@{/plans/{id}/delete(id=${jobId})}" method="post">
+          <button type="submit" class="btn btn-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete my data</button>
+        </form>
+      </div>
+    </div></div>
+  </div>
+</main>
+
+<th:block th:fragment="scripts">
+  <script th:src="@{/js/plan.js}"></script>
+</th:block>
+</body>
+</html>

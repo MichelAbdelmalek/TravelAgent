@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="c=${plan.checklist()}">
+  <th:block th:replace="~{fragments/section-status :: banner('CHECKLIST')}"></th:block>
+  <div th:if="${c == null}" class="alert alert-secondary">No checklist is available for this plan.</div>
+
+  <th:block th:if="${c != null}">
+    <h3 class="h5 section-title"><i class="bi bi-calendar-check" aria-hidden="true"></i>Before you go</h3>
+    <ul class="timeline mb-4" th:if="${fmt.notEmpty(c.timeline())}">
+      <li th:each="t : ${fmt.sortedTimeline(c.timeline())}" th:classappend="${fmt.isOverdue(t.dueDate())} ? 'is-overdue'">
+        <div>
+          <span class="time-label" th:text="${fmt.date(t.dueDate())}">28 Mar 2027</span>
+          <span class="small text-body-secondary" th:if="${t.relative() != null}" th:text="'(' + ${t.relative()} + ')'">(T-45d)</span>
+          <span class="badge text-bg-danger" th:if="${fmt.isOverdue(t.dueDate())}">Overdue</span>
+          <span class="badge text-bg-light border" th:if="${t.category() != null}" th:text="${fmt.label(t.category())}">Visa</span>
+        </div>
+        <div th:text="${t.task()}">Book visa appointment</div>
+        <div class="small text-body-secondary" th:if="${fmt.notEmpty(t.travelerRefs())}" th:text="'For: ' + ${fmt.whoList(names, t.travelerRefs())}">For: t1</div>
+        <div class="small" th:if="${links.view(t.link()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(t.link())})}"></th:block></div>
+      </li>
+    </ul>
+    <p class="text-body-secondary" th:if="${!fmt.notEmpty(c.timeline())}">No dated tasks were generated.</p>
+
+    <h3 class="h5 section-title" th:if="${fmt.notEmpty(c.packingList())}"><i class="bi bi-luggage" aria-hidden="true"></i>Packing list</h3>
+    <div class="row g-3 mb-4" th:if="${fmt.notEmpty(c.packingList())}">
+      <div class="col-md-6 col-xl-4" th:each="p : ${c.packingList()}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6" th:text="${p.category()}">Documents</h4>
+          <div class="form-check" th:each="item : ${p.items()}">
+            <label class="form-check-label doc-check"><input type="checkbox" class="form-check-input"/> <span class="doc-name" th:text="${item}">Passport</span></label>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="mb-4" th:if="${fmt.notEmpty(c.documentsToCarry())}">
+      <h3 class="h5 section-title"><i class="bi bi-folder2-open" aria-hidden="true"></i>Documents to carry</h3>
+      <ul><li th:each="d : ${c.documentsToCarry()}" th:text="${d}">Document</li></ul>
+    </div>
+  </th:block>
+</div>
+</body>
+</html>

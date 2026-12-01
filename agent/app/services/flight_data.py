@@ -1,0 +1,152 @@
+"""Bundled flight reference data (airports, airlines) and route facts. No network, no runtime deps.
+
+`data/CHECKSUMS` pins the SHA-256 of `airports.csv` and `airlines.yaml`. Both are verified when the
+data is first loaded; a mismatch raises `FlightDataError` (fail closed: callers fall back to no facts).
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import math
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from app.models.sections import RouteFacts
+
+_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_DATA_FILES = ("airports.csv", "airlines.yaml")
+EARTH_RADIUS_KM = 6371.0088
+CRUISE_SPEED_KMH = 800.0
+# Taxi, climb and descent overhead added to every nonstop estimate.
+NONSTOP_OVERHEAD_MIN = 30
+ROUTE_FACTS_ATTRIBUTION = "Great-circle distance and typical cruise speed; an estimate, not a schedule."
+
+
+class FlightDataError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Airport:
+    iata: str
+    name: str
+    city: str
+    country: str
+    lat: float
+    lon: float
+    tz: str
+
+
+@dataclass(frozen=True)
+class Airline:
+    code: str
+    name: str
+    domains: tuple[str, ...]
+
+
+def verify_checksums(data_dir: Path | None = None) -> None:
+    """Raise FlightDataError unless every bundled file matches its pinned SHA-256."""
+    base = data_dir or _DATA_DIR
+    try:
+        lines = (base / "CHECKSUMS").read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise FlightDataError("CHECKSUMS file missing") from exc
+    pinned: dict[str, str] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            raise FlightDataError("malformed CHECKSUMS line")
+        pinned[parts[1].lstrip("*")] = parts[0].lower()
+    for name in _DATA_FILES:
+        want = pinned.get(name)
+        if not want:
+            raise FlightDataError(f"no pinned checksum for {name}")
+        try:
+            got = hashlib.sha256((base / name).read_bytes()).hexdigest()
+        except OSError as exc:
+            raise FlightDataError(f"{name} unreadable") from exc
+        if got != want:
+            raise FlightDataError(f"checksum mismatch for {name}")
+
+
+@lru_cache
+def load_airports() -> dict[str, Airport]:
+    verify_checksums()
+    out: dict[str, Airport] = {}
+    with (_DATA_DIR / "airports.csv").open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            out[row["iata"]] = Airport(
+                iata=row["iata"],
+                name=row["name"],
+                city=row["city"],
+                country=row["country"],
+                lat=float(row["lat"]),
+                lon=float(row["lon"]),
+                tz=row["tz"],
+            )
+    return out
+
+
+@lru_cache
+def load_airlines() -> dict[str, Airline]:
+    verify_checksums()
+    raw = yaml.safe_load((_DATA_DIR / "airlines.yaml").read_text(encoding="utf-8"))
+    out: dict[str, Airline] = {}
+    for a in raw.get("airlines", []):
+        out[str(a["code"]).upper()] = Airline(
+            code=str(a["code"]).upper(), name=a["name"], domains=tuple(a["domains"])
+        )
+    return out
+
+
+def get_airport(iata: str | None) -> Airport | None:
+    if not iata:
+        return None
+    return load_airports().get(iata.strip().upper())
+
+
+def get_airline(code: str | None) -> Airline | None:
+    if not code:
+        return None
+    return load_airlines().get(code.strip().upper())
+
+
+def great_circle_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Haversine distance in kilometres."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = p2 - p1
+    dlmb = math.radians(lon2 - lon1)
+    h = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
+
+
+def distance_km(origin_iata: str, dest_iata: str) -> int | None:
+    a, b = get_airport(origin_iata), get_airport(dest_iata)
+    if a is None or b is None:
+        return None
+    return round(great_circle_km(a.lat, a.lon, b.lat, b.lon))
+
+
+def nonstop_estimate_minutes(distance: int | float) -> int:
+    """Typical nonstop block time: cruise at 800 km/h plus 30 min overhead, rounded to 5 minutes."""
+    raw = distance / CRUISE_SPEED_KMH * 60 + NONSTOP_OVERHEAD_MIN
+    return int(round(raw / 5.0)) * 5
+
+
+def route_facts(origin_iata: str, dest_iata: str) -> RouteFacts:
+    """RouteFacts with distance and nonstop estimate. Unknown airports give nulls, never guesses."""
+    d = distance_km(origin_iata, dest_iata)
+    if d is None:
+        return RouteFacts()
+    return RouteFacts(
+        distance_km=d,
+        nonstop_estimate_minutes=nonstop_estimate_minutes(d),
+        attribution=ROUTE_FACTS_ATTRIBUTION,
+    )

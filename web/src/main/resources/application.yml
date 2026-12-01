@@ -1,0 +1,120 @@
+server:
+  port: 8080
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+  servlet:
+    session:
+      timeout: ${SESSION_TIMEOUT_MINUTES:120}m
+      cookie:
+        http-only: true
+        secure: ${APP_COOKIE_SECURE:false}
+        same-site: lax
+        name: TASESSION
+  tomcat:
+    max-http-form-post-size: 64KB
+    max-swallow-size: 64KB
+  forward-headers-strategy: ${APP_FORWARD_STRATEGY:none}
+
+spring:
+  application:
+    name: travel-agent-web
+  thymeleaf:
+    cache: true
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: false
+    format:
+      date: iso
+  main:
+    banner-mode: "off"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  agent:
+    base-url: ${AGENT_BASE_URL:http://localhost:8000}
+    hmac-key-id: ${AGENT_HMAC_KEY_ID}
+    hmac-secret: ${AGENT_HMAC_SECRET}
+    connect-timeout: 3s
+    read-timeout: 15s
+  rate-limit:
+    submits-per-hour: ${RATE_LIMIT_SUBMITS_PER_HOUR:5}
+    requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:120}
+  trust-proxy: ${APP_TRUST_PROXY:false}
+  job-ownership-ttl: ${JOB_OWNERSHIP_TTL_MINUTES:180}m
+  auth:
+    enabled: ${APP_AUTH_ENABLED:false}
+    username: ${APP_AUTH_USERNAME:}
+    password-bcrypt: ${APP_AUTH_PASSWORD_BCRYPT:}
+  # Hints, not authoritative. Verify each domain before adding it. Extends the built-in lists in LinkPolicy.
+  links:
+    government:
+      - gov.uk
+      - state.gov
+      - travel.state.gov
+      - ceac.state.gov
+      - esta.cbp.dhs.gov
+      - cbp.gov
+      - canada.ca
+      - homeaffairs.gov.au
+      - immigration.govt.nz
+      - europa.eu
+      - who.int
+      - cdc.gov
+      - france-visas.gouv.fr
+      - diplomatie.gouv.fr
+      - ambafrance.org
+      - auswaertiges-amt.de
+      - diplo.de
+      - vistoperitalia.esteri.it
+      - esteri.it
+      - exteriores.gob.es
+      - netherlandsworldwide.nl
+      - sem.admin.ch
+      - eda.admin.ch
+      - mofa.go.jp
+      - indianvisaonline.gov.in
+      - evisa.gov.tr
+      - icp.gov.ae
+      - u.ae
+      - visa.mofa.gov.sa
+      - visa2egypt.gov.eg
+      - visaforchina.cn
+      - evisa.gov.vn
+      - eta.gov.lk
+      - etakenya.go.ke
+    providers:
+      - vfsglobal.com
+      - tlscontact.com
+      - blsinternational.com
+      - iatatravelcentre.com
+    commercial:
+      - google.com
+      - booking.com
+      - skyscanner.com
+      - skyscanner.net
+      - kayak.com
+      - momondo.com
+      - cheapflights.com
+      - expedia.com
+      - kiwi.com
+      - roame.travel
+      - amadeus.com
+      - tripadvisor.com
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web: WARN
+    org.apache.hc: WARN

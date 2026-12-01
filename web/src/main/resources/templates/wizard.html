@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main}, ~{::scripts})}">
+<head>
+  <title>Plan a trip - TravelAgent</title>
+</head>
+<body>
+<main id="main" class="container py-4" tabindex="-1">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Plan your trip</h1>
+    <span th:if="${capabilities != null and capabilities.amadeusEnabled()}" class="badge text-bg-success">
+      <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Live prices</span>
+    <span th:if="${capabilities != null and !capabilities.amadeusEnabled()}" class="badge text-bg-secondary"
+          title="Flight and hotel prices are estimates; you get search links to compare and book.">
+      <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>Estimates and links</span>
+  </div>
+
+  <form id="trip-form" th:action="@{/plan}" th:object="${tripForm}" method="post" novalidate="novalidate"
+        th:attr="data-first-error-step=${startStep}">
+
+    <!-- Step indicator (shown by JS) -->
+    <nav aria-label="Progress" class="mb-4">
+      <ol class="stepper" id="stepper">
+        <li th:each="s : ${ {'Travelers','Route','Dates','Budget','Preferences','Review'} }" class="stepper-item">
+          <button type="button" class="stepper-btn" th:attr="data-step-target=${sStat.count}">
+            <span class="stepper-num" th:text="${sStat.count}">1</span>
+            <span class="stepper-label" th:text="${s}">Step</span>
+          </button>
+        </li>
+      </ol>
+      <div class="progress stepper-progress" role="progressbar" aria-label="Wizard progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="wizard-progress">
+        <div class="progress-bar" id="wizard-progress-bar" data-pct="0"></div>
+      </div>
+    </nav>
+
+    <div class="alert alert-danger" role="alert" id="form-errors" tabindex="-1"
+         th:if="${#fields.hasErrors('*')}">
+      <h2 class="h6"><i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Please check the form</h2>
+      <ul class="mb-0">
+        <li th:each="msg : ${#fields.errors('*')}" th:text="${msg}">Error</li>
+      </ul>
+    </div>
+
+    <!-- ========== Step 1: travelers ========== -->
+    <section class="wizard-step" data-step="1" aria-labelledby="step1-title">
+      <h2 id="step1-title" class="h4">Who is travelling?</h2>
+      <p class="text-body-secondary">Add everyone in the party. Names stay on this server and are never sent to the AI;
+        the planner only sees an age, nationalities, passport expiry and prior visas.</p>
+      <div id="travelers" class="vstack gap-3">
+        <th:block th:each="t, st : *{travelers}">
+          <div th:replace="~{fragments/traveler-row :: row(${st.index}, ${t}, false)}"></div>
+        </th:block>
+      </div>
+      <button type="submit" class="btn btn-outline-primary mt-3" id="add-traveler" name="addTraveler" value="1"
+              th:formaction="@{/plan/new}" formnovalidate="formnovalidate" data-action="add-traveler">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add another traveler
+      </button>
+      <span class="text-body-secondary small ms-2">Up to 9 travelers.</span>
+    </section>
+
+    <!-- ========== Step 2: residence and route ========== -->
+    <section class="wizard-step" data-step="2" aria-labelledby="step2-title">
+      <h2 id="step2-title" class="h4">Residence and route</h2>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="residenceCountry">Country of residence <span class="text-danger" aria-hidden="true">*</span></label>
+          <select class="form-select" id="residenceCountry" th:field="*{residenceCountry}" required="required"
+                  th:classappend="${#fields.hasErrors('residenceCountry')} ? 'is-invalid'">
+            <option value="">Choose country</option>
+            <option th:each="c : ${ref.countries()}" th:value="${c.value()}" th:text="${c.label()}">Country</option>
+          </select>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('residenceCountry')}" th:errors="*{residenceCountry}">Error</div>
+          <div class="form-text">Where you legally live. Visa rules depend on it.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="residenceStatus">Residence status <span class="text-danger" aria-hidden="true">*</span></label>
+          <select class="form-select" id="residenceStatus" th:field="*{residenceStatus}" required="required"
+                  th:classappend="${#fields.hasErrors('residenceStatus')} ? 'is-invalid'">
+            <option value="">Choose status</option>
+            <option th:each="o : ${ref.residenceStatuses()}" th:value="${o.value()}" th:text="${o.label()}">Status</option>
+          </select>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('residenceStatus')}" th:errors="*{residenceStatus}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="permitType">Residence permit or visa type</label>
+          <input type="text" class="form-control" id="permitType" th:field="*{permitType}" maxlength="120"
+                 placeholder="e.g. Employment residence visa"/>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="permitExpiry">Permit expiry date</label>
+          <input type="date" class="form-control" id="permitExpiry" th:field="*{permitExpiry}"/>
+          <div class="text-danger small" th:if="${#fields.hasErrors('permitExpiry')}" th:errors="*{permitExpiry}">Error</div>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="originCity">Departing from (city) <span class="text-danger" aria-hidden="true">*</span></label>
+          <input type="text" class="form-control" id="originCity" th:field="*{originCity}" maxlength="80" required="required"
+                 th:classappend="${#fields.hasErrors('originCity')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('originCity')}" th:errors="*{originCity}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="originAirport">Departure airport (IATA code)</label>
+          <input type="text" class="form-control text-uppercase" id="originAirport" th:field="*{originAirport}" maxlength="3"
+                 pattern="[A-Za-z]{3}" placeholder="e.g. DXB" autocomplete="off"
+                 th:classappend="${#fields.hasErrors('originAirport')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('originAirport')}" th:errors="*{originAirport}">Error</div>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="destinationCountry">Destination country <span class="text-danger" aria-hidden="true">*</span></label>
+          <select class="form-select" id="destinationCountry" th:field="*{destinationCountry}" required="required"
+                  th:classappend="${#fields.hasErrors('destinationCountry')} ? 'is-invalid'">
+            <option value="">Choose country</option>
+            <option th:each="c : ${ref.countries()}" th:value="${c.value()}" th:text="${c.label()}">Country</option>
+          </select>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('destinationCountry')}" th:errors="*{destinationCountry}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="destinationCities">Cities to visit</label>
+          <input type="text" class="form-control" id="destinationCities" th:field="*{destinationCities}" maxlength="300"
+                 placeholder="Paris, Nice (comma separated, up to 6)"/>
+          <div class="form-text">Leave empty and the planner will suggest cities.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="tripPurpose">Purpose of the trip <span class="text-danger" aria-hidden="true">*</span></label>
+          <select class="form-select" id="tripPurpose" th:field="*{tripPurpose}" required="required">
+            <option th:each="o : ${ref.tripPurposes()}" th:value="${o.value()}" th:text="${o.label()}">Tourism</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Step 3: dates ========== -->
+    <section class="wizard-step" data-step="3" aria-labelledby="step3-title">
+      <h2 id="step3-title" class="h4">When?</h2>
+      <fieldset class="mb-3">
+        <legend class="visually-hidden">Date mode</legend>
+        <div class="btn-group" role="group" aria-label="Date mode">
+          <input type="radio" class="btn-check" id="mode-exact" value="EXACT" th:field="*{dates.mode}"/>
+          <label class="btn btn-outline-primary" for="mode-exact"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Exact dates</label>
+          <input type="radio" class="btn-check" id="mode-flexible" value="FLEXIBLE" th:field="*{dates.mode}"/>
+          <label class="btn btn-outline-primary" for="mode-flexible"><i class="bi bi-calendar-range me-1" aria-hidden="true"></i>Flexible</label>
+        </div>
+      </fieldset>
+
+      <div id="dates-exact" class="row g-3" data-mode-panel="EXACT">
+        <div class="col-md-6">
+          <label class="form-label" for="startDate">Departure date</label>
+          <input type="date" class="form-control" id="startDate" th:field="*{dates.startDate}"
+                 th:classappend="${#fields.hasErrors('dates.startDate')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.startDate')}" th:errors="*{dates.startDate}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="endDate">Return date</label>
+          <input type="date" class="form-control" id="endDate" th:field="*{dates.endDate}"
+                 th:classappend="${#fields.hasErrors('dates.endDate')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.endDate')}" th:errors="*{dates.endDate}">Error</div>
+        </div>
+      </div>
+
+      <div id="dates-flexible" class="row g-3" data-mode-panel="FLEXIBLE">
+        <div class="col-md-6">
+          <label class="form-label" for="windowStart">Earliest possible departure</label>
+          <input type="date" class="form-control" id="windowStart" th:field="*{dates.windowStart}"
+                 th:classappend="${#fields.hasErrors('dates.windowStart')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.windowStart')}" th:errors="*{dates.windowStart}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="windowEnd">Latest possible return</label>
+          <input type="date" class="form-control" id="windowEnd" th:field="*{dates.windowEnd}"
+                 th:classappend="${#fields.hasErrors('dates.windowEnd')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.windowEnd')}" th:errors="*{dates.windowEnd}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="lengthDays">Trip length (days)</label>
+          <input type="number" class="form-control" id="lengthDays" min="1" max="60" th:field="*{dates.lengthDays}"
+                 th:classappend="${#fields.hasErrors('dates.lengthDays')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.lengthDays')}" th:errors="*{dates.lengthDays}">Error</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="flexDays">Flexibility (days either side, 0-7)</label>
+          <input type="number" class="form-control" id="flexDays" min="0" max="7" th:field="*{dates.flexDays}"/>
+          <div class="text-danger small" th:if="${#fields.hasErrors('dates.flexDays')}" th:errors="*{dates.flexDays}">Error</div>
+        </div>
+      </div>
+      <p class="form-text mt-3">Flexible dates let the planner choose cheaper flights, better weather or quieter days within your window.</p>
+    </section>
+
+    <!-- ========== Step 4: budget ========== -->
+    <section class="wizard-step" data-step="4" aria-labelledby="step4-title">
+      <h2 id="step4-title" class="h4">Budget</h2>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="budgetAmount">Amount <span class="text-danger" aria-hidden="true">*</span></label>
+          <input type="number" class="form-control" id="budgetAmount" min="1" step="0.01" th:field="*{budget.amount}" required="required"
+                 th:classappend="${#fields.hasErrors('budget.amount')} ? 'is-invalid'"/>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('budget.amount')}" th:errors="*{budget.amount}">Error</div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="budgetCurrency">Currency</label>
+          <select class="form-select" id="budgetCurrency" th:field="*{budget.currency}">
+            <option th:each="o : ${ref.currencies()}" th:value="${o.value()}" th:text="${o.label()}">USD</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <span class="form-label d-block" id="scope-label">The amount is</span>
+          <div class="btn-group" role="group" aria-labelledby="scope-label">
+            <th:block th:each="o : ${ref.budgetScopes()}">
+              <input type="radio" class="btn-check" th:id="'scope-' + ${o.value()}" th:field="*{budget.scope}" th:value="${o.value()}"/>
+              <label class="btn btn-outline-secondary" th:for="'scope-' + ${o.value()}" th:text="${o.value() == 'TOTAL'} ? 'For the whole party' : 'Per person'">Total</label>
+            </th:block>
+          </div>
+        </div>
+        <fieldset class="col-12">
+          <legend class="form-label fs-6">The budget covers <span class="text-danger" aria-hidden="true">*</span></legend>
+          <div class="d-flex flex-wrap gap-3">
+            <div class="form-check" th:each="o : ${ref.budgetItems()}">
+              <input type="checkbox" class="form-check-input" th:id="'covers-' + ${o.value()}" th:field="*{budget.covers}" th:value="${o.value()}"/>
+              <label class="form-check-label" th:for="'covers-' + ${o.value()}" th:text="${o.label()}">Flights</label>
+            </div>
+          </div>
+          <div class="text-danger small" th:if="${#fields.hasErrors('budget.covers')}" th:errors="*{budget.covers}">Error</div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- ========== Step 5: diet and preferences ========== -->
+    <section class="wizard-step" data-step="5" aria-labelledby="step5-title">
+      <h2 id="step5-title" class="h4">Food and preferences</h2>
+
+      <div class="card mb-3"><div class="card-body">
+        <h3 class="h6"><i class="bi bi-egg-fried me-1" aria-hidden="true"></i>Diet</h3>
+        <fieldset class="mb-3">
+          <legend class="form-label fs-6">Dietary needs</legend>
+          <div class="d-flex flex-wrap gap-3">
+            <div class="form-check" th:each="o : ${ref.dietTags()}">
+              <input type="checkbox" class="form-check-input" th:id="'diet-' + ${o.value()}" th:field="*{diet.tags}" th:value="${o.value()}"/>
+              <label class="form-check-label" th:for="'diet-' + ${o.value()}" th:text="${o.label()}">Halal</label>
+            </div>
+          </div>
+        </fieldset>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="allergies">Allergies</label>
+            <input type="text" class="form-control" id="allergies" th:field="*{diet.allergies}" maxlength="200" placeholder="peanuts, shellfish (comma separated)"/>
+            <div class="text-danger small" th:if="${#fields.hasErrors('diet.allergies')}" th:errors="*{diet.allergies}">Error</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="dietNotes">Diet notes</label>
+            <input type="text" class="form-control" id="dietNotes" th:field="*{diet.notes}" maxlength="500"/>
+            <div class="text-danger small" th:if="${#fields.hasErrors('diet.notes')}" th:errors="*{diet.notes}">Error</div>
+          </div>
+        </div>
+      </div></div>
+
+      <div class="card mb-3"><div class="card-body">
+        <h3 class="h6"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Trip style</h3>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="pace">Pace</label>
+            <select class="form-select" id="pace" th:field="*{preferences.pace}">
+              <option th:each="o : ${ref.paces()}" th:value="${o.value()}" th:text="${o.label()}">Balanced</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="outputLanguage">Language of the plan</label>
+            <select class="form-select" id="outputLanguage" th:field="*{preferences.outputLanguage}">
+              <option th:each="o : ${ref.languages()}" th:value="${o.value()}" th:text="${o.label()}">English</option>
+            </select>
+          </div>
+          <fieldset class="col-12">
+            <legend class="form-label fs-6">Travel styles</legend>
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check" th:each="o : ${ref.travelStyles()}">
+                <input type="checkbox" class="form-check-input" th:id="'style-' + ${o.value()}" th:field="*{preferences.travelStyles}" th:value="${o.value()}"/>
+                <label class="form-check-label" th:for="'style-' + ${o.value()}" th:text="${o.label()}">Culture</label>
+              </div>
+            </div>
+          </fieldset>
+          <div class="col-12">
+            <label class="form-label" for="interests">Interests</label>
+            <input type="text" class="form-control" id="interests" th:field="*{preferences.interests}" maxlength="300" placeholder="museums, beaches, markets (comma separated)"/>
+          </div>
+        </div>
+      </div></div>
+
+      <div class="card mb-3"><div class="card-body">
+        <h3 class="h6"><i class="bi bi-building me-1" aria-hidden="true"></i>Accommodation</h3>
+        <div class="row g-3">
+          <div class="col-6 col-md-3">
+            <label class="form-label" for="minStars">Min stars</label>
+            <select class="form-select" id="minStars" th:field="*{preferences.accommodation.minStars}">
+              <option value="">Any</option>
+              <option th:each="n : ${#numbers.sequence(1, 5)}" th:value="${n}" th:text="${n}">3</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3">
+            <label class="form-label" for="maxStars">Max stars</label>
+            <select class="form-select" id="maxStars" th:field="*{preferences.accommodation.maxStars}">
+              <option value="">Any</option>
+              <option th:each="n : ${#numbers.sequence(1, 5)}" th:value="${n}" th:text="${n}">5</option>
+            </select>
+            <div class="text-danger small" th:if="${#fields.hasErrors('preferences.accommodation.starRangeValid')}" th:errors="*{preferences.accommodation.starRangeValid}">Error</div>
+          </div>
+          <div class="col-6 col-md-3">
+            <label class="form-label" for="rooms">Rooms</label>
+            <input type="number" class="form-control" id="rooms" min="1" max="5" th:field="*{preferences.accommodation.rooms}"/>
+          </div>
+          <fieldset class="col-12">
+            <legend class="form-label fs-6">Types</legend>
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check" th:each="o : ${ref.accommodationTypes()}">
+                <input type="checkbox" class="form-check-input" th:id="'atype-' + ${o.value()}" th:field="*{preferences.accommodation.types}" th:value="${o.value()}"/>
+                <label class="form-check-label" th:for="'atype-' + ${o.value()}" th:text="${o.label()}">Hotel</label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="col-12">
+            <legend class="form-label fs-6">Must have</legend>
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check" th:each="o : ${ref.mustHaves()}">
+                <input type="checkbox" class="form-check-input" th:id="'must-' + ${o.value()}" th:field="*{preferences.accommodation.mustHave}" th:value="${o.value()}"/>
+                <label class="form-check-label" th:for="'must-' + ${o.value()}" th:text="${o.label()}">Wifi</label>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+      </div></div>
+
+      <div class="card mb-3"><div class="card-body">
+        <h3 class="h6"><i class="bi bi-airplane me-1" aria-hidden="true"></i>Flights</h3>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label" for="cabin">Cabin</label>
+            <select class="form-select" id="cabin" th:field="*{preferences.flights.cabinClass}">
+              <option th:each="o : ${ref.cabinClasses()}" th:value="${o.value()}" th:text="${o.label()}">Economy</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="maxStops">Max stops</label>
+            <select class="form-select" id="maxStops" th:field="*{preferences.flights.maxStops}">
+              <option value="">Any</option>
+              <option th:each="n : ${#numbers.sequence(0, 3)}" th:value="${n}" th:text="${n == 0} ? 'Non-stop only' : ${n}">1</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="airlines">Preferred airlines</label>
+            <input type="text" class="form-control text-uppercase" id="airlines" th:field="*{preferences.flights.preferredAirlines}" placeholder="EK, AF" maxlength="30"/>
+            <div class="text-danger small" th:if="${#fields.hasErrors('preferences.flights.preferredAirlines')}" th:errors="*{preferences.flights.preferredAirlines}">Error</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="bags">Checked bags</label>
+            <input type="number" class="form-control" id="bags" min="0" max="3" th:field="*{preferences.flights.checkedBags}"/>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input type="checkbox" class="form-check-input" id="overnight" th:field="*{preferences.flights.avoidOvernight}"/>
+              <label class="form-check-label" for="overnight">Avoid overnight flights</label>
+            </div>
+          </div>
+        </div>
+      </div></div>
+
+      <div class="card mb-3"><div class="card-body">
+        <h3 class="h6"><i class="bi bi-person-wheelchair me-1" aria-hidden="true"></i>Accessibility and notes</h3>
+        <div class="d-flex flex-wrap gap-3 mb-3">
+          <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="wheelchair" th:field="*{preferences.accessibility.wheelchair}"/>
+            <label class="form-check-label" for="wheelchair">Wheelchair user</label>
+          </div>
+          <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="limitedWalking" th:field="*{preferences.accessibility.limitedWalking}"/>
+            <label class="form-check-label" for="limitedWalking">Limited walking</label>
+          </div>
+          <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="stepFree" th:field="*{preferences.accessibility.stepFreeRequired}"/>
+            <label class="form-check-label" for="stepFree">Step-free access required</label>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="accNotes">Accessibility notes</label>
+            <input type="text" class="form-control" id="accNotes" th:field="*{preferences.accessibility.notes}" maxlength="300"/>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="prefNotes">Anything else?</label>
+            <textarea class="form-control" id="prefNotes" rows="2" maxlength="500" th:field="*{preferences.notes}"></textarea>
+            <div class="form-text">Please do not enter names or passport numbers.</div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- ========== Step 6: review and consent ========== -->
+    <section class="wizard-step" data-step="6" aria-labelledby="step6-title">
+      <h2 id="step6-title" class="h4">Review and confirm</h2>
+      <div id="review-summary" class="mb-4" aria-live="polite">
+        <noscript><p class="text-body-secondary">Review your answers above, then confirm below.</p></noscript>
+      </div>
+
+      <div class="card border-warning mb-3"><div class="card-body">
+        <div class="form-check mb-3">
+          <input type="checkbox" class="form-check-input" id="consent-ai" th:field="*{consentAiProcessing}"
+                 th:classappend="${#fields.hasErrors('consentAiProcessing')} ? 'is-invalid'"/>
+          <label class="form-check-label" for="consent-ai">
+            I agree that my trip details (without names or dates of birth) are processed by the AI planning service.
+            <a th:href="@{/privacy}" target="_blank" rel="noopener noreferrer nofollow">Privacy</a>
+          </label>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('consentAiProcessing')}" th:errors="*{consentAiProcessing}">Error</div>
+        </div>
+        <div class="form-check">
+          <input type="checkbox" class="form-check-input" id="ack-disclaimer" th:field="*{acknowledgeDisclaimer}"
+                 th:classappend="${#fields.hasErrors('acknowledgeDisclaimer')} ? 'is-invalid'"/>
+          <label class="form-check-label" for="ack-disclaimer">
+            I understand that the plan is informational, may contain mistakes, and that I must verify visa and entry
+            requirements on the official sites before travelling.
+            <a th:href="@{/disclaimer}" target="_blank" rel="noopener noreferrer nofollow">Disclaimer</a>
+          </label>
+          <div class="invalid-feedback" th:if="${#fields.hasErrors('acknowledgeDisclaimer')}" th:errors="*{acknowledgeDisclaimer}">Error</div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- Navigation -->
+    <div class="wizard-nav d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+      <button type="button" class="btn btn-outline-secondary" id="btn-prev" data-action="prev">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back</button>
+      <div>
+        <button type="button" class="btn btn-primary" id="btn-next" data-action="next">
+          Next<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+        <button type="submit" class="btn btn-success btn-lg" id="btn-submit">
+          <i class="bi bi-stars me-1" aria-hidden="true"></i>Create my plan</button>
+      </div>
+    </div>
+
+    <!-- Clone templates for the dynamic rows (rendered by the server, used by wizard.js) -->
+    <template id="traveler-template">
+      <div th:replace="~{fragments/traveler-row :: row('\_\_i\_\_', null, true)}"></div>
+    </template>
+    <template id="prior-visa-template">
+      <div th:replace="~{fragments/prior-visa-row :: row('\_\_i\_\_', '\_\_j\_\_', null, true)}"></div>
+    </template>
+  </form>
+</main>
+
+<th:block th:fragment="scripts">
+  <script th:src="@{/js/wizard.js}"></script>
+</th:block>
+</body>
+</html>

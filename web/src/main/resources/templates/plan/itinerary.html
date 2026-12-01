@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="it=${plan.itinerary()}">
+  <th:block th:replace="~{fragments/section-status :: banner('ITINERARY')}"></th:block>
+  <div th:if="${it == null}" class="alert alert-secondary">No itinerary is available for this plan.</div>
+
+  <th:block th:if="${it != null}">
+    <th:block th:replace="~{fragments/ai-label :: header(${it.contentOrigin()}, 'The day-by-day plan was written by an AI model from your dates and preferences. It is not verified: check opening days, hours, prices and travel times before you go.')}"></th:block>
+    <div class="alert alert-info small" role="note">
+      <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+      Opening hours and prices can change and many places close one day a week. Verify before you go.
+    </div>
+    <p class="small text-body-secondary" th:if="${it.localTransportDailyEstimate() != null}"
+       th:text="'Local transport: about ' + ${fmt.money(it.localTransportDailyEstimate())} + ' per person per day.'">Local transport</p>
+
+    <div class="alert alert-secondary" th:if="${!fmt.notEmpty(it.days())}">No day-by-day plan could be built. Use the map links in the Hotels and Food tabs to explore.</div>
+
+    <div class="card section-card day-card mb-4" th:each="d : ${it.days()}">
+      <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <span class="day-badge" th:text="'Day ' + ${d.dayNumber()}">Day 1</span>
+        <strong th:text="${fmt.date(d.date())}">12 May 2027</strong>
+        <span th:if="${d.city() != null}" class="text-body-secondary" th:text="'&#183; ' + ${d.city()}">&#183; Paris</span>
+        <span th:if="${d.theme() != null}" class="ms-md-auto fst-italic" th:text="${d.theme()}">Theme</span>
+      </div>
+      <div class="card-body">
+        <ul class="timeline mb-0">
+          <li th:each="i : ${d.items()}">
+            <div>
+              <span class="time-label" th:if="${i.startTime() != null}" th:text="${i.startTime()}">09:00</span>
+              <span class="badge text-bg-light border" th:if="${i.timeOfDay() != null}" th:text="${fmt.label(i.timeOfDay())}">Morning</span>
+              <strong th:text="${i.title()}">Visit</strong>
+              <th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(i.aiGenerated())})}"></th:block>
+            </div>
+            <p class="small mb-1" th:if="${i.description() != null}" th:text="${i.description()}">Description</p>
+            <div class="small text-body-secondary" th:if="${i.place() != null}">
+              <i class="bi bi-geo-alt" aria-hidden="true"></i>
+              <span th:text="${i.place().name()}">Place</span>
+              <span th:if="${i.place().address() != null}" th:text="'- ' + ${i.place().address()}">address</span>
+              <th:block th:replace="~{fragments/link :: ext(${links.view(i.place().mapLink())})}"></th:block>
+            </div>
+            <div class="small text-body-secondary">
+              <span th:if="${i.durationMinutes() != null}"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="${fmt.duration(i.durationMinutes())}">1h</span></span>
+              <span th:if="${i.estimatedCost() != null}" class="ms-2"><i class="bi bi-ticket-perforated" aria-hidden="true"></i> <span th:text="${fmt.money(i.estimatedCost())} + ' per person'">EUR 12 per person</span></span>
+            </div>
+            <div class="small" th:if="${i.openingHoursHint() != null}">
+              <i class="bi bi-door-open" aria-hidden="true"></i>
+              <span th:text="${i.openingHoursHint()}">Open daily</span>
+              <em class="text-body-secondary">(verify before you go)</em>
+            </div>
+            <div class="small text-info-emphasis" th:if="${i.accessibilityNote() != null}">
+              <i class="bi bi-universal-access" aria-hidden="true"></i> <span th:text="${i.accessibilityNote()}">Accessible</span>
+            </div>
+            <div class="small" th:if="${links.view(i.bookingLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(i.bookingLink())})}"></th:block></div>
+            <th:block th:replace="~{fragments/ai-label :: verify(${i.verifyLinks()})}"></th:block>
+            <div class="small text-body-secondary mt-1" th:if="${i.transportToNext() != null}">
+              <i class="bi bi-arrow-down" aria-hidden="true"></i>
+              Next:
+              <span th:text="${fmt.label(i.transportToNext().mode())}">Walk</span>
+              <span th:if="${i.transportToNext().durationMinutes() != null}" th:text="${fmt.duration(i.transportToNext().durationMinutes())}">12m</span>
+              <span th:if="${i.transportToNext().note() != null}" th:text="'- ' + ${i.transportToNext().note()}">note</span>
+              <th:block th:replace="~{fragments/link :: ext(${links.view(i.transportToNext().directionsLink())})}"></th:block>
+            </div>
+          </li>
+        </ul>
+
+        <div class="mt-3 pt-3 border-top" th:if="${fmt.notEmpty(fmt.restaurantsFor(plan, d.restaurantIds()))}">
+          <div class="fw-semibold small mb-1"><i class="bi bi-cup-hot me-1" aria-hidden="true"></i>Where to eat</div>
+          <ul class="small mb-0">
+            <li th:each="r : ${fmt.restaurantsFor(plan, d.restaurantIds())}">
+              <strong th:text="${r.name()}">Restaurant</strong>
+              <th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(r)})}"></th:block>
+              <span th:if="${r.cuisine() != null}" th:text="'(' + ${r.cuisine()} + ')'">cuisine</span>
+              <span th:if="${fmt.notEmpty(r.dietTags())}" th:text="'- ' + ${fmt.join(r.dietTags())}">diet</span>
+              <th:block th:replace="~{fragments/link :: ext(${links.view(r.mapLink())})}"></th:block>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div th:if="${fmt.notEmpty(it.localTransportTips())}">
+      <h3 class="h6 section-title"><i class="bi bi-train-front" aria-hidden="true"></i>Getting around</h3>
+      <ul><li th:each="t : ${it.localTransportTips()}" th:text="${t}">Tip</li></ul>
+    </div>
+    <p class="small text-body-secondary" th:if="${it.attribution() != null}" th:text="${it.attribution()}">Contains data from Google Maps</p>
+  </th:block>
+</div>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="e=${plan.essentials()}">
+  <th:block th:if="${e != null}">
+    <h3 class="h5 mt-2 mb-3 section-title"><i class="bi bi-backpack2" aria-hidden="true"></i>Travel essentials</h3>
+    <th:block th:replace="~{fragments/section-status :: banner('ESSENTIALS')}"></th:block>
+    <div class="row g-3">
+
+      <div class="col-md-6 col-xl-4" th:if="${e.insurance() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-shield-check" aria-hidden="true"></i>Travel insurance</h4>
+          <p class="mb-1" th:if="${e.insurance().requiredForVisa() != null}">
+            <span class="badge" th:classappend="${e.insurance().requiredForVisa()} ? 'text-bg-warning' : 'text-bg-secondary'"
+                  th:text="${e.insurance().requiredForVisa()} ? 'Required for the visa' : 'Not required for entry'">Required</span></p>
+          <p class="small mb-1" th:if="${e.insurance().minCoverage() != null}" th:text="'Minimum cover: ' + ${e.insurance().minCoverage()}">Cover</p>
+          <p class="small mb-1" th:if="${e.insurance().notes() != null}" th:text="${e.insurance().notes()}">Notes</p>
+          <div th:each="lv : ${links.all(e.insurance().links())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.connectivity() != null and fmt.notEmpty(e.connectivity().options())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-wifi" aria-hidden="true"></i>Phone and data</h4>
+          <ul class="small mb-0">
+            <li th:each="c : ${e.connectivity().options()}">
+              <strong th:text="${fmt.label(c.type())}">ESIM</strong>
+              <span th:if="${c.providerHint() != null}" th:text="'(' + ${c.providerHint()} + ')'">provider</span>
+              <span th:if="${c.approxCost() != null}" th:text="'about ' + ${fmt.money(c.approxCost())}">cost</span>
+              <span th:if="${c.notes() != null}" th:text="'- ' + ${c.notes()}">note</span>
+            </li>
+          </ul>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.money() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-cash-coin" aria-hidden="true"></i>Money</h4>
+          <p class="small mb-1" th:if="${e.money().localCurrency() != null}" th:text="'Currency: ' + ${e.money().localCurrency()}">Currency</p>
+          <p class="small mb-1" th:if="${e.money().cashVsCard() != null}" th:text="${e.money().cashVsCard()}">Cash vs card</p>
+          <p class="small mb-1" th:if="${e.money().atmTips() != null}" th:text="${e.money().atmTips()}">ATM</p>
+          <p class="small mb-0" th:if="${e.money().tipping() != null}" th:text="'Tipping: ' + ${e.money().tipping()}">Tipping</p>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.health() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-heart-pulse" aria-hidden="true"></i>Health</h4>
+          <ul class="small mb-1" th:if="${fmt.notEmpty(e.health().vaccinations())}">
+            <li th:each="v : ${e.health().vaccinations()}" th:text="${v}">Vaccine</li>
+          </ul>
+          <p class="small mb-1" th:if="${e.health().notes() != null}" th:text="${e.health().notes()}">Notes</p>
+          <div th:each="lv : ${links.all(e.health().links())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.safety() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>Safety</h4>
+          <p class="small mb-1" th:if="${e.safety().advisorySummary() != null}" th:text="${e.safety().advisorySummary()}">Advisory</p>
+          <ul class="small mb-1" th:if="${fmt.notEmpty(e.safety().commonScams())}">
+            <li th:each="s : ${e.safety().commonScams()}" th:text="${s}">Scam</li>
+          </ul>
+          <div th:each="lv : ${links.all(e.safety().links())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.weather() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-cloud-sun" aria-hidden="true"></i>Weather</h4>
+          <p class="small mb-1" th:if="${e.weather().summary() != null}" th:text="${e.weather().summary()}">Summary</p>
+          <p class="small mb-1" th:if="${e.weather().avgHighC() != null or e.weather().avgLowC() != null}"
+             th:text="'Typical high ' + ${fmt.number(e.weather().avgHighC())} + ' C, low ' + ${fmt.number(e.weather().avgLowC())} + ' C'">Temps</p>
+          <p class="small mb-0" th:if="${e.weather().rainNote() != null}" th:text="${e.weather().rainNote()}">Rain</p>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${e.power() != null}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-plug" aria-hidden="true"></i>Power</h4>
+          <p class="small mb-1" th:if="${fmt.notEmpty(e.power().plugTypes())}" th:text="'Plug types: ' + ${fmt.join(e.power().plugTypes())}">Plugs</p>
+          <p class="small mb-1" th:if="${e.power().voltage() != null}"
+             th:text="'Voltage: ' + ${e.power().voltage()} + (${e.power().frequencyHz() != null} ? ', ' + ${e.power().frequencyHz()} + ' Hz' : '')">Voltage</p>
+          <p class="small mb-0" th:if="${e.power().adapterNeededFromResidence() != null}"
+             th:text="${e.power().adapterNeededFromResidence()} ? 'You will probably need an adapter.' : 'Your plugs should work.'">Adapter</p>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${fmt.notEmpty(e.emergencyNumbers())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-telephone-outbound" aria-hidden="true"></i>Emergency numbers</h4>
+          <ul class="small mb-0">
+            <li th:each="n : ${e.emergencyNumbers()}"><span th:text="${n.service()}">Police</span>: <strong th:text="${n.number()}">112</strong></li>
+          </ul>
+        </div></div>
+      </div>
+
+      <div class="col-md-6 col-xl-4" th:if="${fmt.notEmpty(e.customsEtiquette()) or fmt.notEmpty(e.languageTips())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-people" aria-hidden="true"></i>Customs and language</h4>
+          <ul class="small mb-1" th:if="${fmt.notEmpty(e.customsEtiquette())}">
+            <li th:each="c : ${e.customsEtiquette()}" th:text="${c}">Custom</li>
+          </ul>
+          <ul class="small mb-0" th:if="${fmt.notEmpty(e.languageTips())}">
+            <li th:each="c : ${e.languageTips()}" th:text="${c}">Tip</li>
+          </ul>
+        </div></div>
+      </div>
+
+      <div class="col-12" th:if="${fmt.notEmpty(e.otherEntryRequirements())}">
+        <div class="card section-card"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Other entry requirements</h4>
+          <ul class="small mb-0">
+            <li th:each="r : ${e.otherEntryRequirements()}" th:text="${r}">Requirement</li>
+          </ul>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="mt-3 small" th:if="${fmt.notEmpty(e.sources())}">
+      <span class="fw-semibold">Sources:</span>
+      <span th:each="lv : ${links.sources(e.sources(), false)}" class="me-3"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></span>
+    </div>
+  </th:block>
+</div>
+</body>
+</html>

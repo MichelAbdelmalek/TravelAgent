@@ -1,0 +1,341 @@
+"""Shared types: enums, text sanitisers, Money, Link, Source, Warning."""
+
+from __future__ import annotations
+
+import unicodedata
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Any
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    field_validator,
+)
+
+# ----------------------------------------------------------------------------- enums
+
+
+class TripPurpose(StrEnum):
+    TOURISM = "TOURISM"
+    BUSINESS = "BUSINESS"
+    FAMILY_VISIT = "FAMILY_VISIT"
+    FRIENDS_VISIT = "FRIENDS_VISIT"
+    TRANSIT = "TRANSIT"
+    MEDICAL = "MEDICAL"
+    OTHER = "OTHER"
+
+
+class ResidenceStatus(StrEnum):
+    CITIZEN = "CITIZEN"
+    PERMANENT_RESIDENT = "PERMANENT_RESIDENT"
+    RESIDENCE_PERMIT = "RESIDENCE_PERMIT"
+    STUDENT_PERMIT = "STUDENT_PERMIT"
+    WORK_PERMIT = "WORK_PERMIT"
+    OTHER = "OTHER"
+
+
+class DatesMode(StrEnum):
+    EXACT = "EXACT"
+    FLEXIBLE = "FLEXIBLE"
+
+
+class AgeGroup(StrEnum):
+    INFANT = "INFANT"
+    CHILD = "CHILD"
+    TEEN = "TEEN"
+    ADULT = "ADULT"
+    SENIOR = "SENIOR"
+
+
+class BudgetScope(StrEnum):
+    TOTAL = "TOTAL"
+    PER_PERSON = "PER_PERSON"
+
+
+class BudgetItem(StrEnum):
+    FLIGHTS = "FLIGHTS"
+    ACCOMMODATION = "ACCOMMODATION"
+    FOOD = "FOOD"
+    ACTIVITIES = "ACTIVITIES"
+    LOCAL_TRANSPORT = "LOCAL_TRANSPORT"
+    VISA_FEES = "VISA_FEES"
+    INSURANCE = "INSURANCE"
+    CONNECTIVITY = "CONNECTIVITY"
+    SHOPPING_MISC = "SHOPPING_MISC"
+
+
+class DietTag(StrEnum):
+    VEGAN = "VEGAN"
+    VEGETARIAN = "VEGETARIAN"
+    PESCATARIAN = "PESCATARIAN"
+    HALAL = "HALAL"
+    KOSHER = "KOSHER"
+    GLUTEN_FREE = "GLUTEN_FREE"
+    LACTOSE_FREE = "LACTOSE_FREE"
+    NUT_FREE = "NUT_FREE"
+    LOW_SODIUM = "LOW_SODIUM"
+    DIABETIC = "DIABETIC"
+    OTHER = "OTHER"
+
+
+class Pace(StrEnum):
+    RELAXED = "RELAXED"
+    BALANCED = "BALANCED"
+    PACKED = "PACKED"
+
+
+class TravelStyle(StrEnum):
+    CULTURE = "CULTURE"
+    NATURE = "NATURE"
+    ADVENTURE = "ADVENTURE"
+    FOOD = "FOOD"
+    NIGHTLIFE = "NIGHTLIFE"
+    SHOPPING = "SHOPPING"
+    FAMILY = "FAMILY"
+    ROMANTIC = "ROMANTIC"
+    LUXURY = "LUXURY"
+    BUDGET = "BUDGET"
+    WELLNESS = "WELLNESS"
+    BUSINESS = "BUSINESS"
+
+
+class AccommodationType(StrEnum):
+    HOTEL = "HOTEL"
+    APARTMENT = "APARTMENT"
+    RESORT = "RESORT"
+    HOSTEL = "HOSTEL"
+    GUESTHOUSE = "GUESTHOUSE"
+    BNB = "BNB"
+    VILLA = "VILLA"
+
+
+class MustHave(StrEnum):
+    WIFI = "WIFI"
+    BREAKFAST = "BREAKFAST"
+    POOL = "POOL"
+    PARKING = "PARKING"
+    KITCHEN = "KITCHEN"
+    FAMILY_ROOM = "FAMILY_ROOM"
+    ACCESSIBLE_ROOM = "ACCESSIBLE_ROOM"
+    AIR_CONDITIONING = "AIR_CONDITIONING"
+    GYM = "GYM"
+    PET_FRIENDLY = "PET_FRIENDLY"
+
+
+class CabinClass(StrEnum):
+    ECONOMY = "ECONOMY"
+    PREMIUM_ECONOMY = "PREMIUM_ECONOMY"
+    BUSINESS = "BUSINESS"
+    FIRST = "FIRST"
+
+
+class Section(StrEnum):
+    VISA = "VISA"
+    FLIGHTS = "FLIGHTS"
+    HOTELS = "HOTELS"
+    ITINERARY = "ITINERARY"
+    DINING = "DINING"
+    BUDGET = "BUDGET"
+    ESSENTIALS = "ESSENTIALS"
+    CHECKLIST = "CHECKLIST"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    PARTIAL = "PARTIAL"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class AgentName(StrEnum):
+    PLANNER = "PLANNER"
+    VISA = "VISA"
+    FLIGHTS = "FLIGHTS"
+    HOTELS = "HOTELS"
+    ITINERARY = "ITINERARY"
+    DINING = "DINING"
+    ESSENTIALS = "ESSENTIALS"
+    BUDGET = "BUDGET"
+    SYNTHESIZER = "SYNTHESIZER"
+
+
+class AgentStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    FALLBACK = "FALLBACK"
+
+
+class AgentErrorCode(StrEnum):
+    TIMEOUT = "TIMEOUT"
+    ITERATION_LIMIT = "ITERATION_LIMIT"
+    COST_LIMIT = "COST_LIMIT"
+    VALIDATION_FAILED = "VALIDATION_FAILED"
+    UPSTREAM_ERROR = "UPSTREAM_ERROR"
+    CANCELLED = "CANCELLED"
+    INTERNAL = "INTERNAL"
+
+
+class SectionStatus(StrEnum):
+    OK = "OK"
+    PARTIAL = "PARTIAL"
+    FALLBACK = "FALLBACK"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+
+
+class LinkKind(StrEnum):
+    OFFICIAL = "OFFICIAL"
+    APPLICATION_FORM = "APPLICATION_FORM"
+    APPOINTMENT = "APPOINTMENT"
+    BOOKING = "BOOKING"
+    SEARCH = "SEARCH"
+    MAP = "MAP"
+    DIRECTIONS = "DIRECTIONS"
+    INFO = "INFO"
+    RESTAURANT = "RESTAURANT"
+    TICKETS = "TICKETS"
+
+
+class Trust(StrEnum):
+    GOVERNMENT = "GOVERNMENT"
+    AUTHORIZED_PROVIDER = "AUTHORIZED_PROVIDER"
+    COMMERCIAL = "COMMERCIAL"
+    UNKNOWN = "UNKNOWN"
+
+
+class Severity(StrEnum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    INFO = "INFO"
+
+
+class Confidence(StrEnum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+
+class Basis(StrEnum):
+    QUOTED = "QUOTED"
+    ESTIMATED = "ESTIMATED"
+
+
+class DataSource(StrEnum):
+    AMADEUS = "AMADEUS"
+    GOOGLE_PLACES = "GOOGLE_PLACES"
+    WEB_SEARCH = "WEB_SEARCH"
+    DEEP_LINKS_ONLY = "DEEP_LINKS_ONLY"
+    MIXED = "MIXED"
+
+
+# ----------------------------------------------------------------------------- text
+
+
+def clean_text(v: str) -> str:
+    """NFC-normalise, drop control characters (except newline/tab), strip."""
+    v = unicodedata.normalize("NFC", v)
+    v = "".join(ch for ch in v if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
+    return v.strip()
+
+
+# Request-side text: strict length (validation error when too long).
+SafeText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(clean_text)]
+SafeNotes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(clean_text)]
+SafeCity = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80), AfterValidator(clean_text)]
+
+
+def _truncating(limit: int):
+    def _f(v: Any) -> Any:
+        if v is None:
+            return v
+        if isinstance(v, int | float) and not isinstance(v, bool):
+            v = str(v)
+        if not isinstance(v, str):
+            return v
+        return clean_text(v)[:limit]
+
+    return _f
+
+
+# LLM-side text: lenient (truncate instead of failing so small models do not loop on repairs).
+Txt = Annotated[str, BeforeValidator(_truncating(1500))]
+Short = Annotated[str, BeforeValidator(_truncating(200))]
+
+# ----------------------------------------------------------------------------- common models
+
+
+class ContentOrigin(StrEnum):
+    """Contract 1.2. Who wrote a tab's content. Server-set; never in LLM tool schemas."""
+
+    RULES = "RULES"
+    AI_DRAFT = "AI_DRAFT"
+    AGENT = "AGENT"
+
+
+class _Lenient(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+
+Decimal2 = Annotated[Decimal, PlainSerializer(lambda v: float(v), return_type=float, when_used="json")]
+
+
+class Money(_Lenient):
+    amount: Decimal2
+    currency: str = Field(min_length=3, max_length=3, description="ISO-4217 code, e.g. EUR")
+
+    @field_validator("currency")
+    @classmethod
+    def _upper(cls, v: str) -> str:
+        return v.upper()
+
+
+class Link(_Lenient):
+    url: str = Field(max_length=2048)
+    label: Short
+    kind: LinkKind = LinkKind.INFO
+    # Server-controlled fields. Hidden from the LLM tool schema and overwritten in post-processing.
+    domain: str | None = None
+    trust: Trust = Trust.UNKNOWN
+    from_tool: bool = False
+    verified: bool = False
+
+
+class Source(_Lenient):
+    url: str = Field(max_length=2048)
+    title: Short = ""
+    # server-controlled
+    domain: str | None = None
+    trust: Trust = Trust.UNKNOWN
+    accessed_at: datetime | None = None
+
+
+class Warning_(_Lenient):  # noqa: N801  (avoid clashing with builtin Warning)
+    severity: Severity = Severity.INFO
+    code: Short
+    message: Txt
+    traveler_refs: list[str] = Field(default_factory=list)
+
+
+class Usage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+    web_searches: int = 0
+    web_fetches: int = 0
+    estimated_cost_usd: float | None = None
+
+
+# Fields that only the server may set; stripped from tool schemas (see app.llm.schema).
+SERVER_ONLY_LINK_FIELDS = ("domain", "trust", "from_tool", "verified", "accessed_at")

@@ -1,0 +1,42 @@
+/*
+ * Print / PDF stylesheet. Used by the browser print view (plan-print.html) and inlined into the PDF.
+ * Keep it simple: no angle-bracket or ampersand characters (it is embedded in an XHTML style element).
+ */
+@page { size: A4; margin: 16mm 14mm; }
+
+body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.4; color: #111; background: #fff; }
+h1 { font-size: 20pt; margin: 0 0 4pt; color: #0a2a5e; }
+h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 2px solid #0a2a5e; color: #0a2a5e; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 10pt 0 4pt; page-break-after: avoid; }
+h4, h5, h6 { font-size: 10.5pt; margin: 8pt 0 3pt; page-break-after: avoid; }
+p { margin: 0 0 5pt; }
+ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+li { margin-bottom: 2pt; }
+table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
+th, td { border: 1px solid #bbb; padding: 3pt 5pt; text-align: left; vertical-align: top; font-size: 9pt; }
+th { background: #eef2f7; }
+a { color: #0b4fb3; text-decoration: none; }
+small, .small { font-size: 8.5pt; }
+code { font-family: Courier, monospace; font-size: 9pt; }
+
+.card, .alert, .print-block { border: 1px solid #ccc; border-radius: 3pt; padding: 6pt 8pt; margin: 0 0 8pt; page-break-inside: avoid; }
+.alert { background: #fff8e1; border-color: #e0b84a; }
+.alert-danger { background: #fdecea; border-color: #d9534f; }
+.alert-info { background: #e8f3fb; border-color: #5aa6d6; }
+.alert-success { background: #e9f7ef; border-color: #4caf7d; }
+.badge { display: inline-block; border: 1px solid #888; border-radius: 3pt; padding: 0 4pt; font-size: 8pt; margin-right: 3pt; }
+.text-bg-success { background: #dff3e6; border-color: #4caf7d; }
+.text-bg-danger { background: #fbdcd9; border-color: #d9534f; }
+.text-bg-warning { background: #fff0c2; border-color: #e0b84a; }
+.text-bg-info { background: #dcecf8; border-color: #5aa6d6; }
+.text-body-secondary, .text-muted, .link-domain { color: #555; }
+.visually-hidden, .no-print, .btn, button, nav, .visually-hidden-focusable { display: none; }
+.d-none { display: none; }
+
+/* Show link targets on paper */
+a[href]::after { content: " (" attr(href) ")"; font-size: 8pt; color: #555; word-break: break-all; }
+a[href^="#"]::after { content: ""; }
+
+.row { margin: 0; }
+.timeline { list-style: none; padding-left: 0; }
+.print-footer { margin-top: 14pt; padding-top: 6pt; border-top: 1px solid #999; font-size: 8.5pt; color: #444; }

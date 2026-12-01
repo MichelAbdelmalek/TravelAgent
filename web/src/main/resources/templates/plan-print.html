@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!--/* XHTML-strict on purpose: the same template feeds the browser print view and the PDF renderer. */-->
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title th:text="${plan.overview() != null and plan.overview().title() != null} ? ${plan.overview().title()} : 'Travel plan'">Travel plan</title>
+  <link th:if="${!pdf}" rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}"/>
+  <link th:if="${!pdf}" rel="stylesheet" th:href="@{/webjars/bootstrap-icons/font/bootstrap-icons.min.css}"/>
+  <link th:if="${!pdf}" rel="stylesheet" th:href="@{/css/print.css}"/>
+  <style th:if="${pdf}" th:utext="${pdfCss}"></style>
+</head>
+<body>
+  <div th:if="${!pdf}" class="no-print p-2 text-end">
+    <button type="button" class="btn btn-primary btn-sm" data-print="data-print">Print or save as PDF</button>
+    <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}(id=${jobId})}">Back to plan</a>
+  </div>
+
+  <h1 th:text="${plan.overview() != null and plan.overview().title() != null} ? ${plan.overview().title()} : 'Travel plan'">Travel plan</h1>
+  <p th:if="${plan.overview() != null and plan.overview().resolvedDates() != null}">
+    <span th:text="${fmt.date(plan.overview().resolvedDates().startDate())}">1 May 2027</span>
+    to
+    <span th:text="${fmt.date(plan.overview().resolvedDates().endDate())}">11 May 2027</span>
+  </p>
+  <p th:if="${!#strings.isEmpty(travelerNames)}">Travelers: <span th:text="${travelerNames}">Names</span></p>
+  <div class="alert" th:text="${plan.disclaimer() != null} ? ${plan.disclaimer()} : 'This plan is informational only and is not legal or immigration advice. Verify everything on the official sites linked.'">Disclaimer</div>
+
+  <h2>Overview</h2>
+  <div th:replace="~{plan/overview :: content}"></div>
+
+  <h2>Visa and entry requirements</h2>
+  <div th:replace="~{plan/visa :: content}"></div>
+
+  <h2>Flights</h2>
+  <div th:replace="~{plan/flights :: content}"></div>
+
+  <h2>Hotels</h2>
+  <div th:replace="~{plan/hotels :: content}"></div>
+
+  <h2>Itinerary</h2>
+  <div th:replace="~{plan/itinerary :: content}"></div>
+
+  <h2>Food</h2>
+  <div th:replace="~{plan/food :: content}"></div>
+
+  <h2>Budget</h2>
+  <div th:replace="~{plan/budget :: content}"></div>
+
+  <h2>Checklist</h2>
+  <div th:replace="~{plan/checklist :: content}"></div>
+
+  <div class="print-footer" th:text="${plan.disclaimer() != null} ? ${plan.disclaimer()} : 'This plan is informational only and is not legal or immigration advice. Verify everything on the official sites linked.'">Disclaimer</div>
+
+  <script th:if="${!pdf}" th:src="@{/js/plan.js}"></script>
+</body>
+</html>

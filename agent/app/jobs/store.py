@@ -1,0 +1,222 @@
+"""In-memory job store with TTL purge. Nothing is persisted."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel
+
+from app.models.brief import TripBrief
+from app.models.common import (
+    AgentErrorCode,
+    AgentName,
+    AgentStatus,
+    JobStatus,
+    Section,
+    SectionStatus,
+    Warning_,
+)
+from app.models.request import PlanRequest
+from app.models.result import PlanResult
+from app.models.status import AgentProgress, PlanAccepted, PlanStatus
+from app.services.link_policy import Provenance
+from app.services.usage import UsageTracker
+
+logger = logging.getLogger(__name__)
+
+SPECIALIST_SECTIONS: tuple[Section, ...] = (
+    Section.VISA,
+    Section.FLIGHTS,
+    Section.HOTELS,
+    Section.ITINERARY,
+    Section.DINING,
+    Section.ESSENTIALS,
+)
+SECTION_AGENT: dict[Section, AgentName] = {s: AgentName(s.value) for s in SPECIALIST_SECTIONS}
+WEIGHTS: dict[AgentName, int] = {
+    AgentName.PLANNER: 10,
+    **{a: 12 for a in SECTION_AGENT.values()},
+    AgentName.BUDGET: 3,
+    AgentName.SYNTHESIZER: 15,
+}
+DONE = {AgentStatus.SUCCEEDED, AgentStatus.FAILED, AgentStatus.SKIPPED, AgentStatus.FALLBACK}
+
+
+def now() -> datetime:
+    return datetime.now(UTC).replace(microsecond=0)
+
+
+@dataclass
+class Job:
+    job_id: UUID
+    request: PlanRequest | None
+    status: JobStatus
+    created_at: datetime
+    updated_at: datetime
+    expires_at: datetime
+    agents: dict[AgentName, AgentProgress]
+    usage: UsageTracker
+    result: PlanResult | None = None
+    error: dict[str, Any] | None = None
+    task: asyncio.Task | None = None
+    # workspace (used by the orchestrator, also for timeout recovery)
+    brief: TripBrief | None = None
+    sections: dict[Section, BaseModel] = field(default_factory=dict)
+    section_status: dict[Section, SectionStatus] = field(default_factory=dict)
+    warnings: list[Warning_] = field(default_factory=list)
+    provenance: Provenance = field(default_factory=Provenance)
+
+    def progress_pct(self) -> int:
+        if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
+            return 100
+        total = sum(WEIGHTS[a] for a in self.agents)
+        done = sum(WEIGHTS[a] for a, p in self.agents.items() if p.status in DONE)
+        return min(99, int(round(100 * done / total))) if total else 0
+
+    def to_status(self) -> PlanStatus:
+        return PlanStatus(
+            job_id=self.job_id,
+            status=self.status,
+            progress_pct=self.progress_pct(),
+            created_at=self.created_at,
+            updated_at=self.updated_at,
+            expires_at=self.expires_at,
+            result_available=self.result is not None,
+            agents=list(self.agents.values()),
+            error=self.error,
+        )
+
+    def to_accepted(self) -> PlanAccepted:
+        return PlanAccepted(job_id=self.job_id, status=self.status, created_at=self.created_at, expires_at=self.expires_at)
+
+
+class JobStore:
+    def __init__(self, ttl_seconds: int, max_tokens_per_job: int) -> None:
+        self._ttl = ttl_seconds
+        self._max_tokens = max_tokens_per_job
+        self._jobs: dict[UUID, Job] = {}
+        self._lock = threading.RLock()
+
+    def create(self, request: PlanRequest) -> Job:
+        created = now()
+        agents: dict[AgentName, AgentProgress] = {AgentName.PLANNER: AgentProgress(name=AgentName.PLANNER)}
+        for sec in SPECIALIST_SECTIONS:
+            if sec in request.options.sections:
+                agents[SECTION_AGENT[sec]] = AgentProgress(name=SECTION_AGENT[sec])
+        if Section.BUDGET in request.options.sections:
+            agents[AgentName.BUDGET] = AgentProgress(name=AgentName.BUDGET)
+        agents[AgentName.SYNTHESIZER] = AgentProgress(name=AgentName.SYNTHESIZER)
+        job = Job(
+            job_id=uuid4(),
+            request=request,
+            status=JobStatus.QUEUED,
+            created_at=created,
+            updated_at=created,
+            expires_at=created + timedelta(seconds=self._ttl),
+            agents=agents,
+            usage=UsageTracker(self._max_tokens),
+        )
+        with self._lock:
+            self._jobs[job.job_id] = job
+        return job
+
+    def get(self, job_id: UUID) -> Job | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return None
+            if job.expires_at <= now():
+                self._drop(job_id)
+                return None
+            return job
+
+    def active_count(self) -> int:
+        with self._lock:
+            return sum(1 for j in self._jobs.values() if j.status in (JobStatus.QUEUED, JobStatus.RUNNING))
+
+    def update_agent(
+        self,
+        job: Job,
+        name: AgentName,
+        status: AgentStatus | None = None,
+        message: str | None = None,
+        error_code: AgentErrorCode | None = None,
+    ) -> None:
+        with self._lock:
+            p = job.agents.get(name)
+            if p is None:
+                return
+            t = now()
+            if status is not None and status != p.status:
+                p.status = status
+                if status == AgentStatus.RUNNING and p.started_at is None:
+                    p.started_at = t
+                if status in DONE:
+                    p.finished_at = t
+            if message is not None:
+                p.message = message[:80]  # fixed server strings only
+            if error_code is not None:
+                p.error_code = error_code
+            job.updated_at = t
+
+    def set_status(self, job: Job, status: JobStatus) -> None:
+        job.status = status
+        job.updated_at = now()
+
+    def set_result(self, job: Job, result: PlanResult, status: JobStatus) -> None:
+        with self._lock:
+            job.result = result
+            job.status = status
+            job.updated_at = now()
+            self._scrub(job)
+
+    def set_failed(self, job: Job, code: str, message: str, status: JobStatus = JobStatus.FAILED) -> None:
+        with self._lock:
+            job.status = status
+            job.error = {"code": code, "message": message}
+            job.updated_at = now()
+            self._scrub(job)
+
+    @staticmethod
+    def _scrub(job: Job) -> None:
+        """Drop request data (PII-adjacent) and the workspace once the job is finished."""
+        job.request = None
+        job.sections = {}
+        job.brief = None
+
+    def delete(self, job_id: UUID) -> bool:
+        with self._lock:
+            return self._drop(job_id)
+
+    def _drop(self, job_id: UUID) -> bool:
+        job = self._jobs.pop(job_id, None)
+        if job is None:
+            return False
+        if job.task is not None and not job.task.done():
+            job.task.cancel()
+        job.request = None
+        job.result = None
+        return True
+
+    def purge_expired(self) -> int:
+        with self._lock:
+            expired = [jid for jid, j in self._jobs.items() if j.expires_at <= now()]
+            for jid in expired:
+                self._drop(jid)
+            return len(expired)
+
+    async def purge_loop(self, interval: float = 60.0) -> None:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                n = self.purge_expired()
+                if n:
+                    logger.info("jobs_purged", extra={"event": "jobs_purged", "status": str(n)})
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("purge_failed", extra={"event": "purge_failed", "reason": type(exc).__name__})

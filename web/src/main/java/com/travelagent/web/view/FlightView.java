@@ -1,0 +1,390 @@
+package com.travelagent.web.view;
+
+import com.travelagent.web.contract.Money;
+import com.travelagent.web.contract.PlanResult;
+import com.travelagent.web.contract.PlanResult.FlightOption;
+import com.travelagent.web.contract.PlanResult.FlightPicks;
+import com.travelagent.web.contract.PlanResult.FlightResearch;
+import com.travelagent.web.contract.PlanResult.FlightSection;
+import com.travelagent.web.contract.PlanResult.FlightSegment;
+import com.travelagent.web.contract.PlanResult.PriceObservation;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Presentation model of the Flights tab (contract 1.1). Every value is derived here so the template only does
+ * {@code th:text}. All URLs go through {@link LinkHelper} (LinkPolicy), and every field may be null (old JSON).
+ * Prices that are not {@code QUOTED} are always shown as "from X" with an Unverified marker.
+ */
+public record FlightView(
+        String dataBadgeText,
+        String dataBadgeClass,
+        String researchLine,
+        boolean showPicks,
+        List<Pick> picks,
+        String summary,
+        String summaryTag,
+        List<Row> rows,
+        List<LinkView> engines,
+        List<LinkView> airlines,
+        String routeFacts,
+        boolean routeFromWikipedia,
+        String routeAttribution) {
+
+    public static final String DISCLAIMER = "Prices come from public web pages and search snippets. They are not "
+            + "live quotes and may be outdated or wrong. Confirm on the airline or booking site.";
+
+    /** True when the plan carries a SUMMARY_RULE_BASED warning (no LLM wrote the summary). */
+    public static boolean isRuleBased(PlanResult plan) {
+        return plan != null && plan.overview() != null && plan.overview().warnings() != null
+                && plan.overview().warnings().stream()
+                .anyMatch(w -> w != null && w.code() != null && w.code().endsWith("SUMMARY_RULE_BASED"));
+    }
+
+    public String disclaimer() {
+        return DISCLAIMER;
+    }
+
+    public boolean anyObservations() {
+        return rows.stream().anyMatch(r -> !r.observations().isEmpty());
+    }
+
+    public static final String NONE_PRICE = "No price found";
+
+    /** One of the three pick cards: either an option or an explicit "none" message. */
+    public record Pick(String key, String title, String icon, Row row, String noneText) {
+    }
+
+    public record Fact(String icon, String label, String value) {
+    }
+
+    public record Obs(String amountSeen, String amountConverted, String domain, LinkView link, String time,
+                      String method, String scope, String context, boolean outlier) {
+    }
+
+    public record Row(
+            FlightOption option,
+            String id,
+            String labelsText,
+            String carriers,
+            String via,
+            String stops,
+            String duration,
+            String longestLayover,
+            String overnight,
+            String redEye,
+            String bags,
+            String price,
+            String priceRange,
+            boolean hasPrice,
+            boolean unverified,
+            String basisBadge,
+            String basisClass,
+            String sourceLine,
+            Integer comfort,
+            String comfortText,
+            String valueText,
+            Integer value,
+            List<Fact> facts,
+            List<String> reasons,
+            List<Obs> observations,
+            LinkView airlineLink,
+            LinkView googleLink,
+            LinkView tableLink) {
+
+        public String carriersVia() {
+            return via == null || via.isEmpty() ? carriers : carriers + " via " + via;
+        }
+    }
+
+    private static final DateTimeFormatter SEEN = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
+
+    /** @param ruleBased true when the plan carries a SUMMARY_RULE_BASED warning (no LLM wrote the summary) */
+    public static FlightView of(FlightSection f, LinkHelper links, Fmt fmt, boolean ruleBased) {
+        if (f == null) {
+            return null;
+        }
+        List<FlightOption> options = f.options() == null ? List.of()
+                : f.options().stream().filter(Objects::nonNull).toList();
+        List<LinkView> engines = links.all(f.searchLinks());
+        List<LinkView> airlines = links.all(f.airlineLinks());
+        LinkView google = engines.stream().filter(FlightView::isGoogle).findFirst().orElse(null);
+
+        List<Row> all = new ArrayList<>();
+        for (FlightOption o : options) {
+            all.add(row(o, links, fmt, airlines, google));
+        }
+        List<Row> sorted = all.stream()
+                .sorted(Comparator.comparing(Row::value, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+
+        boolean anyPrice = all.stream().anyMatch(Row::hasPrice);
+        boolean legacyAmadeus = "AMADEUS".equals(f.dataSource());
+        String badge;
+        String badgeClass;
+        if (legacyAmadeus) {
+            badge = "Live Amadeus test data";
+            badgeClass = "text-bg-success";
+        } else if (anyPrice) {
+            badge = "Prices seen on the web, unverified";
+            badgeClass = "text-bg-warning";
+        } else {
+            badge = "Search links only";
+            badgeClass = "text-bg-secondary";
+        }
+
+        FlightPicks p = f.picks();
+        boolean showPicks = p != null;
+        List<Pick> picks = new ArrayList<>();
+        if (showPicks) {
+            picks.add(pick("CHEAPEST", "Cheapest", "bi-cash-coin", p.cheapestId(), all,
+                    "No option has a price we could find, so there is no cheapest pick."));
+            picks.add(pick("BEST_VALUE", "Best value", "bi-award", p.bestValueId(), all,
+                    "Not enough price data to rank value."));
+            picks.add(pick("MOST_COMFORTABLE", "Most comfortable", "bi-emoji-smile", p.mostComfortableId(), all,
+                    "No option could be rated for comfort."));
+        }
+
+        String summary = f.picksSummary() == null || f.picksSummary().isBlank() ? null : f.picksSummary();
+        String tag = summary == null ? null : (ruleBased ? "Rule-based" : "AI-written");
+
+        var routeFacts = f.routeFacts();
+        String routeText = null;
+        boolean wiki = false;
+        String attribution = null;
+        if (routeFacts != null) {
+            List<String> parts = new ArrayList<>();
+            if (routeFacts.distanceKm() != null) {
+                parts.add("Distance about " + String.format(Locale.ENGLISH, "%,d", routeFacts.distanceKm()) + " km");
+            }
+            if (routeFacts.nonstopEstimateMinutes() != null) {
+                parts.add("estimated non-stop time " + fmt.duration(routeFacts.nonstopEstimateMinutes()));
+            }
+            if (!parts.isEmpty()) {
+                routeText = String.join(", ", parts);
+            }
+            attribution = routeFacts.attribution();
+            wiki = attribution != null && attribution.toLowerCase(Locale.ROOT).contains("wikipedia");
+        }
+
+        return new FlightView(badge, badgeClass, researchLine(f.research()), showPicks, picks, summary, tag,
+                sorted, engines, airlines, routeText, wiki, attribution);
+    }
+
+    private static Pick pick(String key, String title, String icon, String id, List<Row> rows, String none) {
+        if (id == null) {
+            return new Pick(key, title, icon, null, none);
+        }
+        Row r = rows.stream().filter(x -> id.equals(x.id())).findFirst().orElse(null);
+        if (r == null) {
+            return new Pick(key, title, icon, null, none);
+        }
+        List<String> violations = r.option().violatesPrefs();
+        if (violations != null && !violations.isEmpty()) {
+            return new Pick(key, title, icon, null, "The matching option conflicts with your preferences, so it is not shown as a pick.");
+        }
+        return new Pick(key, title, icon, r, none);
+    }
+
+    private static String researchLine(FlightResearch r) {
+        if (r == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("Checked ");
+        sb.append(r.searchesRun() == null ? "an unknown number of" : r.searchesRun()).append(" searches and ")
+                .append(r.pagesChecked() == null ? "an unknown number of" : r.pagesChecked()).append(" pages");
+        String when = time(r.generatedAt());
+        if (when != null) {
+            sb.append(" · ").append(when);
+        }
+        return sb.toString();
+    }
+
+    /** ISO instant to "15 Jan 2027 10:00 UTC"; null when unparseable (never echoes raw text). */
+    static String time(String iso) {
+        if (iso == null || iso.isBlank()) {
+            return null;
+        }
+        try {
+            return SEEN.format(OffsetDateTime.parse(iso).withOffsetSameInstant(ZoneOffset.UTC)) + " UTC";
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static boolean isGoogle(LinkView v) {
+        return v != null && v.domain() != null && (v.domain().equals("google.com") || v.domain().endsWith(".google.com"));
+    }
+
+    private static String bare(String host) {
+        if (host == null) {
+            return "";
+        }
+        String h = host.toLowerCase(Locale.ROOT);
+        return h.startsWith("www.") ? h.substring(4) : h;
+    }
+
+    private static Row row(FlightOption o, LinkHelper links, Fmt fmt, List<LinkView> airlines, LinkView sectionGoogle) {
+        List<Obs> obs = new ArrayList<>();
+        if (o.priceObservations() != null) {
+            for (PriceObservation po : o.priceObservations()) {
+                if (po == null) {
+                    continue;
+                }
+                LinkView lv = po.source() == null ? null : links.source(po.source(), false);
+                obs.add(new Obs(fmt.money(po.amount()),
+                        po.amountConverted() == null ? null : fmt.money(po.amountConverted()),
+                        lv == null ? null : lv.domain(), lv,
+                        po.source() == null ? null : time(po.source().accessedAt()),
+                        Fmt.humanize(po.extraction()), Fmt.humanize(po.scope()), po.context(),
+                        Boolean.TRUE.equals(po.outlier())));
+            }
+        }
+        List<Obs> usable = obs.stream().filter(x -> !x.outlier()).toList();
+        long sources = usable.stream().map(x -> x.domain() == null ? "?" : bare(x.domain())).distinct().count();
+
+        boolean quoted = "QUOTED".equals(o.priceBasis());
+        Money low = o.priceLow();
+        Money high = o.priceHigh();
+        boolean hasRange = low != null && low.amount() != null;
+        boolean hasPrice = hasRange || (o.price() != null && o.price().amount() != null);
+        String price;
+        String range = null;
+        if (!hasPrice) {
+            price = NONE_PRICE;
+        } else if (quoted) {
+            price = fmt.money(o.price());
+        } else if (hasRange) {
+            price = "from " + fmt.money(low);
+            if (high != null && high.amount() != null && high.amount().compareTo(low.amount()) > 0) {
+                range = "seen up to " + fmt.money(high);
+            }
+        } else {
+            price = "from " + fmt.money(o.price());
+        }
+
+        String basis;
+        String basisClass;
+        if (!hasPrice) {
+            basis = NONE_PRICE;
+            basisClass = "text-bg-secondary";
+        } else if (quoted) {
+            basis = "Quoted";
+            basisClass = "text-bg-success";
+        } else if ("ESTIMATED_RANGE".equals(o.priceBasis()) && sources >= 2) {
+            basis = "Range from " + sources + " sources";
+            basisClass = "text-bg-info";
+        } else {
+            basis = "Unverified";
+            basisClass = "text-bg-warning";
+        }
+
+        String sourceLine = null;
+        if (hasPrice && !quoted) {
+            Obs first = usable.stream().filter(x -> x.domain() != null).findFirst().orElse(null);
+            if (first != null) {
+                sourceLine = "Seen on " + first.domain() + (first.time() == null ? "" : ", " + first.time());
+            } else {
+                sourceLine = "Source not available";
+            }
+        }
+
+        String stops = o.stops() == null ? "unknown" : (o.stops() == 0 ? "Non-stop" : o.stops() + (o.stops() == 1 ? " stop" : " stops"));
+        String dur = o.totalDurationMinutes() == null ? "unknown"
+                : (Boolean.TRUE.equals(o.durationIsEstimated()) ? "est. " : "") + fmt.duration(o.totalDurationMinutes());
+        String layover = o.longestLayoverMinutes() == null ? (Integer.valueOf(0).equals(o.stops()) ? "none" : "unknown")
+                : fmt.duration(o.longestLayoverMinutes());
+        String overnight = yesNo(o.overnightLayover());
+        String redEye = yesNo(o.redEye());
+        String bags = bags(o);
+
+        List<Fact> facts = List.of(
+                new Fact("bi-signpost-split", "Stops", stops),
+                new Fact("bi-clock", "Duration", dur),
+                new Fact("bi-hourglass-split", "Longest layover", layover),
+                new Fact("bi-moon-stars", "Overnight layover", overnight),
+                new Fact("bi-brightness-alt-high", "Red-eye", redEye),
+                new Fact("bi-briefcase", "Bags", bags));
+
+        List<String> reasons = o.reasons() == null ? List.of()
+                : o.reasons().stream().filter(r -> r != null && !r.isBlank()).limit(3).toList();
+
+        LinkView airline = airlineFor(o, airlines, obs);
+        LinkView google = o.bookingLinks() == null ? null
+                : links.all(o.bookingLinks()).stream().filter(FlightView::isGoogle).findFirst().orElse(null);
+        if (google == null) {
+            google = sectionGoogle;
+        }
+        List<LinkView> booking = links.all(o.bookingLinks());
+        LinkView tableLink = !booking.isEmpty() ? booking.get(0) : google;
+
+        String labels = o.labels() == null || o.labels().isEmpty()
+                ? (o.label() == null ? "" : Fmt.humanize(o.label()))
+                : String.join(", ", o.labels().stream().filter(Objects::nonNull).map(Fmt::humanize).toList());
+
+        return new Row(o, o.id(), labels, o.carriers() == null ? "" : String.join(", ", o.carriers().stream().filter(Objects::nonNull).toList()),
+                o.viaIata() == null || o.viaIata().isEmpty() ? "" : String.join(", ", o.viaIata().stream().filter(Objects::nonNull).toList()),
+                stops, dur, layover, overnight, redEye, bags, price, range, hasPrice, hasPrice && !quoted, basis,
+                basisClass, sourceLine, o.comfortScore(),
+                o.comfortScore() == null ? "Comfort unknown" : "Comfort " + o.comfortScore() + "/100",
+                o.valueScore() == null ? "Value unknown" : "Value " + o.valueScore() + "/100", o.valueScore(),
+                facts, reasons, obs, airline, google, tableLink);
+    }
+
+    private static String yesNo(Boolean b) {
+        return b == null ? "unknown" : (b ? "Yes" : "No");
+    }
+
+    private static String bags(FlightOption o) {
+        if (o.checkedBagsIncluded() == null && o.cabinBagIncluded() == null) {
+            return "unknown";
+        }
+        String checked = o.checkedBagsIncluded() == null ? "checked unknown" : o.checkedBagsIncluded() + " checked";
+        String cabin = o.cabinBagIncluded() == null ? "cabin unknown" : (o.cabinBagIncluded() ? "cabin bag" : "no cabin bag");
+        return checked + ", " + cabin;
+    }
+
+    /** Matches an official airline link to an option by segment carrier name or by the host of a price source. */
+    private static LinkView airlineFor(FlightOption o, List<LinkView> airlines, List<Obs> obs) {
+        if (airlines.isEmpty()) {
+            return null;
+        }
+        Map<String, LinkView> byName = new LinkedHashMap<>();
+        for (LinkView a : airlines) {
+            byName.putIfAbsent(a.label().toLowerCase(Locale.ROOT), a);
+        }
+        List<FlightSegment> segs = new ArrayList<>();
+        if (o.outbound() != null) {
+            segs.addAll(o.outbound());
+        }
+        if (o.inbound() != null) {
+            segs.addAll(o.inbound());
+        }
+        for (FlightSegment s : segs) {
+            if (s != null && s.carrierName() != null && byName.containsKey(s.carrierName().toLowerCase(Locale.ROOT))) {
+                return byName.get(s.carrierName().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (Obs ob : obs) {
+            if (ob.domain() == null) {
+                continue;
+            }
+            for (LinkView a : airlines) {
+                if (bare(a.domain()).equals(bare(ob.domain()))) {
+                    return a;
+                }
+            }
+        }
+        return null;
+    }
+
+}

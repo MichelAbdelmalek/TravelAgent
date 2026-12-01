@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(title, content, scripts)">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="description" content="TravelAgent plans visas, flights, hotels, itinerary, food and budget for your trip."/>
+  <title th:replace="${title}">TravelAgent</title>
+  <link rel="icon" href="data:,"/>
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}"/>
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap-icons/font/bootstrap-icons.min.css}"/>
+  <link rel="stylesheet" th:href="@{/css/app.css}"/>
+  <script th:src="@{/js/boot.js}"></script>
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <a class="visually-hidden-focusable skip-link" href="#main">Skip to main content</a>
+
+  <nav class="navbar navbar-expand-md navbar-dark ta-navbar" aria-label="Main navigation">
+    <div class="container">
+      <a class="navbar-brand fw-semibold" th:href="@{/}"><i class="bi bi-airplane-engines-fill me-2" aria-hidden="true"></i>TravelAgent</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+              aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="mainNav">
+        <ul class="navbar-nav me-auto mb-2 mb-md-0">
+          <li class="nav-item"><a class="nav-link" th:href="@{/plan/new}">Plan a trip</a></li>
+          <li class="nav-item"><a class="nav-link" th:href="@{/privacy}">Privacy</a></li>
+          <li class="nav-item"><a class="nav-link" th:href="@{/disclaimer}">Disclaimer</a></li>
+        </ul>
+        <form th:if="${authEnabled}" th:action="@{/logout}" method="post" class="d-flex">
+          <button class="btn btn-outline-light btn-sm" type="submit"><i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>Sign out</button>
+        </form>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main" th:replace="${content}" tabindex="-1">
+    <p>Page content goes here.</p>
+  </main>
+
+  <footer class="ta-footer mt-auto py-4">
+    <div class="container small">
+      <p class="mb-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>
+        <strong>Informational only.</strong>
+        TravelAgent is not legal or immigration advice. Visa rules, fees, prices and availability change often;
+        always verify on the official sites linked. Prices are indicative.</p>
+      <p class="mb-0">
+        <a th:href="@{/privacy}">Privacy</a> &#183; <a th:href="@{/disclaimer}">Disclaimer</a>
+      </p>
+    </div>
+  </footer>
+
+  <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+  <th:block th:replace="${scripts}"></th:block>
+</body>
+</html>

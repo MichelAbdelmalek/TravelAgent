@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main}, ~{})}">
+<head>
+  <title>Disclaimer - TravelAgent</title>
+</head>
+<body>
+<main id="main" class="container py-5" tabindex="-1">
+  <h1 class="h2 mb-4">Disclaimer</h1>
+  <div class="row"><div class="col-lg-8">
+    <div class="alert alert-warning" role="alert">
+      <strong>Not legal or immigration advice.</strong> Verify all visa requirements on the official sites linked before applying.
+      Apply only through official government portals or authorized providers, and never pay unofficial sites.
+    </div>
+    <p>TravelAgent uses AI language models. Open models in particular can produce outdated, incomplete or wrong
+      statements about visa rules, fees, processing times, prices, opening hours and links. We reduce this risk by
+      checking that links come from real search results, classifying domains as official or not, and marking links we
+      could not verify, but we cannot eliminate it.</p>
+    <p>Prices are indicative and availability changes constantly. Flight and hotel links lead to third-party sites that we do not control.
+      Place data may come from third parties and carry their own attribution requirements.</p>
+    <p>You are responsible for checking entry requirements, passport validity, health requirements and booking terms before you travel.</p>
+  </div></div>
+</main>
+</body>
+</html>

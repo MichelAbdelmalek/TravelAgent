@@ -1,0 +1,19 @@
+# Use an Ollama (or any OpenAI-compatible server) running on the HOST. Recommended on macOS:
+# Docker Desktop has no GPU passthrough, so run Ollama natively for Apple-Silicon Metal acceleration.
+#
+#   1. Install Ollama on the host and make it reachable from containers:
+#        OLLAMA_HOST=0.0.0.0:11434 ollama serve          (binding to 0.0.0.0 exposes it on your LAN: use a firewall)
+#   2. Pull the models on the host:  ollama pull qwen3:4b-instruct-2507-q4_K_M
+#   3. docker compose -f docker-compose.yml -f docker-compose.host-llm.yml up --build -d     (make up-hostllm)
+#
+# The in-compose `ollama` and `ollama-init` services are moved to a profile that is never enabled.
+services:
+  ollama:
+    profiles: ["disabled"]
+  ollama-init:
+    profiles: ["disabled"]
+  agent:
+    environment:
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

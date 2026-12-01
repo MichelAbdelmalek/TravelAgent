@@ -1,0 +1,392 @@
+"""Flight specialist.
+
+Two paths:
+* `FlightAgent.build_deterministic` (PIPELINE_MODE hybrid/deterministic): fixed research pipeline, server-side
+  normalization, scoring, picks and labels. No LLM. Prices are always UNVERIFIED research, never quotes.
+* `FlightAgent.run` (agentic): the LLM flow, plus the `research_flight_prices` tool; `finalize` still scores.
+"""
+
+from __future__ import annotations
+
+import logging
+from decimal import Decimal
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from app.agents.base import AgentContext, BaseSpecialist, SpecialistResult, assign_ids, base_payload
+from app.agents.trace import RunTrace
+from app.models.brief import TripBrief
+from app.models.common import AgentName, DataSource, LinkKind, Section, Severity, Warning_
+from app.models.request import PlanRequest
+from app.models.sections import FlightOption, FlightPicks, FlightResearch, FlightSection, PriceBasis
+from app.orchestration.fallbacks import flight_links, flight_search_params, is_iata
+from app.services import flight_data as fd
+from app.services.cache import ResultCache
+from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
+from app.services.link_policy import make_link, process_links
+from app.tools.flight_research import FlightResearchResult, ResearchRequest, research_flights
+from app.tools.registry import ToolSpec, truncate, wrap_data
+
+logger = logging.getLogger(__name__)
+
+MAX_OPTIONS = 8
+MAX_AIRLINE_LINKS = 6
+PRICE_DISCLAIMER = (
+    "Prices come from public web pages and search snippets. They are not live quotes and may be "
+    "outdated or wrong. Confirm on the airline or booking site."
+)
+NO_DATA_NOTE = (
+    "No flight prices or schedules could be found for this route. Compare fares on the search links below."
+)
+# LLM-reported prices must sit within this band around what research actually observed.
+_PRICE_BAND = Decimal("0.25")
+
+
+class ResearchPricesIn(BaseModel):
+    """Arguments of `research_flight_prices`. Airports and month default to the trip; nothing personal."""
+
+    origin_iata: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$", description="Origin airport IATA (default: trip origin)")
+    dest_iata: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$", description="Destination airport IATA (default: trip arrival)")
+
+
+def _airport_for_city(city: str | None, country: str | None) -> str | None:
+    """First (listed = main) bundled airport in this city and country. Used only when the brief lacks an IATA code."""
+    if not city or not country:
+        return None
+    for a in fd.load_airports().values():
+        if a.country.upper() == country.upper() and a.city.casefold() == city.strip().casefold():
+            return a.iata
+    return None
+
+
+def _with_airports(brief: TripBrief) -> TripBrief:
+    """Fill missing arrival/departure IATA from the bundled airport list (deep links need IATA codes for all engines)."""
+    upd: dict[str, str] = {}
+    first, last = brief.city_plan[0], brief.city_plan[-1]
+    if not brief.arrival_airport_iata and not first.airport_iata:
+        a = _airport_for_city(first.city, first.country)
+        if a:
+            upd["arrival_airport_iata"] = a
+    if not brief.departure_airport_iata and not last.airport_iata:
+        a = _airport_for_city(last.city, last.country)
+        if a:
+            upd["departure_airport_iata"] = a
+    return brief.model_copy(update=upd) if upd else brief
+
+
+def _carrier_codes(options: list[FlightOption]) -> list[str]:
+    seen: list[str] = []
+    for o in options:
+        codes = [*o.carriers, *(s.carrier_code for s in (*o.outbound, *o.inbound) if s.carrier_code)]
+        for c in codes:
+            c = c.strip().upper()
+            if c and c not in seen:
+                seen.append(c)
+    return seen
+
+
+class FlightAgent(BaseSpecialist):
+    section = Section.FLIGHTS
+    agent_name = AgentName.FLIGHTS
+    prompt_file = "flights.md"
+    prompt_version = "2"
+    submit_tool_name = "submit_flights"
+    output_model = FlightSection
+    role = "the Flight Specialist"
+    max_searches = 3  # only used when Amadeus is disabled
+    max_fetches = 0
+
+    def __init__(self, ctx: AgentContext) -> None:
+        super().__init__(ctx)
+        self._research_holder: list[FlightResearchResult] = []
+        self._pref_warnings: list[Warning_] = []
+
+    def tools(self, req: PlanRequest, brief: TripBrief) -> list[ToolSpec]:
+        tools = self.provider_tools(["amadeus_location_search", "amadeus_flight_offers"])
+        tools += self.link_tools(["build_flight_search_links"])
+        if self.ctx.amadeus is None:
+            tools += self.web_tools()
+        if self.ctx.settings.flight_research_enabled:
+            tools.append(self._research_tool(req, brief))
+        return tools
+
+    # ---- agentic: research tool -------------------------------------------------------------------
+    def _research_request(self, req: PlanRequest, brief: TripBrief, origin: str | None = None, dest: str | None = None) -> ResearchRequest | None:
+        """PII-free: IATA codes, month and cabin only. None when the airports are not usable."""
+        o = (origin or brief.origin_iata or req.origin.airport_iata or "").upper()
+        first = brief.city_plan[0]
+        d = (dest or brief.arrival_airport_iata or first.airport_iata or _airport_for_city(first.city, first.country) or "").upper()
+        if not (is_iata(o) and is_iata(d)) or o == d:
+            return None
+        ret = brief.departure_airport_iata or brief.city_plan[-1].airport_iata
+        open_jaw = bool(ret and ret.upper() != d and is_iata(ret) and dest is None)
+        return ResearchRequest(
+            origin_iata=o,
+            dest_iata=d,
+            month=brief.resolved_dates.start_date.strftime("%Y-%m"),
+            cabin=req.preferences.flights.cabin_class.value,
+            return_origin_iata=ret.upper() if open_jaw and ret else None,
+            round_trip=True,
+            target_currency=req.budget.currency,
+        )
+
+    def _research_tool(self, req: PlanRequest, brief: TripBrief) -> ToolSpec:
+        holder = self._research_holder
+        used = {"n": 0}
+
+        async def handler(args: ResearchPricesIn) -> dict[str, Any]:
+            if used["n"] >= 1:
+                return {"error": "research_flight_prices may be called once per run"}
+            used["n"] += 1
+            rr = self._research_request(req, brief, args.origin_iata, args.dest_iata)
+            if rr is None:
+                return {"error": "unusable airports"}
+            res = await self._research(rr)
+            holder.append(res)
+            obs = [
+                {
+                    "amount": str(o.amount.amount),
+                    "currency": o.amount.currency,
+                    "converted": f"{o.amount_converted.amount} {o.amount_converted.currency}" if o.amount_converted else None,
+                    "trip_kind": o.trip_kind.value,
+                    "scope": o.scope.value,
+                    "url": o.source.url,
+                    "title": o.source.title,
+                    "outlier": o.outlier,
+                    "context": truncate(o.context, 160),
+                }
+                for o in res.observations[:20]
+            ]
+            return wrap_data(
+                {
+                    "observations": obs,
+                    "carriers_seen": _carrier_codes(res.options),
+                    "nonstop_carriers": res.route_facts.nonstop_carriers,
+                    "note": res.research.note,
+                },
+                caveat="Unverified research from public pages. Never present these as quotes or invent other prices.",
+            )
+
+        return ToolSpec(
+            name="research_flight_prices",
+            description=(
+                "Research typical fares on official airline pages and search snippets for the trip route and month. "
+                "Returns UNVERIFIED observed prices with their source URLs, or nothing. Call at most once."
+            ),
+            input_model=ResearchPricesIn,
+            handler=handler,
+            progress="Researching flight prices",
+        )
+
+    async def _research(self, rr: ResearchRequest, *, fx: Any = None, cache: ResultCache | None = None, trace: RunTrace | None = None) -> FlightResearchResult:
+        try:
+            return await research_flights(rr, web=self.ctx.web, settings=self.ctx.settings, cache=cache, fx=fx, trace=trace)
+        except Exception:  # noqa: BLE001 - research must never fail the section
+            logger.warning("flight_research_failed", extra={"event": "flight_research_failed", "agent": "FLIGHTS"})
+            return FlightResearchResult(missing=["research_failed"])
+
+    # ---- deterministic (hybrid / deterministic pipeline) ------------------------------------------
+    async def build_deterministic(
+        self,
+        req: PlanRequest,
+        brief: TripBrief,
+        *,
+        fx: Any = None,
+        cache: ResultCache | None = None,
+        progress: Any = None,
+    ) -> SpecialistResult:
+        """Research, normalize, score, pick and finalize without any LLM call."""
+        trace = RunTrace()
+        brief = _with_airports(brief)
+        if progress:
+            progress("Researching flight prices")
+        rr = self._research_request(req, brief)
+        res = await self._research(rr, fx=fx, cache=cache, trace=trace) if rr else FlightResearchResult(missing=["airport_unknown"])
+        for u in res.urls:
+            trace.add_url(u)
+        trace.web_searches = res.research.searches_run
+        trace.web_fetches = res.research.pages_checked
+        draft = FlightSection(options=[o.model_copy(deep=True) for o in res.options[:MAX_OPTIONS]])
+        draft.research = res.research
+        draft.route_facts = res.route_facts
+        section = self._finish(draft, trace, req, brief, price_observed=res.research.observations > 0)
+        warnings = process_links(section, trace.seen_urls, self.ctx.official)
+        warnings += self._pref_warnings
+        return SpecialistResult(section_model=section, trace=trace, warnings=warnings)
+
+    def prompt_values(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any]:
+        return {"max_searches": 0 if self.ctx.amadeus is not None else min(3, self.ctx.settings.max_web_searches_per_agent)}
+
+    def payload(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any]:
+        p = base_payload(req, brief)
+        p["origin_iata"] = brief.origin_iata or req.origin.airport_iata
+        p["arrival_airport_iata"] = brief.arrival_airport_iata
+        p["departure_airport_iata"] = brief.departure_airport_iata
+        p["flight_preferences"] = req.preferences.flights.model_dump(mode="json")
+        return p
+
+    def notes(self, req: PlanRequest) -> list[str]:
+        return [req.preferences.notes] if req.preferences.notes else []
+
+    def cache_inputs(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any] | None:
+        sp = flight_search_params(req, brief)
+        return {"params": sp.model_dump(mode="json"), "prefs": req.preferences.flights.model_dump(mode="json"), "cur": req.budget.currency}
+
+    def finalize(self, draft: BaseModel, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> BaseModel:
+        assert isinstance(draft, FlightSection)
+        holder = getattr(self, "_research_holder", [])
+        research = holder[0] if holder else None
+        quoted = bool(trace.tool_counts.get("amadeus_flight_offers"))
+        if research is not None:
+            draft.research = research.research
+            draft.route_facts = research.route_facts
+        if not quoted:
+            self._guard_llm_prices(draft, research, req.budget.currency, max(1, brief.party.adults + brief.party.children))
+        return self._finish(draft, trace, req, brief, price_observed=bool(research and research.research.observations), quoted=quoted)
+
+    def _guard_llm_prices(self, draft: FlightSection, research: FlightResearchResult | None, currency: str, paying: int) -> None:
+        """The LLM never invents prices: keep one only if research observed a figure near it."""
+        seen: list[Decimal] = []
+        if research is not None:
+            for ob in research.observations:
+                if ob.outlier:
+                    continue
+                m = ob.amount_converted or (ob.amount if ob.amount.currency == currency else None)
+                if m is not None and m.amount > 0:
+                    seen.append(Decimal(m.amount))
+        for o in draft.options:
+            o.price_observations = []  # server-only; never trust model-supplied observations
+            o.price_basis = PriceBasis.OBSERVED_UNVERIFIED
+            if o.price is None:
+                continue
+            ok = False
+            if seen and o.price.currency == currency:
+                amt = Decimal(o.price.amount)
+                if o.price_scope.value == "TOTAL_ALL_TRAVELERS":
+                    amt = amt / max(1, paying)  # observed figures are per person
+                lo, hi = min(seen), max(seen)
+                ok = lo * (1 - _PRICE_BAND) <= amt <= hi * (1 + _PRICE_BAND)
+            if not ok:
+                o.price = None
+                o.price_low = o.price_high = None
+
+    def _finish(
+        self,
+        draft: FlightSection,
+        trace: RunTrace,
+        req: PlanRequest,
+        brief: TripBrief,
+        *,
+        price_observed: bool,
+        quoted: bool = False,
+    ) -> FlightSection:
+        self._pref_warnings = []
+        brief = _with_airports(brief)
+        s = self.ctx.settings
+        if quoted:
+            draft.data_source = DataSource.AMADEUS
+        elif price_observed or trace.web_searches:
+            draft.data_source = DataSource.WEB_SEARCH
+        else:
+            draft.data_source = DataSource.DEEP_LINKS_ONLY
+        draft.search_params = flight_search_params(req, brief)  # deterministic, authoritative
+        draft.options = draft.options[:MAX_OPTIONS]
+        assign_ids(draft.options, "f")
+
+        links = flight_links(req, brief, self.ctx.official)
+        for link in links:
+            trace.add_url(link.url)
+        if not draft.search_links:
+            draft.search_links = list(links)
+        for opt in draft.options:
+            opt.price_is_indicative = True
+            if not opt.booking_links:
+                opt.booking_links = list(links[:1])
+            for ln in opt.booking_links:
+                if ln.from_tool:  # server-built links only; model-supplied ones go through provenance
+                    trace.add_url(ln.url)
+            for ob in opt.price_observations:
+                trace.add_url(ob.source.url)
+
+        # --- server-side scoring, picks, labels
+        paying = max(1, brief.party.adults + brief.party.children)
+        facts = draft.route_facts
+        dest = brief.arrival_airport_iata or brief.city_plan[0].airport_iata
+        origin = brief.origin_iata or req.origin.airport_iata
+        ao, ad = fd.get_airport(origin), fd.get_airport(dest)
+        scored = score_flights(
+            draft.options,
+            req.preferences.flights,
+            cfg=ScoringConfig.from_settings(s),
+            paying_travelers=paying,
+            nonstop_estimate=facts.nonstop_estimate_minutes if facts else None,
+            domestic=bool(ao and ad and ao.country == ad.country),
+        )
+        draft.options = scored.options
+        draft.picks = scored.picks
+        draft.scoring = scored.scoring
+        for w in scored.warnings:
+            msg = (
+                "Not enough flight details to pick the most comfortable option."
+                if w == WARN_COMFORT_NOT_DETERMINED
+                else "No flight option matches all flight preferences; showing all options."
+            )
+            self._pref_warnings.append(Warning_(severity=Severity.INFO, code=w, message=msg))
+
+        # --- official airline sites (COMMERCIAL, builder links)
+        codes = _carrier_codes(draft.options) or list(facts.nonstop_carriers if facts else [])
+        draft.airline_links = []
+        for code in codes:
+            a = fd.get_airline(code)
+            if a is None or not a.domains:
+                continue
+            alink = make_link(f"https://{a.domains[0]}/", f"{a.name} official site (check fare and bag rules)", LinkKind.OFFICIAL, self.ctx.official)
+            if alink is not None and all(x.url != alink.url for x in draft.airline_links):
+                draft.airline_links.append(alink)
+                trace.add_url(alink.url)
+            if len(draft.airline_links) >= MAX_AIRLINE_LINKS:
+                break
+
+        # --- honest labelling: unverified research, or a clear no-data note
+        research = draft.research or FlightResearch()
+        note = research.note.strip()
+        has_price = any(o.price is not None for o in draft.options)
+        if not draft.options:
+            note = f"{note} {NO_DATA_NOTE}".strip()
+        elif not has_price:
+            note = f"{note} No prices were found; compare fares on the engines below.".strip()
+        if has_price and not quoted:
+            note = f"{note} {PRICE_DISCLAIMER}".strip()
+        draft.research = research.model_copy(update={"note": note})
+        tips = [t for t in draft.tips if t]
+        if has_price and not quoted:
+            tips.insert(0, "Prices shown are unverified research, not quotes.")
+        elif not draft.options:
+            tips.insert(0, NO_DATA_NOTE)
+        tips += [t for t in _BASE_TIPS if t not in tips]
+        draft.tips = tips[:8]
+        draft.picks_summary = _deterministic_summary(draft)
+        return draft
+
+
+_BASE_TIPS = [
+    "Check checked-baggage rules on the airline site; fares often exclude bags.",
+    "Fares usually move most 2 to 4 months before departure; compare several engines.",
+]
+
+
+def _deterministic_summary(draft: FlightSection) -> str | None:
+    picks = draft.picks or FlightPicks()
+    by_id = {o.id: o for o in draft.options}
+    parts: list[str] = []
+    for label, pid in (("Cheapest seen", picks.cheapest_id), ("Best value", picks.best_value_id), ("Most comfortable", picks.most_comfortable_id)):
+        o = by_id.get(pid) if pid else None
+        if o is None:
+            continue
+        who = ", ".join(o.carriers) or "route strategy"
+        price = f" around {o.price.amount} {o.price.currency} (unverified)" if o.price else ""
+        parts.append(f"{label}: {who}{price}.")
+    if not parts:
+        return None
+    return " ".join(parts)[:600]

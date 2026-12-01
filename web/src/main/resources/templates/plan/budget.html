@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content" th:with="b=${plan.budget()}">
+  <th:block th:replace="~{fragments/section-status :: banner('BUDGET')}"></th:block>
+  <div th:if="${b == null}" class="alert alert-secondary">No budget breakdown is available for this plan.</div>
+
+  <th:block th:if="${b != null}">
+    <div class="alert alert-warning budget-incomplete" role="alert" th:if="${ai.isIncomplete(b) or ai.hasNotEstimated(b)}">
+      <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+      <strong th:if="${ai.isIncomplete(b)}">Incomplete budget.</strong>
+      <strong th:unless="${ai.isIncomplete(b)}">Some costs are missing.</strong>
+      <span>Some costs could not be estimated, so the total is lower than the real cost. The difference below is not a saving.</span>
+      <div class="mt-2" th:if="${ai.hasNotEstimated(b)}">
+        <div class="fw-semibold small">Not estimated:</div>
+        <ul class="mb-0 small not-estimated">
+          <li th:each="c : ${ai.notEstimated(b)}"><strong th:text="${fmt.label(c)}">Local transport</strong> <span>- no estimate was possible from the data available</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="card section-card h-100"><div class="card-body">
+          <div class="small text-body-secondary">Your budget</div>
+          <div class="fs-4 fw-semibold" th:text="${fmt.money(b.budgetTotal())}">USD 9,000</div>
+          <div class="small text-body-secondary" th:if="${b.userBudget() != null and b.userBudget().scope() != null}"
+               th:text="${fmt.label(b.userBudget().scope())} + (${b.travelersCount() != null} ? ' &#183; ' + ${b.travelersCount()} + ' travelers' : '')">Total</div>
+        </div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card section-card h-100"><div class="card-body">
+          <div class="small text-body-secondary">Estimated (in your budget scope)</div>
+          <div class="fs-4 fw-semibold" th:text="${fmt.money(b.totalInScope())}">USD 7,480</div>
+          <div class="small text-body-secondary" th:text="'All items: ' + ${fmt.money(b.totalEstimated())}">All items</div>
+        </div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card section-card h-100"><div class="card-body">
+          <div class="small text-body-secondary" th:text="${b.status() == 'OVER'} ? 'Over budget by' : (${ai.isIncomplete(b)} ? 'Difference so far (not a saving)' : 'Left over')">Left over</div>
+          <div class="fs-4 fw-semibold" th:text="${fmt.money(b.difference())}">USD 1,520</div>
+          <span class="badge status-badge" th:if="${b.status() != null}" th:classappend="${fmt.badge(b.status())}" th:text="${fmt.label(b.status())}">Under</span>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="mb-4" th:if="${b.totalInScope() != null and b.budgetTotal() != null}">
+      <div class="d-flex justify-content-between small">
+        <span th:text="${ai.isIncomplete(b)} ? 'Share of budget used (partial, costs missing)' : 'Share of budget used'">Share of budget used</span><span th:text="${fmt.percent(b.totalInScope(), b.budgetTotal())} + '%'">83%</span>
+      </div>
+      <div class="progress pct-bar" role="progressbar" aria-label="Share of budget used" aria-valuemin="0" aria-valuemax="100"
+           th:attr="aria-valuenow=${fmt.percent(b.totalInScope(), b.budgetTotal())}">
+        <div class="progress-bar" th:classappend="${b.status() == 'OVER'} ? 'bg-danger' : (${b.status() == 'WITHIN'} ? 'bg-warning' : (${b.status() == 'UNDER'} ? 'bg-success' : 'bg-secondary'))"
+             th:attr="data-pct=${fmt.percent(b.totalInScope(), b.budgetTotal())}"></div>
+      </div>
+    </div>
+
+    <div class="table-responsive mb-4">
+      <table class="table table-sm align-middle">
+        <thead><tr>
+          <th scope="col">Category</th><th scope="col">Details</th><th scope="col" class="text-end">Amount</th>
+          <th scope="col">Basis</th><th scope="col">In your budget</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="l : ${b.lines()}" th:classappend="${l.inScope() != null and !l.inScope()} ? 'text-body-secondary'">
+            <td class="fw-semibold" th:text="${fmt.label(l.category())}">Flights</td>
+            <td>
+              <span th:text="${l.description()}">Best-value option</span>
+              <span class="badge text-bg-warning rough-badge" th:if="${ai.isRough(l)}">Rough estimate</span>
+            </td>
+            <td class="text-end text-nowrap" th:text="${fmt.money(l.amount())}">USD 1,420</td>
+            <td><span class="badge" th:if="${l.basis() != null}" th:classappend="${fmt.badge(l.basis())}" th:text="${fmt.label(l.basis())}">Quoted</span></td>
+            <td>
+              <i class="bi" th:classappend="${l.inScope() == null or l.inScope()} ? 'bi-check-circle-fill text-success' : 'bi-dash-circle text-secondary'" aria-hidden="true"></i>
+              <span class="visually-hidden" th:text="${l.inScope() == null or l.inScope()} ? 'Yes' : 'No'">Yes</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6" th:if="${fmt.notEmpty(b.fxRatesUsed())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-currency-exchange" aria-hidden="true"></i>Exchange rates used</h3>
+          <ul class="small mb-0">
+            <li th:each="r : ${b.fxRatesUsed()}">
+              <span th:text="'1 ' + ${r.from()} + ' = ' + ${fmt.number(r.rate())} + ' ' + ${r.to()}">1 EUR = 1.08 USD</span>
+              <span class="text-body-secondary" th:if="${r.source() != null}" th:text="'(' + ${r.source()} + (${r.asOf() != null} ? ', ' + ${r.asOf()} : '') + ')'">(source)</span>
+            </li>
+          </ul>
+        </div></div>
+      </div>
+      <div class="col-md-6" th:if="${fmt.notEmpty(b.savingsTips())}">
+        <div class="card section-card h-100"><div class="card-body">
+          <h3 class="h6 section-title"><i class="bi bi-piggy-bank" aria-hidden="true"></i>Ways to save</h3>
+          <ul class="small mb-0"><li th:each="t : ${b.savingsTips()}" th:text="${t}">Tip</li></ul>
+        </div></div>
+      </div>
+    </div>
+    <p class="small text-body-secondary mt-3">Quoted amounts come from live provider data; estimated amounts are approximations. Actual costs will differ.</p>
+  </th:block>
+</div>
+</body>
+</html>

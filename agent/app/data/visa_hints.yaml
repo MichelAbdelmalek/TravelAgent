@@ -1,0 +1,16 @@
+# Hints, not authoritative. Used for the Schengen main-destination computation and fallback portals.
+schengen_members: [AT, BE, BG, HR, CZ, DK, EE, FI, FR, DE, GR, HU, IS, IT, LV, LI, LT, LU, MT, NL, NO, PL, PT, RO, SK, SI, ES, SE, CH]
+countries:
+  FR: { schengen: true, official_portal: "https://france-visas.gouv.fr/" }
+  DE: { schengen: true, official_portal: "https://www.auswaertiges-amt.de/en/visa-service" }
+  IT: { schengen: true, official_portal: "https://vistoperitalia.esteri.it/" }
+  ES: { schengen: true, official_portal: "https://www.exteriores.gob.es/" }
+  NL: { schengen: true, official_portal: "https://www.netherlandsworldwide.nl/" }
+  CH: { schengen: true, official_portal: "https://www.sem.admin.ch/" }
+  GB: { schengen: false, official_portal: "https://www.gov.uk/check-uk-visa" }
+  US: { schengen: false, official_portal: "https://travel.state.gov/" }
+  CA: { schengen: false, official_portal: "https://www.canada.ca/en/immigration-refugees-citizenship.html" }
+  AU: { schengen: false, official_portal: "https://immi.homeaffairs.gov.au/" }
+  JP: { schengen: false, official_portal: "https://www.mofa.go.jp/j_info/visit/visa/" }
+  TR: { schengen: false, official_portal: "https://www.evisa.gov.tr/" }
+  IN: { schengen: false, official_portal: "https://indianvisaonline.gov.in/" }

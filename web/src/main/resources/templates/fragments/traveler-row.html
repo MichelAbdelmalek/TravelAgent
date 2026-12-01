@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+  Traveler row. Parameters: i = row index (an integer, or the literal '__i__' inside <template>),
+  t = TravelerForm or null, tpl = true when rendering the JS clone template (no validation lookups).
+  Uses plain name attributes (travelers[i].field) so JS can clone and re-index rows.
+*/-->
+<div th:fragment="row(i, t, tpl)" class="card traveler-row shadow-sm" data-traveler-row="data-traveler-row">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h3 class="h6 mb-0 traveler-title"><i class="bi bi-person-circle me-2" aria-hidden="true"></i><span>Traveler</span> <span class="traveler-number" th:text="${tpl} ? '' : ${i + 1}">1</span></h3>
+      <button type="submit" class="btn btn-sm btn-outline-danger" name="removeTraveler" th:value="${i}"
+              th:formaction="@{/plan/new}" formnovalidate="formnovalidate" data-action="remove-traveler">
+        <i class="bi bi-trash me-1" aria-hidden="true"></i>Remove
+      </button>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label" th:for="|t${i}-fullName|">Full name <span class="text-danger" aria-hidden="true">*</span></label>
+        <input type="text" class="form-control" th:id="|t${i}-fullName|" th:name="|travelers[${i}].fullName|"
+               th:value="${t != null} ? ${t.fullName} : null" maxlength="100" autocomplete="off"
+               required="required" aria-describedby="name-hint"
+               th:classappend="${!tpl and #fields.hasErrors('travelers[' + i + '].fullName')} ? 'is-invalid'"/>
+        <div class="invalid-feedback" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].fullName')}"
+             th:errors="*{travelers[__${i}__].fullName}">Error</div>
+        <div class="form-text" id="name-hint">As shown on the passport. Stays on this server, never sent to the AI.</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label" th:for="|t${i}-passportExpiry|">Passport expiry date <span class="text-danger" aria-hidden="true">*</span></label>
+        <input type="date" class="form-control" th:id="|t${i}-passportExpiry|" th:name="|travelers[${i}].passportExpiry|"
+               th:value="${t != null and t.passportExpiry != null} ? ${t.passportExpiry} : null" required="required"
+               th:classappend="${!tpl and #fields.hasErrors('travelers[' + i + '].passportExpiry')} ? 'is-invalid'"/>
+        <div class="invalid-feedback" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].passportExpiry')}"
+             th:errors="*{travelers[__${i}__].passportExpiry}">Error</div>
+        <div class="form-text">Do not enter passport numbers.</div>
+      </div>
+
+      <fieldset class="col-12">
+        <legend class="form-label fs-6">Nationalities <span class="text-danger" aria-hidden="true">*</span>
+          <span class="text-body-secondary fw-normal small">(up to three; choose every passport this traveler holds)</span></legend>
+        <div class="row g-2">
+          <div class="col-md-4" th:each="slot : ${#numbers.sequence(0, 2)}">
+            <label class="visually-hidden" th:for="|t${i}-nat${slot}|" th:text="|Nationality ${slot + 1}|">Nationality</label>
+            <select class="form-select" th:id="|t${i}-nat${slot}|" th:name="|travelers[${i}].nationalities[${slot}]|"
+                    th:required="${slot == 0}">
+              <option value="" th:text="${slot == 0} ? 'Choose nationality' : 'Optional'">Choose</option>
+              <option th:each="c : ${ref.countries()}" th:value="${c.value()}" th:text="${c.label()}"
+                      th:selected="${t != null and t.nationalityAt(slot) == c.value()}">Country</option>
+            </select>
+          </div>
+        </div>
+        <div class="text-danger small mt-1" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].nationalities')}"
+             th:errors="*{travelers[__${i}__].nationalities}">Error</div>
+      </fieldset>
+
+      <div class="col-md-4">
+        <label class="form-label" th:for="|t${i}-dob|">Date of birth</label>
+        <input type="date" class="form-control" th:id="|t${i}-dob|" th:name="|travelers[${i}].dateOfBirth|"
+               th:value="${t != null and t.dateOfBirth != null} ? ${t.dateOfBirth} : null"
+               th:classappend="${!tpl and #fields.hasErrors('travelers[' + i + '].dateOfBirth')} ? 'is-invalid'"/>
+        <div class="invalid-feedback" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].dateOfBirth')}"
+             th:errors="*{travelers[__${i}__].dateOfBirth}">Error</div>
+        <div class="form-text">Used only to work out the age at departure.</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" th:for="|t${i}-ageGroup|">Or age group</label>
+        <select class="form-select" th:id="|t${i}-ageGroup|" th:name="|travelers[${i}].ageGroup|"
+                th:classappend="${!tpl and #fields.hasErrors('travelers[' + i + '].ageGroup')} ? 'is-invalid'">
+          <option value="">Choose if no date of birth</option>
+          <option th:each="o : ${ref.ageGroups()}" th:value="${o.value()}" th:text="${o.label()}"
+                  th:selected="${t != null and t.ageGroup != null and t.ageGroup.name() == o.value()}">Adult</option>
+        </select>
+        <div class="invalid-feedback" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].ageGroup')}"
+             th:errors="*{travelers[__${i}__].ageGroup}">Error</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" th:for="|t${i}-childAge|">Child age (0-17)</label>
+        <input type="number" class="form-control" min="0" max="17" th:id="|t${i}-childAge|" th:name="|travelers[${i}].childAge|"
+               th:value="${t != null and t.childAge != null} ? ${t.childAge} : null"
+               th:classappend="${!tpl and #fields.hasErrors('travelers[' + i + '].childAge')} ? 'is-invalid'"/>
+        <div class="invalid-feedback" th:if="${!tpl and #fields.hasErrors('travelers[' + i + '].childAge')}"
+             th:errors="*{travelers[__${i}__].childAge}">Error</div>
+        <div class="form-text">Needed for children and infants without a date of birth.</div>
+      </div>
+    </div>
+
+    <div class="mt-4">
+      <h4 class="h6"><i class="bi bi-stamp me-1" aria-hidden="true"></i>Prior visas and refusals <span class="text-body-secondary fw-normal small">(optional, up to 5)</span></h4>
+      <div class="vstack gap-2 prior-visas" data-visas="data-visas">
+        <th:block th:if="${!tpl and t != null}">
+          <th:block th:each="v, vs : ${t.priorVisas}">
+            <div th:replace="~{fragments/prior-visa-row :: row(${i}, ${vs.index}, ${v}, false)}"></div>
+          </th:block>
+        </th:block>
+      </div>
+      <button type="submit" class="btn btn-sm btn-outline-secondary mt-2" name="addVisa" th:value="${i}"
+              th:formaction="@{/plan/new}" formnovalidate="formnovalidate" data-action="add-visa">
+        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Add prior visa
+      </button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

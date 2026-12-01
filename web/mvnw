@@ -1,0 +1,75 @@
+#!/bin/sh
+# ----------------------------------------------------------------------------
+# Minimal script-only Maven Wrapper.
+# Reads .mvn/wrapper/maven-wrapper.properties, downloads the pinned Maven
+# distribution (https only, optional SHA-256 check) into ~/.m2/wrapper/dists
+# and runs it. If this file lacks the executable bit run: chmod +x mvnw
+# ----------------------------------------------------------------------------
+set -eu
+
+BASE_DIR=$(cd "$(dirname "$0")" && pwd -P)
+PROPS="$BASE_DIR/.mvn/wrapper/maven-wrapper.properties"
+
+DEFAULT_URL="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.zip"
+
+prop() {
+  if [ -f "$PROPS" ]; then
+    sed -n "s/^$1=//p" "$PROPS" | tail -n 1 | tr -d '\r'
+  fi
+}
+
+# The properties file is authoritative; the built-in default keeps the wrapper usable without it.
+DIST_URL=$(prop distributionUrl)
+DIST_URL="${DIST_URL:-$DEFAULT_URL}"
+DIST_SHA=$(prop distributionSha256Sum)
+
+case "$DIST_URL" in
+  https://*) ;;
+  *) echo "mvnw: distributionUrl must start with https://" >&2; exit 1 ;;
+esac
+
+DIST_NAME=$(basename "$DIST_URL" -bin.zip)
+URL_HASH=$(printf %s "$DIST_URL" | cksum | cut -d' ' -f1)
+USER_HOME="${MAVEN_USER_HOME:-${HOME:-/tmp}/.m2}"
+TARGET="$USER_HOME/wrapper/dists/$DIST_NAME/$URL_HASH"
+MVN_BIN="$TARGET/$DIST_NAME/bin/mvn"
+
+if [ ! -f "$MVN_BIN" ]; then
+  mkdir -p "$TARGET"
+  TMP=$(mktemp -d "$TARGET/dl.XXXXXX")
+  trap 'rm -rf "$TMP"' EXIT
+  echo "mvnw: downloading $DIST_URL" >&2
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL -o "$TMP/dist.zip" "$DIST_URL"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$TMP/dist.zip" "$DIST_URL"
+  else
+    echo "mvnw: neither curl nor wget is available" >&2
+    exit 1
+  fi
+  if [ -n "$DIST_SHA" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then
+      ACTUAL=$(sha256sum "$TMP/dist.zip" | cut -d' ' -f1)
+    else
+      ACTUAL=$(shasum -a 256 "$TMP/dist.zip" | cut -d' ' -f1)
+    fi
+    if [ "$ACTUAL" != "$DIST_SHA" ]; then
+      echo "mvnw: SHA-256 mismatch for downloaded Maven distribution" >&2
+      exit 1
+    fi
+  fi
+  mkdir -p "$TMP/x"
+  if command -v unzip >/dev/null 2>&1; then
+    (cd "$TMP/x" && unzip -q ../dist.zip)
+  elif command -v jar >/dev/null 2>&1; then
+    (cd "$TMP/x" && jar xf ../dist.zip)
+  else
+    echo "mvnw: neither unzip nor jar is available" >&2
+    exit 1
+  fi
+  rm -rf "$TARGET/$DIST_NAME"
+  mv "$TMP/x/$DIST_NAME" "$TARGET/$DIST_NAME"
+  chmod +x "$TARGET/$DIST_NAME/bin/mvn"
+fi
+
+exec "$MVN_BIN" "$@"

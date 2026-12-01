@@ -1,0 +1,324 @@
+"""SynthesizerAgent: compact JSON of all sections in, overview/checklist/assignments out (no tools)."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date
+from typing import Any
+
+from app.agents.base import AgentContext, _load_prompt, render_prompt
+from app.agents.runtime import extract_json
+from app.agents.trace import RunTrace
+from app.models.brief import TripBrief
+from app.models.common import AgentName, Warning_
+from app.models.request import PlanRequest
+from app.models.result import SynthesisDraft, SynthOverview
+from app.models.sections import (
+    BudgetSection,
+    DiningSection,
+    FlightSection,
+    HotelSection,
+    ItinerarySection,
+    VisaSection,
+)
+from app.orchestration.deadline import estimate_tokens
+from app.orchestration.fallbacks import country_name
+
+FLIGHTS_SUMMARY_MAX_CHARS = 600
+OVERVIEW_SUMMARY_MAX_CHARS = 900
+_MIN_TEXT_CHARS = 20
+
+_MD_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_URL_RE = re.compile(r"(?i)\b(?:https?|ftp)://\S+|\bwww\.\S+")
+_TLDS = "com|org|net|gov|edu|info|io|co|uk|fr|de|ae|it|es|nl|ch|us|ca|au|jp|tr|in|eu|app|travel|aero"
+_DOMAIN_RE = re.compile(rf"(?i)\b(?:[a-z0-9-]+\.)+(?:{_TLDS})\b(?:/\S*)?")
+_TAG_RE = re.compile(r"<[^>]{0,200}>")
+_MD_CHARS_RE = re.compile(r"[*_`#>|~]+")
+_SPACE_RE = re.compile(r"\s+")
+_NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def clean_llm_text(text: str | None, limit: int) -> str:
+    """Strip URLs, domains, HTML and markdown from model text and cap its length (output is rendered escaped)."""
+    if not text:
+        return ""
+    out = _MD_LINK_RE.sub(r"\1", text)
+    out = _URL_RE.sub("", out)
+    out = _DOMAIN_RE.sub("", out)
+    out = _TAG_RE.sub("", out)
+    out = _MD_CHARS_RE.sub("", out)
+    out = _SPACE_RE.sub(" ", out).strip().strip("\"'")
+    if len(out) > limit:
+        cut = out[:limit]
+        end = max(cut.rfind(". "), cut.rfind("."))
+        out = cut[: end + 1] if end >= limit // 2 else cut.rstrip()
+    return out
+
+
+def _int_parts(text: str) -> set[str]:
+    out = set()
+    for tok in _NUM_RE.findall(text):
+        whole = tok.replace(",", "").split(".")[0].lstrip("0") or "0"
+        out.add(whole)
+    return out
+
+
+def numbers_grounded(text: str, facts_json: str) -> bool:
+    """True if every number in `text` also appears (integer part) in the facts the model was given."""
+    return _int_parts(text) <= _int_parts(facts_json)
+
+
+def _safe(text: Any, limit: int = 160) -> str:
+    return clean_llm_text(str(text), limit)
+
+
+def _money(m: Any) -> dict[str, Any] | None:
+    return {"amount": str(m.amount), "currency": m.currency} if m is not None else None
+
+
+def flights_summary_payload(req: PlanRequest, flights: FlightSection) -> dict[str, Any]:
+    """Facts only (numbers, IATA/airline codes, enum values, server reason strings). No URLs, no page text."""
+    by_id = {o.id: o for o in flights.options}
+    picks = flights.picks
+
+    def facts(pid: str | None) -> dict[str, Any] | None:
+        o = by_id.get(pid) if pid else None
+        if o is None:
+            return None
+        return {
+            "carriers": list(o.carriers)[:4],
+            "price": _money(o.price),
+            "price_scope": o.price_scope.value,
+            "stops": o.stops,
+            "duration_minutes": o.total_duration_minutes,
+            "value_score": o.value_score,
+            "comfort_score": o.comfort_score,
+            "price_score": o.price_score,
+            "duration_score": o.duration_score,
+            "comfort_confidence": o.comfort_confidence.value,
+            "red_eye": o.red_eye,
+            "overnight_layover": o.overnight_layover,
+            "self_transfer": o.self_transfer,
+            "reasons": [r for r in (_safe(x) for x in o.reasons[:3]) if r],
+        }
+
+    sp = flights.search_params
+    rf = flights.route_facts
+    return {
+        "currency": req.budget.currency,
+        "route": {"from": sp.origin_iata if sp else None, "to": sp.destination_iata if sp else None},
+        "price_status": "unverified research estimates, not quotes",
+        "picks": {
+            "cheapest": facts(picks.cheapest_id if picks else None),
+            "best_value": facts(picks.best_value_id if picks else None),
+            "most_comfortable": facts(picks.most_comfortable_id if picks else None),
+        },
+        "route_facts": {"distance_km": rf.distance_km, "nonstop_estimate_minutes": rf.nonstop_estimate_minutes} if rf else None,
+    }
+
+
+def synth_payload_compact(
+    req: PlanRequest,
+    brief: TripBrief,
+    *,
+    visa: VisaSection | None,
+    flights: FlightSection | None,
+    hotels: HotelSection | None,
+    itinerary: ItinerarySection | None,
+    dining: DiningSection | None,
+    budget: BudgetSection | None,
+    warnings: list[Warning_],
+    max_tokens: int,
+) -> dict[str, Any]:
+    """Numbers, codes and server-generated reason strings only. Never fetched page text or URLs.
+
+    The result is capped to `max_tokens` (chars/3.5 heuristic) by dropping the least important parts.
+    """
+    rd = brief.resolved_dates
+    out: dict[str, Any] = {
+        "today": date.today().isoformat(),
+        "destination": _safe(country_name(req.destination.country), 60),
+        "dates": {"start": rd.start_date.isoformat(), "end": rd.end_date.isoformat(), "nights": rd.nights},
+        "cities": [{"city": _safe(c.city, 40), "nights": c.nights} for c in brief.city_plan][:8],
+        "party": brief.party.model_dump(mode="json", exclude={"children_ages"}),
+        "currency": req.budget.currency,
+    }
+    if visa:
+        out["visa"] = {
+            "requirements": sorted({t.requirement.value for t in visa.per_traveler}),
+            "note": "Not determined automatically; the traveler must verify at the official source.",
+        }
+    if flights:
+        out["flights"] = flights_summary_payload(req, flights)
+    if budget:
+        out["budget"] = {
+            "status": budget.status.value if budget.status else None,
+            "total_in_scope": _money(budget.total_in_scope),
+            "budget_total": _money(budget.budget_total),
+            "difference": _money(budget.difference),
+        }
+    if hotels:
+        out["hotel_cities"] = [_safe(s.city, 40) for s in hotels.city_stays][:8]
+    if itinerary:
+        out["itinerary_days"] = [{"day": d.day_number, "city": _safe(d.city, 40)} for d in itinerary.days][:14]
+    if dining:
+        out["restaurant_count"] = len(dining.restaurants)
+    out["warnings"] = [
+        {"code": _safe(w.code, 40), "severity": w.severity.value, "message": _safe(w.message, 140)} for w in warnings
+    ][:8]
+
+    def too_big() -> bool:
+        return estimate_tokens(json.dumps(out, ensure_ascii=False, default=str)) > max_tokens
+
+    for key in ("warnings", "itinerary_days", "restaurant_count", "hotel_cities", "cities"):
+        if not too_big():
+            break
+        out.pop(key, None)
+    if too_big() and "flights" in out:
+        for pick in out["flights"]["picks"].values():
+            if pick:
+                pick.pop("reasons", None)
+    if too_big() and "flights" in out:
+        out.pop("flights")
+    return out
+
+
+def parse_overview_json(text: str, facts_json: str) -> SynthOverview | None:
+    """Validate the SYNTH reply (JSON object) against SynthOverview; None if unusable."""
+    data = extract_json(text)
+    if not isinstance(data, dict):
+        return None
+    title = clean_llm_text(str(data.get("title") or ""), 80)
+    summary = clean_llm_text(str(data.get("summary") or ""), OVERVIEW_SUMMARY_MAX_CHARS)
+    raw_h = data.get("highlights")
+    highlights = [h for h in (clean_llm_text(str(x), 120) for x in (raw_h if isinstance(raw_h, list) else [])[:6]) if h]
+    if len(title) < 3 or len(summary) < _MIN_TEXT_CHARS:
+        return None
+    if not numbers_grounded(f"{title} {summary} {' '.join(highlights)}", facts_json):
+        return None
+    return SynthOverview(title=title, summary=summary, highlights=highlights[:5])
+
+
+def validate_flights_summary(text: str, facts_json: str) -> str | None:
+    clean = clean_llm_text(text, FLIGHTS_SUMMARY_MAX_CHARS)
+    if len(clean) < _MIN_TEXT_CHARS or not numbers_grounded(clean, facts_json):
+        return None
+    return clean
+
+
+def build_flights_summary_prompt(req: PlanRequest, payload: dict[str, Any]) -> tuple[str, str, str]:
+    """(system, user, facts_json). Standalone prompt: no tools, plain-text answer."""
+    system = _fill(_load_prompt("flights_summary.md"), req)
+    facts = json.dumps(payload, ensure_ascii=False, default=str)
+    return system, f"<flight_facts>\n{facts}\n</flight_facts>\nWrite the explanation now.", facts
+
+
+def build_overview_prompt(req: PlanRequest, payload: dict[str, Any]) -> tuple[str, str, str]:
+    system = _fill(_load_prompt("synth_overview.md"), req)
+    facts = json.dumps(payload, ensure_ascii=False, default=str)
+    return system, f"<plan_facts>\n{facts}\n</plan_facts>\nWrite the overview now.", facts
+
+
+def _fill(text: str, req: PlanRequest) -> str:
+    return text.replace("{today}", date.today().isoformat()).replace("{output_language}", req.preferences.output_language)
+
+
+def synth_payload(
+    req: PlanRequest,
+    brief: TripBrief,
+    *,
+    visa: VisaSection | None,
+    flights: FlightSection | None,
+    hotels: HotelSection | None,
+    itinerary: ItinerarySection | None,
+    dining: DiningSection | None,
+    budget: BudgetSection | None,
+    warnings: list[Warning_],
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "today": date.today().isoformat(),
+        "brief": {
+            "dates": brief.resolved_dates.model_dump(mode="json", exclude={"alternatives"}),
+            "city_plan": [c.model_dump(mode="json", exclude={"reason"}) for c in brief.city_plan],
+            "party": brief.party.model_dump(mode="json"),
+            "assumptions": brief.assumptions,
+        },
+        "traveler_refs": [t.ref for t in req.travelers],
+        "warnings": [{"code": w.code, "severity": w.severity.value, "message": w.message} for w in warnings],
+    }
+    if visa:
+        app = visa.application
+        out["visa"] = {
+            "per_traveler": [
+                {"ref": t.traveler_ref, "requirement": t.requirement.value, "visa_type": t.visa_type, "confidence": t.confidence.value}
+                for t in visa.per_traveler
+            ],
+            "processing_time": visa.processing_time.model_dump(mode="json") if visa.processing_time else None,
+            "channel": app.channel.value if app else None,
+            "appointment_link": app.appointment_link.url if app and app.appointment_link else None,
+            "info_link": app.official_info_link.url if app and app.official_info_link else None,
+        }
+    if flights:
+        out["flights"] = [
+            {"id": o.id, "label": o.label.value, "price": o.price.model_dump(mode="json") if o.price else None, "stops": o.stops, "minutes": o.total_duration_minutes}
+            for o in flights.options
+        ]
+    if hotels:
+        out["hotels"] = [
+            {"city": s.city, "options": [{"name": r.name, "total": r.total_price.model_dump(mode="json") if r.total_price else None, "area": r.neighborhood} for r in s.recommendations]}
+            for s in hotels.city_stays
+        ]
+    if itinerary:
+        out["itinerary_days"] = [
+            {"day_number": d.day_number, "date": d.date.isoformat(), "city": d.city, "theme": d.theme,
+             "places": [i.place.name for i in d.items if i.place][:6]}
+            for d in itinerary.days
+        ]
+    if dining:
+        out["restaurants"] = [{"id": r.id, "name": r.name, "city": r.city, "area": r.neighborhood} for r in dining.restaurants]
+    if budget:
+        out["budget"] = {
+            "status": budget.status.value if budget.status else None,
+            "total_in_scope": budget.total_in_scope.model_dump(mode="json"),
+            "budget_total": budget.budget_total.model_dump(mode="json"),
+            "difference": budget.difference.model_dump(mode="json"),
+        }
+    return out
+
+
+class SynthesizerAgent:
+    agent_name = AgentName.SYNTHESIZER
+    submit_tool_name = "submit_synthesis"
+    role = "the Lead Travel Planner"
+
+    def __init__(self, ctx: AgentContext) -> None:
+        self.ctx = ctx
+
+    async def run(self, req: PlanRequest, payload: dict[str, Any]) -> tuple[SynthesisDraft, RunTrace]:
+        s = self.ctx.settings
+        system = render_prompt(
+            "synthesizer.md",
+            {
+                "role": self.role,
+                "today": date.today().isoformat(),
+                "output_language": req.preferences.output_language,
+                "max_searches": 0,
+                "max_fetches": 0,
+                "max_iterations": 3,
+                "submit_tool": self.submit_tool_name,
+            },
+        )
+        user = "<plan_inputs>\n" + json.dumps(payload, ensure_ascii=False, default=str) + "\n</plan_inputs>\nProduce the synthesis now."
+        trace = RunTrace()
+        draft = await self.ctx.runtime.run_json(
+            model=s.llm_model_synth,
+            system=system,
+            user_content=user,
+            output_model=SynthesisDraft,
+            name=self.submit_tool_name,
+            max_tokens=s.llm_max_output_tokens,
+            trace=trace,
+        )
+        assert isinstance(draft, SynthesisDraft)
+        return draft, trace

@@ -1,0 +1,174 @@
+package com.travelagent.web.client;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import com.travelagent.web.TestForms;
+import com.travelagent.web.config.AgentClientConfig;
+import com.travelagent.web.config.AppProperties;
+import com.travelagent.web.contract.PlanAccepted;
+import com.travelagent.web.contract.PlanStatus;
+import com.travelagent.web.mapping.TripFormMapper;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AgentServiceClientTest {
+
+    private static final String SECRET = "wiremock-secret-wiremock-secret-0123456789";
+    private static WireMockServer wm;
+    private AgentServiceClient client;
+    private HmacSigner signer;
+
+    @BeforeAll
+    static void start() {
+        wm = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        wm.start();
+    }
+
+    @AfterAll
+    static void stop() {
+        wm.stop();
+    }
+
+    @BeforeEach
+    void setUp() {
+        wm.resetAll();
+        client = clientWithReadTimeout(Duration.ofSeconds(3));
+    }
+
+    private AgentServiceClient clientWithReadTimeout(Duration read) {
+        AppProperties props = new AppProperties(
+                new AppProperties.Agent("http://localhost:" + wm.port(), "k1", SECRET, Duration.ofSeconds(1), read),
+                new AppProperties.RateLimit(5, 120), false, Duration.ofMinutes(5),
+                new AppProperties.Auth(false, "", ""),
+                new AppProperties.Links(List.of(), List.of(), List.of()));
+        AgentClientConfig cfg = new AgentClientConfig();
+        signer = cfg.hmacSigner(props, Clock.systemUTC());
+        return cfg.agentServiceClient(cfg.agentRestClient(props, signer));
+    }
+
+    @Test
+    void submitSendsSignedSnakeCaseBody() throws Exception {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo("/v1/plans")).willReturn(aResponse().withStatus(202)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"job_id\":\"" + id + "\",\"status\":\"QUEUED\",\"created_at\":\"2026-11-30T10:15:00Z\"}")));
+
+        PlanAccepted accepted = client.submit(new TripFormMapper().map(TestForms.valid(), TestForms.today()).request());
+        assertEquals(id.toString(), accepted.jobId());
+
+        List<LoggedRequest> reqs = wm.findAll(postRequestedFor(urlEqualTo("/v1/plans"))
+                .withHeader("X-TA-Key-Id", equalTo("k1")));
+        assertEquals(1, reqs.size());
+        LoggedRequest r = reqs.get(0);
+        String body = new String(r.getBody(), StandardCharsets.UTF_8);
+        assertTrue(body.contains("\"trip_purpose\""), body);
+        assertTrue(body.contains("\"age_at_departure\""), body);
+        assertFalse(body.contains("tripPurpose"), body);
+        assertFalse(body.contains("Jane"), body);
+
+        String ts = r.getHeader("X-TA-Timestamp");
+        String nonce = r.getHeader("X-TA-Nonce");
+        String expected = signer.signature(HmacSigner.canonical("POST", "/v1/plans", ts, nonce, r.getBody()));
+        assertEquals(expected, r.getHeader("X-TA-Signature"));
+    }
+
+    @Test
+    void getRequestsAreSignedOverPathWithEmptyBody() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(get(urlEqualTo("/v1/plans/" + id)).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"job_id\":\"" + id + "\",\"status\":\"RUNNING\",\"progress_pct\":45,\"result_available\":false,"
+                        + "\"agents\":[{\"name\":\"VISA\",\"status\":\"RUNNING\",\"message\":\"m\"}],\"error\":null}")));
+
+        PlanStatus s = client.status(id);
+        assertEquals("RUNNING", s.status());
+        assertEquals(45, s.progressPct());
+        assertEquals("VISA", s.agents().get(0).name());
+
+        LoggedRequest r = wm.findAll(getRequestedFor(urlEqualTo("/v1/plans/" + id))).get(0);
+        String expected = signer.signature(HmacSigner.canonical("GET", "/v1/plans/" + id,
+                r.getHeader("X-TA-Timestamp"), r.getHeader("X-TA-Nonce"), new byte[0]));
+        assertEquals(expected, r.getHeader("X-TA-Signature"));
+    }
+
+    @Test
+    void resultNotReadyYieldsEmpty() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(get(urlEqualTo("/v1/plans/" + id + "/result")).willReturn(aResponse().withStatus(409)
+                .withBody("{\"error\":{\"code\":\"NOT_READY\",\"message\":\"x\"}}")));
+        assertTrue(client.result(id).isEmpty());
+    }
+
+    @Test
+    void notFoundThrows() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(get(urlEqualTo("/v1/plans/" + id)).willReturn(aResponse().withStatus(404)));
+        assertThrows(AgentServiceException.NotFound.class, () -> client.status(id));
+    }
+
+    @Test
+    void validationErrorCarriesDetailsOnly() {
+        wm.stubFor(post(urlEqualTo("/v1/plans")).willReturn(aResponse().withStatus(400)
+                .withBody("{\"error\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"bad\",\"details\":"
+                        + "[{\"field\":\"travelers[0].passport_expiry\",\"issue\":\"must be after trip end date\"}]}}")));
+        AgentServiceException.Validation e = assertThrows(AgentServiceException.Validation.class,
+                () -> client.submit(new TripFormMapper().map(TestForms.valid(), TestForms.today()).request()));
+        assertEquals("travelers[0].passport_expiry", e.details().get(0).field());
+    }
+
+    @Test
+    void busyStatusesMapToUnavailableAndPostIsNotRetried() {
+        wm.stubFor(post(urlEqualTo("/v1/plans")).willReturn(aResponse().withStatus(503)));
+        assertThrows(AgentServiceException.Unavailable.class,
+                () -> client.submit(new TripFormMapper().map(TestForms.valid(), TestForms.today()).request()));
+        assertEquals(1, wm.findAll(postRequestedFor(urlEqualTo("/v1/plans"))).size());
+    }
+
+    @Test
+    void getIsRetriedOn503() {
+        UUID id = UUID.randomUUID();
+        String path = "/v1/plans/" + id;
+        wm.stubFor(get(urlEqualTo(path)).inScenario("retry").whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withStatus(503)).willSetStateTo("second"));
+        wm.stubFor(get(urlEqualTo(path)).inScenario("retry").whenScenarioStateIs("second")
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("{\"job_id\":\"" + id + "\",\"status\":\"RUNNING\"}")));
+        assertEquals("RUNNING", client.status(id).status());
+        assertEquals(2, wm.findAll(getRequestedFor(urlEqualTo(path))).size());
+    }
+
+    @Test
+    void readTimeoutBecomesUnavailable() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(get(urlEqualTo("/v1/plans/" + id)).willReturn(aResponse().withStatus(200).withFixedDelay(2500)));
+        AgentServiceClient slow = clientWithReadTimeout(Duration.ofMillis(400));
+        assertThrows(AgentServiceException.Unavailable.class, () -> slow.status(id));
+    }
+
+    @Test
+    void capabilitiesNeverThrow() {
+        wm.stubFor(get(urlEqualTo("/v1/capabilities")).willReturn(aResponse().withStatus(500)));
+        assertFalse(client.capabilities().amadeusEnabled());
+    }
+}
