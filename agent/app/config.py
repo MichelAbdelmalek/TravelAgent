@@ -50,6 +50,8 @@ class Settings(BaseSettings):
 
     # ---- pipeline (A2.2.2 / A2.2.5)
     pipeline_mode: PipelineMode = PipelineMode.HYBRID
+    # classic = the hand-written orchestrator; graph = the same steps as a LangGraph StateGraph (A3). Rollback: classic.
+    orchestrator: Literal["classic", "graph"] = "classic"
     # Ordered, comma separated. Tab steps (ITINERARY, DINING, HOTELS) are written by the LLM in hybrid mode (A2.11).
     llm_enrich_steps: str = "ITINERARY,DINING,SYNTH,FLIGHTS_SUMMARY,HOTELS"
     synth_max_tokens: int = 450

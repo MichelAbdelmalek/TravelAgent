@@ -1,0 +1,40 @@
+"""Graph state: control data only (A3.2.1).
+
+Allowed: enums, counters, booleans, step names and model tags. Never in state: the PlanRequest or any field of it,
+the brief, section models, URLs, prompts, LLM text, exception messages, the job id. A test fixes this key allowlist and
+serializes every intermediate state looking for sentinel strings.
+
+(No `from __future__ import annotations` here: LangGraph resolves the TypedDict hints at runtime.)
+"""
+
+from operator import add
+from typing import Annotated, TypedDict
+
+
+class NodeOutcome(TypedDict):
+    node: str
+    status: str  # AgentStatus value
+    error_code: str | None  # AgentErrorCode value
+    seconds: float
+
+
+class PlanGraphState(TypedDict, total=False):
+    mode: str  # "hybrid" | "agentic" | "deterministic"
+    selected: list[str]  # Section enum values requested
+    outcomes: Annotated[list[NodeOutcome], add]
+    use_llm: bool
+    enrich_queue: list[str]  # remaining steps, from settings.enrich_steps
+    enrich_current: str | None
+    invalid_streak: int
+    llm_unreachable: bool
+    model_unreliable: bool
+    steps_run: list[str]
+    steps_skipped: list[str]
+    tab_reasons: dict[str, str]  # step -> enum reason strings only
+    ai_tabs: list[str]
+    ai_overview: bool
+    ai_flights_summary: bool
+    last_model: str | None  # model tag of the previous LLM call (swap estimate)
+
+
+STATE_KEYS: frozenset[str] = frozenset(PlanGraphState.__annotations__)

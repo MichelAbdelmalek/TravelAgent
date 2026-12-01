@@ -136,6 +136,11 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
             orchestrator = orchestrator_factory(svc)
         elif settings.agent_stub_mode:
             orchestrator = StubOrchestrator(svc)
+        elif settings.orchestrator == "graph":
+            # Lazy: an import-time problem in LangGraph must never affect ORCHESTRATOR=classic.
+            from app.orchestration.graph import GraphOrchestrator
+
+            orchestrator = GraphOrchestrator(svc)
         else:
             orchestrator = Orchestrator(svc)
         app.state.services = svc

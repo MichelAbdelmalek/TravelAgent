@@ -155,7 +155,7 @@ class Orchestrator:
         use_llm = self._use_llm()
         self._synth_status_start(job, use_llm)
         usd = await self._usd_rate(req.budget.currency) if use_llm and _has_tab_step(self.settings, req) else None
-        enriched = await Enricher(ctx, DeadlineScheduler(self.settings, deadline=deadline)).run(
+        enriched = await Enricher(ctx, self._scheduler(deadline)).run(
             req,
             brief,
             dict(job.sections),
@@ -168,6 +168,9 @@ class Orchestrator:
         )
         result = self._assemble_hybrid(job, req, brief, budget, enriched)
         await self._finish(job, result)
+
+    def _scheduler(self, deadline: float) -> DeadlineScheduler:
+        return DeadlineScheduler(self.settings, deadline=deadline)
 
     def _selected(self, req: PlanRequest) -> list[type[BaseSpecialist]]:
         return [c for c in SPECIALISTS if c.section in req.options.sections]
