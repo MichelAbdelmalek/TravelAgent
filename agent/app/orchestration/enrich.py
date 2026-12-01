@@ -264,18 +264,22 @@ class Enricher:
     def route(self, run: EnrichRun) -> str | None:
         """Pop queued steps until one may run now (the pure `next_enrich_step` rules); None when the queue is done.
         Skip and reason bookkeeping is applied to the run's result exactly as the old inline loop did."""
-        res = run.res
         decision = next_enrich_step(
             run.control(),
             self._past_cutoff,
             enabled_tabs=run.enabled_tabs,
             has_flights_text=run.has_flights_text,
         )
-        run.queue = decision.queue
-        res.steps_skipped[:] = decision.steps_skipped
-        res.tab_reasons.clear()
-        res.tab_reasons.update(decision.tab_reasons)
+        self.apply_decision(run, decision)
         return decision.step
+
+    @staticmethod
+    def apply_decision(run: EnrichRun, decision: GateDecision) -> None:
+        """Write a gate decision back into the run (the graph's gate node decides from state, then calls this)."""
+        run.queue = list(decision.queue)
+        run.res.steps_skipped[:] = decision.steps_skipped
+        run.res.tab_reasons.clear()
+        run.res.tab_reasons.update(decision.tab_reasons)
 
     async def run_step(self, run: EnrichRun, step: str) -> str:
         """Run one routed step. Returns its outcome (valid / invalid / skipped, or `failed` after a swallowed error)

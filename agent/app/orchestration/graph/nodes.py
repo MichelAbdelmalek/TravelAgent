@@ -17,10 +17,23 @@ from langgraph.runtime import Runtime
 
 from app.agents.base import BaseSpecialist
 from app.models.common import AgentErrorCode, AgentName, AgentStatus, JobStatus, Section
-from app.orchestration.enrich import Enricher
+from app.orchestration.enrich import (
+    OUTCOME_FAILED,
+    OUTCOME_INVALID,
+    OUTCOME_SKIPPED,
+    OUTCOME_VALID,
+    STEP_DINING,
+    STEP_FLIGHTS_SUMMARY,
+    STEP_HOTELS,
+    STEP_ITINERARY,
+    STEP_SYNTH,
+    Enricher,
+    EnrichRun,
+    next_enrich_step,
+)
 from app.orchestration.graph.context import GraphContext
 from app.orchestration.graph.state import NodeOutcome, PlanGraphState
-from app.orchestration.orchestrator import SPECIALISTS, _has_tab_step
+from app.orchestration.orchestrator import SPECIALISTS
 
 logger = logging.getLogger(__name__)
 
@@ -128,40 +141,116 @@ async def usd_rate(state: PlanGraphState, g: GraphContext) -> NodeResult:
     return NodeResult()
 
 
-def wants_usd_rate(state: PlanGraphState, g: GraphContext) -> bool:
-    return bool(state.get("use_llm")) and _has_tab_step(g.orch.settings, g.req)
+def _run_for(state: PlanGraphState, g: GraphContext) -> EnrichRun:
+    """The enrichment run (request-derived objects) lives in the run context, created at the first gate visit."""
+    h = g.holder
+    if h.enrich_run is None:
+        assert h.enricher is not None and h.overview is not None and g.job.brief is not None
+        job, o = g.job, g.orch
+        h.enrich_run = h.enricher.begin(
+            g.req,
+            g.job.brief,
+            dict(job.sections),
+            h.budget,
+            h.overview,
+            list(job.warnings),
+            mode_allows_llm=bool(state.get("use_llm")),
+            on_section=lambda section, model, urls, warning: o._publish_tab(job, section, model, urls, warning),  # noqa: SLF001
+            usd_per_unit=h.usd,
+        )
+    return h.enrich_run
 
 
-async def enrich(state: PlanGraphState, g: GraphContext) -> NodeResult:
-    """Phase A: the whole enrichment loop as one node (Enricher.run). Replaced by the gate + step nodes in T36."""
-    o, h = g.orch, g.holder
-    assert h.enricher is not None and h.overview is not None and g.job.brief is not None
-    job = g.job
-    enriched = await h.enricher.run(
-        g.req,
-        job.brief,  # type: ignore[arg-type]
-        dict(job.sections),
-        h.budget,
-        h.overview,
-        list(job.warnings),
-        mode_allows_llm=bool(state.get("use_llm")),
-        on_section=lambda section, model, urls, warning: o._publish_tab(job, section, model, urls, warning),  # noqa: SLF001
-        usd_per_unit=h.usd,
+def _project(run: EnrichRun) -> dict[str, Any]:
+    """Control-only projection of the run into graph state (enums, booleans, step names)."""
+    res = run.res
+    return {
+        "llm_unreachable": res.llm_unreachable,
+        "model_unreliable": res.model_unreliable,
+        "invalid_streak": run.invalid_streak,
+        "steps_run": list(res.steps_run),
+        "steps_skipped": list(res.steps_skipped),
+        "tab_reasons": dict(res.tab_reasons),
+        "ai_tabs": sorted(res.ai_tabs),
+        "ai_overview": res.ai_overview,
+        "ai_flights_summary": res.ai_flights_summary,
+        "enrich_queue": list(run.queue),
+    }
+
+
+def gate_control(state: PlanGraphState) -> dict[str, Any]:
+    return {
+        "enrich_queue": list(state.get("enrich_queue", [])),
+        "llm_unreachable": bool(state.get("llm_unreachable")),
+        "model_unreliable": bool(state.get("model_unreliable")),
+        "steps_skipped": list(state.get("steps_skipped", [])),
+        "tab_reasons": dict(state.get("tab_reasons", {})),
+    }
+
+
+async def enrich_gate(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """Router node: decides the next enrichment step from control state alone (`next_enrich_step`, in today's order)."""
+    run = _run_for(state, g)
+    enricher = g.holder.enricher
+    assert enricher is not None
+    decision = next_enrich_step(
+        gate_control(state),
+        enricher._past_cutoff,  # noqa: SLF001 - same clock and scheduler as the classic loop
+        enabled_tabs=run.enabled_tabs,
+        has_flights_text=run.has_flights_text,
     )
-    h.enriched = enriched
+    enricher.apply_decision(run, decision)
     return NodeResult(
         {
-            "llm_unreachable": enriched.llm_unreachable,
-            "model_unreliable": enriched.model_unreliable,
-            "steps_run": list(enriched.steps_run),
-            "steps_skipped": list(enriched.steps_skipped),
-            "tab_reasons": dict(enriched.tab_reasons),
-            "ai_tabs": sorted(enriched.ai_tabs),
-            "ai_overview": enriched.ai_overview,
-            "ai_flights_summary": enriched.ai_flights_summary,
-            "enrich_queue": [],
+            "enrich_current": decision.step,
+            "enrich_queue": list(decision.queue),
+            "steps_skipped": list(decision.steps_skipped),
+            "tab_reasons": dict(decision.tab_reasons),
         }
     )
+
+
+_OUTCOME_STATUS = {
+    OUTCOME_VALID: AgentStatus.SUCCEEDED,
+    OUTCOME_INVALID: AgentStatus.FALLBACK,
+    OUTCOME_SKIPPED: AgentStatus.SKIPPED,
+    OUTCOME_FAILED: AgentStatus.FAILED,
+}
+
+
+def make_enrich_step_node(step: str) -> Callable[[PlanGraphState, GraphContext], Awaitable[NodeResult]]:
+    """One node per LLM step: `Enricher.run_step` (deadline decision, one call, validator, publish) and a projection."""
+
+    async def body(state: PlanGraphState, g: GraphContext) -> NodeResult:
+        run = _run_for(state, g)
+        enricher = g.holder.enricher
+        assert enricher is not None
+        outcome = await enricher.run_step(run, step)
+        update = _project(run)
+        update["enrich_current"] = None
+        return NodeResult(update, status=_OUTCOME_STATUS.get(outcome, AgentStatus.FAILED))
+
+    return body
+
+
+async def enrich_warnings(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """Tail of the enrichment: skip / unavailable / MODEL_UNRELIABLE / AI-written / rule-based warnings."""
+    run = _run_for(state, g)
+    enricher = g.holder.enricher
+    assert enricher is not None
+    g.holder.enriched = enricher.finalize_warnings(run)
+    update = _project(run)
+    update["enrich_current"] = None
+    return NodeResult(update)
+
+
+STEP_NODES: dict[str, str] = {
+    STEP_ITINERARY: "enrich_itinerary",
+    STEP_DINING: "enrich_dining",
+    STEP_HOTELS: "enrich_hotels",
+    STEP_SYNTH: "enrich_synth",
+    STEP_FLIGHTS_SUMMARY: "enrich_flights_summary",
+}
 
 
 async def assemble_hybrid(state: PlanGraphState, g: GraphContext) -> NodeResult:

@@ -1,7 +1,10 @@
 """Builds the compiled LangGraph (A3.2.3). No checkpointer, no cache, no store: `compile()` takes no arguments.
 
-    START -> start --(mode)--> brief_det -> {spec_*} -> budget -> overview_rule -> [usd_rate] -> enrich
-          -> assemble_hybrid -> finish -> END
+    START -> start --(mode)--> brief_det -> {spec_*} -> budget -> overview_rule -> [usd_rate]
+          -> enrich_gate <-> enrich_<step> (loop) ; enrich_gate -> enrich_warnings -> assemble_hybrid -> finish -> END
+
+`enrich_gate` is a router node over control-only state (`next_enrich_step`); with the LLM off (deterministic mode or
+no steps) `overview_rule` goes straight to `enrich_warnings`, so no LLM call can happen.
 
 `budget` is a deferred join: it runs once, after every selected specialist (and straight after the brief when no
 specialist section was requested). Conditional edges are plain functions of the control-only state.
@@ -24,7 +27,8 @@ BRIEF_DET = "brief_det"
 BUDGET = "budget"
 OVERVIEW_RULE = "overview_rule"
 USD_RATE = "usd_rate"
-ENRICH = "enrich"
+ENRICH_GATE = "enrich_gate"
+ENRICH_WARNINGS = "enrich_warnings"
 ASSEMBLE_HYBRID = "assemble_hybrid"
 FINISH = "finish"
 START_NODE = "start"
@@ -43,12 +47,18 @@ def fan_out(state: PlanGraphState) -> list[Send] | str:
 
 
 def route_after_overview(state: PlanGraphState) -> str:
-    """The USD rate is fetched only when the LLM runs and a requested tab step is queued (same rule as classic)."""
+    """No LLM -> straight to the warnings tail. Otherwise the USD rate is fetched only when a requested tab step is
+    queued (same rule as classic), then the gate."""
+    if not state.get("use_llm"):
+        return ENRICH_WARNINGS
     selected = set(state.get("selected", []))
-    wants = bool(state.get("use_llm")) and any(
-        step in TAB_STEPS and SECTION_FOR_STEP[step].value in selected for step in state.get("enrich_queue", [])
-    )
-    return USD_RATE if wants else ENRICH
+    wants = any(step in TAB_STEPS and SECTION_FOR_STEP[step].value in selected for step in state.get("enrich_queue", []))
+    return USD_RATE if wants else ENRICH_GATE
+
+
+def route_gate(state: PlanGraphState) -> str:
+    step = state.get("enrich_current")
+    return N.STEP_NODES[step] if step in N.STEP_NODES else ENRICH_WARNINGS
 
 
 def build_graph() -> Any:
@@ -62,7 +72,10 @@ def build_graph() -> Any:
     b.add_node(BUDGET, N.timed(BUDGET, N.budget), defer=True)
     b.add_node(OVERVIEW_RULE, N.timed(OVERVIEW_RULE, N.overview_rule))
     b.add_node(USD_RATE, N.timed(USD_RATE, N.usd_rate))
-    b.add_node(ENRICH, N.timed(ENRICH, N.enrich))
+    b.add_node(ENRICH_GATE, N.timed(ENRICH_GATE, N.enrich_gate))
+    for step, name in N.STEP_NODES.items():
+        b.add_node(name, N.timed(name, N.make_enrich_step_node(step)))
+    b.add_node(ENRICH_WARNINGS, N.timed(ENRICH_WARNINGS, N.enrich_warnings))
     b.add_node(ASSEMBLE_HYBRID, N.timed(ASSEMBLE_HYBRID, N.assemble_hybrid))
     b.add_node(FINISH, N.timed(FINISH, N.finish))
 
@@ -72,9 +85,12 @@ def build_graph() -> Any:
     for name in spec_names:
         b.add_edge(name, BUDGET)
     b.add_edge(BUDGET, OVERVIEW_RULE)
-    b.add_conditional_edges(OVERVIEW_RULE, route_after_overview, [USD_RATE, ENRICH])
-    b.add_edge(USD_RATE, ENRICH)
-    b.add_edge(ENRICH, ASSEMBLE_HYBRID)
+    b.add_conditional_edges(OVERVIEW_RULE, route_after_overview, [USD_RATE, ENRICH_GATE, ENRICH_WARNINGS])
+    b.add_edge(USD_RATE, ENRICH_GATE)
+    b.add_conditional_edges(ENRICH_GATE, route_gate, [*N.STEP_NODES.values(), ENRICH_WARNINGS])
+    for name in N.STEP_NODES.values():
+        b.add_edge(name, ENRICH_GATE)
+    b.add_edge(ENRICH_WARNINGS, ASSEMBLE_HYBRID)
     b.add_edge(ASSEMBLE_HYBRID, FINISH)
     b.add_edge(FINISH, END)
     return b.compile()
