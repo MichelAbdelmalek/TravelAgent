@@ -45,8 +45,32 @@ class AgentUpstreamError(AgentError):
     status_code: int | None = None  # HTTP status of the upstream error, when there was one
 
 
+class ModelNotFound(AgentUpstreamError):
+    """The server does not have this model (HTTP 404, or 400 with a model error). The router may try the next rung."""
+
+
+class ModelUnavailable(AgentUpstreamError):
+    """No rung of a task's model ladder is available. Affects that task only (never the whole LLM phase): the step
+    keeps its deterministic content. Deliberately NOT an LLMUnreachable."""
+
+
 class LLMUnreachable(AgentUpstreamError):
     """Connection-level failure (not a timeout): the orchestrator skips all remaining LLM steps."""
+
+
+_MODEL_ERROR_WORDS = ("not found", "does not exist", "not loaded", "unknown model", "try pulling")
+
+
+def is_model_error(exc: BaseException) -> bool:
+    """HTTP 404, or 400 whose message is about the model not existing / not being loaded."""
+    if not isinstance(exc, openai.APIStatusError):
+        return False
+    if exc.status_code == 404:
+        return True
+    if exc.status_code == 400:
+        msg = str(getattr(exc, "message", "") or exc).lower()
+        return "model" in msg and any(w in msg for w in _MODEL_ERROR_WORDS)
+    return False
 
 
 def _response_format(mode: str, name: str, schema: dict[str, Any]) -> dict[str, Any] | None:
@@ -283,7 +307,7 @@ class AgentRuntime:
                     model, messages, None, max_tokens, trace, response_format=_response_format(mode, schema_name, json_schema)
                 )
             except AgentUpstreamError as exc:
-                if isinstance(exc, LLMUnreachable) or exc.status_code not in (400, 422) or i == len(modes) - 1:
+                if isinstance(exc, LLMUnreachable | ModelNotFound) or exc.status_code not in (400, 422) or i == len(modes) - 1:
                     raise
                 self._json_mode_unsupported.setdefault(model, set()).add(mode)
                 logger.info("llm_json_mode_fallback", extra={"event": "llm_json_mode_fallback", "mode": mode})
@@ -317,7 +341,7 @@ class AgentRuntime:
             logger.warning("llm_error", extra={"event": "llm_error", "reason": type(exc).__name__})
             if isinstance(exc, openai.APIConnectionError) and not isinstance(exc, openai.APITimeoutError):
                 raise LLMUnreachable(type(exc).__name__) from exc
-            err = AgentUpstreamError(type(exc).__name__)
+            err: AgentUpstreamError = (ModelNotFound if is_model_error(exc) else AgentUpstreamError)(type(exc).__name__)
             err.status_code = getattr(exc, "status_code", None)
             raise err from exc
         self.usage.add_tokens(res.usage.input_tokens, res.usage.output_tokens)

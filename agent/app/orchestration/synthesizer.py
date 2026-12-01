@@ -311,14 +311,17 @@ class SynthesizerAgent:
         )
         user = "<plan_inputs>\n" + json.dumps(payload, ensure_ascii=False, default=str) + "\n</plan_inputs>\nProduce the synthesis now."
         trace = RunTrace()
-        draft = await self.ctx.runtime.run_json(
-            model=s.llm_model_synth,
-            system=system,
-            user_content=user,
-            output_model=SynthesisDraft,
-            name=self.submit_tool_name,
-            max_tokens=s.llm_max_output_tokens,
-            trace=trace,
-        )
+        async def attempt(model: str):
+            return await self.ctx.runtime.run_json(
+                model=model,
+                system=system,
+                user_content=user,
+                output_model=SynthesisDraft,
+                name=self.submit_tool_name,
+                max_tokens=s.llm_max_output_tokens,
+                trace=trace,
+            )
+
+        draft = await self.ctx.router.call("SYNTH_AGENTIC", attempt)
         assert isinstance(draft, SynthesisDraft)
         return draft, trace

@@ -16,10 +16,21 @@ validate() {
   fi
 }
 
-# Unique list (planner, specialist and synthesizer are often the same model).
+# Exactly LLM_APPROVED_MODELS (comma separated) and nothing else. When it is empty, the approved set is the union of the
+# three role variables (the single tested model by default). LLM_TASK_MODELS never adds anything here: a model is only
+# downloaded when the user lists it in LLM_APPROVED_MODELS (each addition is its own approval, about 2.5 GB).
+if [[ -n "${LLM_APPROVED_MODELS:-}" ]]; then
+  IFS=',' read -r -a candidates <<< "$LLM_APPROVED_MODELS"
+else
+  candidates=("$LLM_MODEL_PLANNER" "$LLM_MODEL_SPECIALIST" "$LLM_MODEL_SYNTH")
+fi
+
+# Unique list.
 declare -A seen=()
 models=()
-for m in "$LLM_MODEL_PLANNER" "$LLM_MODEL_SPECIALIST" "$LLM_MODEL_SYNTH"; do
+for m in "${candidates[@]}"; do
+  m="${m//[[:space:]]/}"
+  [[ -z "$m" ]] && continue
   validate "$m"
   if [[ -z "${seen[$m]:-}" ]]; then
     seen[$m]=1

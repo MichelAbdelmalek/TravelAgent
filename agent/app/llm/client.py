@@ -94,6 +94,11 @@ class LLMClient:
     async def aclose(self) -> None:
         await self._client.close()
 
+    async def list_models(self) -> set[str]:
+        """Model ids the server has locally (GET {LLM_BASE_URL}/models). Never pulls anything."""
+        page = await self._client.models.list()
+        return {m.id for m in page.data}
+
     async def chat(
         self,
         model: str,

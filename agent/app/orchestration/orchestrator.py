@@ -24,6 +24,7 @@ from app.agents.visa import VisaAgent
 from app.config import PipelineMode, Settings
 from app.jobs.store import Job, JobStore
 from app.llm.client import LLMClient
+from app.llm.routing import ModelRouter
 from app.models.brief import TripBrief
 from app.models.common import (
     AgentErrorCode,
@@ -88,6 +89,7 @@ class Services:
     link_checker: LinkChecker
     amadeus: AmadeusClient | None = None
     places: PlacesClient | None = None
+    router: ModelRouter | None = None  # shared per-task model router (availability cache); None = built per job
 
 
 def error_code_for(exc: BaseException) -> AgentErrorCode:
@@ -117,6 +119,7 @@ class Orchestrator:
             amadeus=self.svc.amadeus,
             places=self.svc.places,
             places_cache={},
+            router=self.svc.router or ModelRouter(self.settings),
         )
 
     # ------------------------------------------------------------------ main flow
@@ -343,7 +346,7 @@ class Orchestrator:
         key = None
         ci = spec.cache_inputs(req, brief)
         if ci is not None:
-            key = cache_key(section.value, spec.prompt_version, self.settings.llm_model_specialist, ci)
+            key = cache_key(section.value, spec.prompt_version, ctx.router.primary(spec.task), ci)
             hit = self.svc.cache.get(section.value, key)
             if hit is not None:
                 job.sections[section] = hit

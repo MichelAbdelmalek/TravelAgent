@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from app.agents.runtime import AgentRuntime
 from app.agents.trace import RunTrace
 from app.config import Settings
+from app.llm.routing import ModelRouter
 from app.models.brief import TripBrief
 from app.models.common import AgentName, Section, Warning_
 from app.models.request import PlanRequest
@@ -39,6 +40,11 @@ class AgentContext:
     amadeus: Any | None = None  # AmadeusClient
     places: PlacesClient | None = None
     places_cache: dict = field(default_factory=dict)  # per job (Google terms: no long-term caching)
+    router: ModelRouter = None  # type: ignore[assignment]  # per-task model routing; set in __post_init__ when omitted
+
+    def __post_init__(self) -> None:
+        if self.router is None:
+            self.router = ModelRouter(self.settings)
 
 
 @dataclass
@@ -122,6 +128,11 @@ class BaseSpecialist:
     def __init__(self, ctx: AgentContext) -> None:
         self.ctx = ctx
 
+    @property
+    def task(self) -> str:
+        """Routing task name (LLM_TASK_MODELS key) of this specialist in agentic mode."""
+        return f"SPECIALIST_{self.section.value}"
+
     # ---- hooks -------------------------------------------------------------
     def tools(self, req: PlanRequest, brief: TripBrief) -> list[ToolSpec]:
         raise NotImplementedError
@@ -186,18 +197,23 @@ class BaseSpecialist:
         }
         system = render_prompt(self.prompt_file, values)
         user = build_user_content(self.payload(req, brief), self.capabilities(), self.notes(req))
-        draft, trace = await self.ctx.runtime.run(
-            agent=self.agent_name,
-            model=s.llm_model_specialist,
-            system=system,
-            user_content=user,
-            tools=self.tools(req, brief),
-            output_model=self.output_model,
-            submit_tool_name=self.submit_tool_name,
-            max_iterations=s.max_tool_iterations,
-            max_tokens=s.llm_max_output_tokens,
-            progress=progress,
-        )
+        tools = self.tools(req, brief)
+
+        async def attempt(model: str):
+            return await self.ctx.runtime.run(
+                agent=self.agent_name,
+                model=model,
+                system=system,
+                user_content=user,
+                tools=tools,
+                output_model=self.output_model,
+                submit_tool_name=self.submit_tool_name,
+                max_iterations=s.max_tool_iterations,
+                max_tokens=s.llm_max_output_tokens,
+                progress=progress,
+            )
+
+        draft, trace = await self.ctx.router.call(self.task, attempt)
         section = self.finalize(draft, trace, req, brief)
         warnings = process_links(section, trace.seen_urls, self.ctx.official, visa_context=self.visa_context)
         return SpecialistResult(section_model=section, trace=trace, warnings=warnings)

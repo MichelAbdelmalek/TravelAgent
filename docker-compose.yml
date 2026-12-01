@@ -59,6 +59,9 @@ services:
       LLM_MODEL_PLANNER: ${LLM_MODEL_PLANNER:-qwen3:4b-instruct-2507-q4_K_M}
       LLM_MODEL_SPECIALIST: ${LLM_MODEL_SPECIALIST:-qwen3:4b-instruct-2507-q4_K_M}
       LLM_MODEL_SYNTH: ${LLM_MODEL_SYNTH:-qwen3:4b-instruct-2507-q4_K_M}
+      LLM_APPROVED_MODELS: ${LLM_APPROVED_MODELS:-}
+      LLM_TASK_MODELS: ${LLM_TASK_MODELS:-}   # JSON {task: [model, fallback]}; empty = every task uses its LLM_MODEL_* value
+      LLM_MODEL_SWAP_S: ${LLM_MODEL_SWAP_S:-15}
       LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-240}
       LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
       LLM_NO_THINK: ${LLM_NO_THINK:-true}
@@ -150,6 +153,7 @@ services:
       LLM_MODEL_PLANNER: ${LLM_MODEL_PLANNER:-qwen3:4b-instruct-2507-q4_K_M}
       LLM_MODEL_SPECIALIST: ${LLM_MODEL_SPECIALIST:-qwen3:4b-instruct-2507-q4_K_M}
       LLM_MODEL_SYNTH: ${LLM_MODEL_SYNTH:-qwen3:4b-instruct-2507-q4_K_M}
+      LLM_APPROVED_MODELS: ${LLM_APPROVED_MODELS:-}   # exactly these are pulled (empty = the three LLM_MODEL_* values)
     volumes: ["./scripts/pull-models.sh:/scripts/pull-models.sh:ro"]
     networks: [llm]
     depends_on:

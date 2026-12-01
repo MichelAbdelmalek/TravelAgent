@@ -171,7 +171,7 @@ def _run_for(state: PlanGraphState, g: GraphContext) -> EnrichRun:
     return h.enrich_run
 
 
-def _project(run: EnrichRun) -> dict[str, Any]:
+def _project(run: EnrichRun, last_model: str | None) -> dict[str, Any]:
     """Control-only projection of the run into graph state (enums, booleans, step names)."""
     res = run.res
     return {
@@ -185,6 +185,7 @@ def _project(run: EnrichRun) -> dict[str, Any]:
         "ai_overview": res.ai_overview,
         "ai_flights_summary": res.ai_flights_summary,
         "enrich_queue": list(run.queue),
+        "last_model": last_model,  # model tag of the previous LLM call (swap estimate)
     }
 
 
@@ -236,7 +237,7 @@ def make_enrich_step_node(step: str) -> Callable[[PlanGraphState, GraphContext],
         enricher = g.holder.enricher
         assert enricher is not None
         outcome = await enricher.run_step(run, step)
-        update = _project(run)
+        update = _project(run, enricher.sched.last_model)
         update["enrich_current"] = None
         return NodeResult(update, status=_OUTCOME_STATUS.get(outcome, AgentStatus.FAILED))
 
@@ -249,7 +250,7 @@ async def enrich_warnings(state: PlanGraphState, g: GraphContext) -> NodeResult:
     enricher = g.holder.enricher
     assert enricher is not None
     g.holder.enriched = enricher.finalize_warnings(run)
-    update = _project(run)
+    update = _project(run, enricher.sched.last_model)
     update["enrich_current"] = None
     return NodeResult(update)
 

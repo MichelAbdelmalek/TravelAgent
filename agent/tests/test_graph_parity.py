@@ -385,6 +385,16 @@ def scenarios() -> list[Scenario]:
         Scenario("hybrid_no_itinerary_dining", sections=no_itin_dining, expect={"status": "SUCCEEDED"}),
         Scenario("hybrid_flights_only", sections=flights_only, expect={}),
         Scenario("hybrid_builder_failure", builder_failure=True, expect={}),
+        Scenario(
+            "hybrid_task_routing_two_models",
+            overrides={"llm_task_models": json.dumps({"DINING": ["m2:1b"]}), "llm_approved_models": "qwen3:4b-instruct-2507-q4_K_M,m2:1b", "llm_model_swap_s": 5.0},
+            expect={"status": "SUCCEEDED", "models": {"m2:1b", "qwen3:4b-instruct-2507-q4_K_M"}},
+        ),
+        Scenario(
+            "hybrid_task_routing_swap_penalty_skips_a_step",
+            overrides={"llm_task_models": json.dumps({"DINING": ["m2:1b"]}), "llm_approved_models": "qwen3:4b-instruct-2507-q4_K_M,m2:1b", "llm_model_swap_s": 800.0},
+            expect={"status": "SUCCEEDED", "codes": {"LLM_STEP_SKIPPED"}, "models_absent": {"m2:1b"}},
+        ),
         Scenario("hybrid_ok_tabs_disabled_steps", overrides={"llm_enrich_steps": "SYNTH"}, expect={"status": "SUCCEEDED"}),
         Scenario("hybrid_unknown_step_in_config", overrides={"llm_enrich_steps": "BOGUS,SYNTH,ITINERARY"}, expect={"status": "SUCCEEDED"}),
         Scenario("hybrid_no_enrich_steps", overrides={"llm_enrich_steps": ""}, expect={"llm_calls": 0}),
@@ -459,6 +469,10 @@ def _check_expectations(sc: Scenario, t: Trace) -> None:
         assert len(t.published) == e["published"], (sc.id, t.published)
     for agent, status in e.get("agents", []):
         assert any(a == agent and st == status for a, st, _m, _c in t.agent_log), (sc.id, agent, status)
+    if "models" in e:
+        assert e["models"] <= {c[0] for c in t.llm_calls}, (sc.id, {c[0] for c in t.llm_calls})
+    if "models_absent" in e:
+        assert not (e["models_absent"] & {c[0] for c in t.llm_calls}), sc.id
     if "codes_absent" in e:
         got = {c for c, _ in t.job_warnings} | {c for c, _ in t.result_warnings}
         assert not (e["codes_absent"] & got), (sc.id, e["codes_absent"] & got)

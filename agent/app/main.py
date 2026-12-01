@@ -27,6 +27,7 @@ from app.errors import (
 from app.jobs.runner import JobRunner
 from app.jobs.store import JobStore
 from app.llm.client import LLMClient
+from app.llm.routing import ModelRouter
 from app.logging_setup import setup_logging
 from app.orchestration.orchestrator import Orchestrator, Services, StubOrchestrator
 from app.services.cache import ResultCache
@@ -111,6 +112,8 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
         )
         llm = LLMClient(settings)
+        router = ModelRouter(settings, lister=llm.list_models)
+        await router.refresh_if_due()  # lists local models only when a task has a fallback ladder; never pulls
         store = JobStore(settings.job_ttl_seconds, settings.max_tokens_per_job)
         official = load_official_domains()
         svc = Services(
@@ -131,6 +134,7 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
             link_checker=LinkChecker(http, settings),
             amadeus=AmadeusClient(http, settings) if settings.amadeus_enabled else None,
             places=PlacesClient(http, settings) if settings.places_enabled else None,
+            router=router,
         )
         if orchestrator_factory is not None:
             orchestrator = orchestrator_factory(svc)

@@ -31,6 +31,8 @@ ALLOWED_EXTRA = (
     # graph node transitions (node name and enum outcome only)
     "node",
     "outcome",
+    # model tags are configuration, not personal data
+    "model",
 )
 
 

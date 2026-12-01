@@ -94,19 +94,24 @@ class PlannerAgent:
         notes = [*req.preferences.interests, *([req.preferences.notes] if req.preferences.notes else [])]
         user = build_user_content(payload, {"amadeus": self.ctx.amadeus is not None, "places": False}, notes)
         trace = RunTrace()
-        draft, trace = await self.ctx.runtime.run(
-            agent=self.agent_name,
-            model=s.llm_model_planner,
-            system=system,
-            user_content=user,
-            tools=self._tools(),
-            output_model=TripBrief,
-            submit_tool_name=self.submit_tool_name,
-            max_iterations=s.max_tool_iterations,
-            max_tokens=s.llm_max_output_tokens,
-            progress=progress,
-            trace=trace,
-        )
+        tools = self._tools()
+
+        async def attempt(model: str):
+            return await self.ctx.runtime.run(
+                agent=self.agent_name,
+                model=model,
+                system=system,
+                user_content=user,
+                tools=tools,
+                output_model=TripBrief,
+                submit_tool_name=self.submit_tool_name,
+                max_iterations=s.max_tool_iterations,
+                max_tokens=s.llm_max_output_tokens,
+                progress=progress,
+                trace=trace,
+            )
+
+        draft, trace = await self.ctx.router.call("PLANNER", attempt)
         assert isinstance(draft, TripBrief)
         brief = draft
         try:

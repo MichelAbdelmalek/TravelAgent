@@ -101,6 +101,7 @@ async def test_hybrid_states_never_contain_request_or_model_text(settings, monke
     final = states[-1]
     assert final["ai_tabs"] and final["mode"] == "hybrid"
     assert {"ITINERARY", "DINING", "HOTELS"} <= set(final["ai_tabs"])
+    assert final["last_model"] == "qwen3:4b-instruct-2507-q4_K_M"  # a model tag is control data, not PII
 
 
 async def test_deterministic_and_llm_down_states_are_clean(settings, monkeypatch):
