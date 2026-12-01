@@ -17,6 +17,8 @@
 
     <div class="mb-4" th:if="${o.summary() != null}" th:utext="${md.toHtml(o.summary())}">Summary</div>
 
+    <th:block th:if="${printView != true}"><th:block th:replace="~{fragments/entry-glance :: glance(true)}"></th:block></th:block>
+
     <div class="row g-3 mb-4">
       <div class="col-lg-6" th:if="${o.resolvedDates() != null}">
         <div class="card section-card h-100"><div class="card-body">

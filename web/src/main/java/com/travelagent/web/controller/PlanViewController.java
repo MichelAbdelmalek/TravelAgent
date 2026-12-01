@@ -55,6 +55,7 @@ public class PlanViewController {
         }
         model.addAllAttributes(support.variables(result.get(), job.refToName(), job.jobId()));
         model.addAttribute("pdf", pdf);
+        model.addAttribute("printView", "plan-print".equals(view));
         return view;
     }
 

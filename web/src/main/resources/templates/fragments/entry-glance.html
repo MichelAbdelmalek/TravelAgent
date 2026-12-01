@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* "Entry at a glance": one row per traveler. compact=true is the short copy on the overview tab. Needs the visaView variable. */-->
+<th:block th:fragment="glance(compact)">
+  <div class="card section-card mb-4 entry-glance" th:if="${visaView != null and visaView.present() and !visaView.entry().isEmpty()}">
+    <div class="card-body">
+      <h3 class="h5 section-title"><i class="bi bi-passport" aria-hidden="true"></i>Entry at a glance</h3>
+      <p class="small text-body-secondary mb-2" th:unless="${compact}">
+        The entry type for each traveler and nationality. This is guidance, not legal advice, and it cannot promise a visa.
+        Always confirm on the official source.
+      </p>
+      <ul class="list-unstyled mb-0">
+        <li class="entry-row py-2 border-top" th:each="e : ${visaView.entry()}"
+            th:attr="data-entry-ref=${e.ref()},data-entry-origin=${e.originKind()}">
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="fw-semibold" th:text="${e.name()}">Traveler</span>
+            <span class="badge entry-badge" th:classappend="${e.css()}" th:text="${e.label()}">Embassy visa</span>
+            <span class="small" th:if="${e.limit() != ''}" th:text="${e.limit()}">up to 90 days</span>
+            <span class="badge text-bg-warning" th:if="${e.stale()}">may be out of date</span>
+          </div>
+
+          <div class="small mt-1 entry-origin">
+            <th:block th:if="${e.originKind() == 'DATASET'}">
+              <span class="badge" th:classappend="${e.originCss()}" th:text="${e.originText()}">Indicative</span>
+            </th:block>
+            <th:block th:if="${e.originKind() == 'OFFICIAL'}">
+              <span class="badge" th:classappend="${e.originCss()}" th:text="${e.originText()}">Curated from the official source</span>
+              <th:block th:replace="~{fragments/link :: ext(${e.officialSource()})}"></th:block>
+              <span th:if="${e.dateText() != ''}" th:text="'Checked ' + ${e.dateText()}">Checked 10 Nov 2026</span>
+            </th:block>
+            <span class="text-body-secondary" th:if="${e.originKind() == 'OTHER' or e.originKind() == 'NONE'}" th:text="${e.originText()}">Not determined, verify at the official source</span>
+          </div>
+
+          <th:block th:unless="${compact}">
+            <ul class="list-inline small mt-1 mb-0 entry-nationalities" th:if="${!e.nationalities().isEmpty()}">
+              <li class="list-inline-item nat-chip" th:each="n : ${e.nationalities()}" th:classappend="${n.best()} ? 'nat-best'">
+                <span th:text="${n.name()}">Canada (CA)</span>:
+                <span class="badge" th:classappend="${n.css()}" th:text="${n.label()}">Visa free</span>
+                <span th:if="${n.limit() != ''}" th:text="${n.limit()}">up to 90 days</span>
+                <span class="badge text-bg-primary" th:if="${n.best()}">Most favourable</span>
+              </li>
+            </ul>
+            <div class="small mt-1 entry-checker" th:if="${e.checker() != null}">
+              <th:block th:replace="~{fragments/link :: indicative(${e.checker()}, 'Check on Passport Index visa checker (indicative, not official)')}"></th:block>
+              <span class="text-body-secondary">
+                Enter
+                <span th:if="${e.nationalityText() != ''}">nationality <strong th:text="${e.nationalityText()}">CA</strong> and</span>
+                destination <strong th:text="${e.destination()}">France (FR)</strong>.
+              </span>
+            </div>
+            <div class="small mt-1" th:each="n : ${e.notes()}"><i class="bi bi-exclamation-triangle text-warning" aria-hidden="true"></i> <span th:text="${n}">Note</span></div>
+          </th:block>
+        </li>
+      </ul>
+    </div>
+  </div>
+</th:block>
+</body>
+</html>

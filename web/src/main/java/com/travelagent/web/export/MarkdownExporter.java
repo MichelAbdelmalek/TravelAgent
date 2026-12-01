@@ -18,6 +18,7 @@ import com.travelagent.web.view.FlightView;
 import com.travelagent.web.view.Fmt;
 import com.travelagent.web.view.LinkHelper;
 import com.travelagent.web.view.LinkView;
+import com.travelagent.web.view.VisaView;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -121,6 +122,8 @@ public class MarkdownExporter {
         sb.append("> **Not legal or immigration advice.** Verify on the official sites. Apply only through official "
                 + "portals or authorized providers; never pay unofficial sites.\n\n");
         line(sb, v.summary());
+        VisaView vv = VisaView.of(r, names, null, new LinkHelper(policy), fmt);
+        entryAtAGlance(sb, vv);
         if (notEmpty(v.perTraveler())) {
             sb.append("| Traveler | Requirement | Visa type | Max stay | Confidence |\n|---|---|---|---|---|\n");
             for (TravelerVisa t : v.perTraveler()) {
@@ -184,23 +187,206 @@ public class MarkdownExporter {
             }
             sb.append("\n");
         }
-        if (notEmpty(v.documents())) {
-            sb.append("### Documents\n\n");
-            for (var d : v.documents()) {
-                sb.append("- [ ] ").append(esc(d.name()));
-                if (Boolean.FALSE.equals(d.required())) {
-                    sb.append(" (optional)");
+        visaTimeline(sb, vv);
+        visaChecklists(sb, vv);
+        visaFunds(sb, vv);
+        visaTips(sb, vv);
+        visaLive(sb, vv);
+        sources(sb, "Sources", v.sources(), true);
+        if (vv.datasetUsed()) {
+            sb.append("_").append(esc(VisaView.DATASET_ATTRIBUTION)).append("_\n\n");
+        }
+        if (v.disclaimer() != null) {
+            sb.append("_").append(esc(v.disclaimer())).append("_\n\n");
+        }
+    }
+
+    private void entryAtAGlance(StringBuilder sb, VisaView vv) {
+        if (vv.entry().isEmpty()) {
+            return;
+        }
+        sb.append("### Entry at a glance\n\n");
+        for (VisaView.EntryRow e : vv.entry()) {
+            sb.append("- **").append(esc(e.name())).append(":** ").append(esc(e.label()));
+            if (!e.limit().isEmpty()) {
+                sb.append(", ").append(esc(e.limit()));
+            }
+            sb.append(" - ").append(esc(e.originText()));
+            if ("OFFICIAL".equals(e.originKind()) && e.officialSource() != null) {
+                sb.append(": ").append(render(e.officialSource()));
+            }
+            if (!e.dateText().isEmpty()) {
+                sb.append(", checked ").append(esc(e.dateText()));
+            }
+            if (e.stale()) {
+                sb.append(" (may be out of date)");
+            }
+            sb.append("\n");
+            for (VisaView.NatRow n : e.nationalities()) {
+                sb.append("  - ").append(esc(n.name())).append(": ").append(esc(n.label()));
+                if (!n.limit().isEmpty()) {
+                    sb.append(", ").append(esc(n.limit()));
                 }
-                if (d.detail() != null) {
-                    sb.append(" - ").append(esc(d.detail()));
+                sb.append(n.best() ? " (most favourable)" : "").append("\n");
+            }
+            if (e.checker() != null) {
+                sb.append("  - [").append(esc(VisaView.CHECKER_LABEL)).append("](")
+                        .append(e.checker().url().replace("(", "%28").replace(")", "%29"))
+                        .append(") **(unofficial site: verify)**");
+                if (!e.nationalityText().isEmpty()) {
+                    sb.append(" Nationality: ").append(esc(e.nationalityText())).append(".");
+                }
+                sb.append(" Destination: ").append(esc(e.destination())).append(".\n");
+            }
+            for (String note : e.notes()) {
+                sb.append("  - ").append(esc(note)).append("\n");
+            }
+        }
+        sb.append("\n");
+    }
+
+    private void visaTimeline(StringBuilder sb, VisaView vv) {
+        if (vv.timeline().isEmpty()) {
+            return;
+        }
+        sb.append("### Visa timeline\n\n");
+        for (VisaView.TimelineRow t : vv.timeline()) {
+            sb.append("- ").append(esc(t.date())).append(": ").append(esc(t.label()));
+            if (t.overdue()) {
+                sb.append(" **(overdue)**");
+            }
+            factMarks(sb, t.fact());
+            sb.append("\n");
+        }
+        sb.append("\n");
+    }
+
+    /** Checklist per traveler and group: {@code - [ ] name (status) - source: domain, checked date}. */
+    private void visaChecklists(StringBuilder sb, VisaView vv) {
+        if (vv.checklists().isEmpty()) {
+            return;
+        }
+        sb.append("### Documents checklist\n\n");
+        for (VisaView.Checklist c : vv.checklists()) {
+            sb.append("#### ").append(esc(c.title())).append("\n\n");
+            for (VisaView.DocGroupView g : c.groups()) {
+                sb.append("**").append(esc(g.label())).append("**\n\n");
+                for (VisaView.DocItem d : g.items()) {
+                    sb.append("- [ ] ").append(esc(d.name())).append(" (").append(esc(d.statusKey())).append(")");
+                    if (!d.appliesTo().isEmpty()) {
+                        sb.append(" [").append(esc(d.appliesTo())).append("]");
+                    }
+                    sb.append(" - ");
+                    factSource(sb, d.fact());
+                    if (d.fact() != null && d.fact().stale()) {
+                        sb.append(" (may be out of date)");
+                    }
+                    sb.append("\n");
+                    if (d.detail() != null) {
+                        sb.append("  - ").append(esc(d.detail())).append("\n");
+                    }
+                    for (String p : d.prepareTips()) {
+                        sb.append("  - Prepare: ").append(esc(p)).append("\n");
+                    }
                 }
                 sb.append("\n");
             }
+        }
+    }
+
+    private void visaFunds(StringBuilder sb, VisaView vv) {
+        var f = vv.funds();
+        if (f == null) {
+            return;
+        }
+        sb.append("### Funds check\n\n- Plan budget: ").append(esc(f.budget())).append("; per person per day: ")
+                .append(esc(f.perPersonPerDay())).append("; plan estimate: ").append(esc(f.estimate())).append("\n");
+        if (f.sourced()) {
+            sb.append("- Official reference: ").append(esc(f.reference())).append("\n");
+        }
+        sb.append("- ").append(esc(f.statusLabel())).append("\n\n");
+    }
+
+    private void visaTips(StringBuilder sb, VisaView vv) {
+        if (vv.explanation() != null) {
+            sb.append("### Make your file complete and consistent\n\n");
+            if (!"RULES".equals(vv.explanationOrigin())) {
+                sb.append(AiLabels.MD_PREFIX).append(" ").append(esc(vv.explanation())).append("\n\n");
+            } else {
+                sb.append(esc(vv.explanation())).append("\n\n");
+            }
+        } else if (!vv.tips().isEmpty()) {
+            sb.append("### Make your file complete and consistent\n\n");
+        }
+        for (VisaView.TipRow t : vv.tips()) {
+            sb.append("- **").append(esc(t.title())).append("**");
+            if (!t.who().isEmpty()) {
+                sb.append(" (").append(esc(t.who())).append(")");
+            }
+            sb.append(": ").append(esc(t.text()));
+            for (LinkView lv : t.links()) {
+                sb.append(" ").append(render(lv));
+            }
+            factMarks(sb, t.fact());
             sb.append("\n");
         }
-        sources(sb, "Sources", v.sources(), true);
-        if (v.disclaimer() != null) {
-            sb.append("_").append(esc(v.disclaimer())).append("_\n\n");
+        if (!vv.tips().isEmpty()) {
+            sb.append("\n");
+        }
+        if (!vv.extraItems().isEmpty()) {
+            sb.append("### Also listed on the official page\n\n");
+            for (VisaView.ExtraItem i : vv.extraItems()) {
+                sb.append("- ").append(esc(i.text())).append("\n");
+            }
+            sb.append("\n");
+        }
+    }
+
+    private void visaLive(StringBuilder sb, VisaView vv) {
+        if (!vv.officialNotices().isEmpty()) {
+            sb.append("### Latest official notices\n\n");
+            for (LinkView lv : vv.officialNotices()) {
+                sb.append("- ").append(render(lv)).append("\n");
+            }
+            sb.append("\n");
+        }
+        if (!vv.live().isEmpty()) {
+            sb.append("### Live source check\n\n");
+            for (VisaView.LiveRow r : vv.live()) {
+                sb.append("- ").append(render(r.link())).append(": ");
+                if (!r.checkedLive().isEmpty()) {
+                    sb.append(esc(r.checkedLive())).append(", ");
+                }
+                sb.append(esc(r.statusLabel())).append("\n");
+            }
+            sb.append("\n");
+        }
+    }
+
+    private static void factSource(StringBuilder sb, VisaView.FactView f) {
+        if (f == null || f.source() == null) {
+            sb.append("source: none recorded (unverified)");
+            return;
+        }
+        sb.append("source: ").append(esc(f.source().domain()));
+        if (!f.dateText().isEmpty()) {
+            sb.append(", ").append(f.dateText().startsWith("Checked ") ? "checked " + esc(f.dateText().substring(8))
+                    : esc(f.dateText().substring(0, 1).toLowerCase() + f.dateText().substring(1)));
+        }
+        if (f.unverified()) {
+            sb.append(" (unverified)");
+        }
+    }
+
+    private static void factMarks(StringBuilder sb, VisaView.FactView f) {
+        if (f == null) {
+            return;
+        }
+        if (f.stale()) {
+            sb.append(" (may be out of date)");
+        }
+        if (f.unverified()) {
+            sb.append(" (unverified)");
         }
     }
 

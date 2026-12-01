@@ -112,7 +112,7 @@ public class Fmt {
                  "AUTHORIZED_PROVIDER", "QUOTED" -> "text-bg-success";
             case "EVISA", "ETA_REQUIRED", "VISA_ON_ARRIVAL", "MEDIUM", "WITHIN", "PARTIAL", "RUNNING",
                  "MIXED" -> "text-bg-info";
-            case "VISA_REQUIRED", "OVER", "FAILED" -> "text-bg-danger";
+            case "VISA_REQUIRED", "NO_ADMISSION", "OVER", "FAILED" -> "text-bg-danger";
             case "FALLBACK", "LOW", "ESTIMATED", "COMMERCIAL", "INCOMPLETE" -> "text-bg-warning";
             default -> "text-bg-secondary";
         };

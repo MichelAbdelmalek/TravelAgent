@@ -40,3 +40,23 @@ a[href^="#"]::after { content: ""; }
 .row { margin: 0; }
 .timeline { list-style: none; padding-left: 0; }
 .print-footer { margin-top: 14pt; padding-top: 6pt; border-top: 1px solid #999; font-size: 8.5pt; color: #444; }
+
+/* visa tab in print and PDF */
+.print-box::before { content: ""; display: inline-block; width: 9pt; height: 9pt; border: 1px solid #222; margin-right: 4pt; vertical-align: middle; }
+.doc-check { display: block; }
+.doc-status { font-weight: bold; }
+.doc-status-required { border-color: #b02a37; }
+.doc-status-likely { background: #fff0c2; border-color: #e0b84a; }
+.doc-status-optional { background: #eee; border-color: #999; }
+.doc-status-verify { background: #dcecf8; border-color: #5aa6d6; }
+.entry-badge { font-weight: bold; }
+.entry-free { background: #dff3e6; border-color: #4caf7d; }
+.entry-voa, .entry-evisa { background: #dcecf8; border-color: #5aa6d6; }
+.entry-visa { background: #fbdcd9; border-color: #d9534f; }
+.entry-noadm { background: #d9534f; border-color: #842029; }
+.entry-unknown, .origin-dataset { background: #eee; border-color: #999; }
+.nat-best { font-weight: bold; }
+.list-unstyled, .list-inline { list-style: none; padding-left: 0; }
+.list-inline-item { display: inline; margin-right: 6pt; }
+.list-group { list-style: none; padding-left: 0; }
+.tab-pane { display: block; }

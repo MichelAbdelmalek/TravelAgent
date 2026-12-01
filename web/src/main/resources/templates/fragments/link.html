@@ -11,5 +11,14 @@
     <span class="link-domain" th:text="${lv.domain()}">example.com</span>
   </span>
 </th:block>
+
+<!--/* A plain outbound link to an indicative, non-official page (dataset attribution, Passport Index checker). Never carries an Official badge, whatever the domain. */-->
+<th:block th:fragment="indicative(lv, text)">
+  <span th:if="${lv != null}" class="link-chip">
+    <a th:href="${lv.url()}" th:text="${text}" target="_blank" rel="noopener noreferrer nofollow">link</a>
+    <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Not an official site</span>
+    <span class="link-domain" th:text="${lv.domain()}">example.com</span>
+  </span>
+</th:block>
 </body>
 </html>

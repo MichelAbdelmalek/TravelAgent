@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Provenance of one visa fact (a VisaView.FactView or null): origin badge, source link, date, stale and unverified markers. */-->
+<th:block th:fragment="fact(f)">
+  <span class="visa-fact small text-body-secondary" th:if="${f != null}">
+    <span class="badge fact-origin" th:classappend="${f.originClass()}" th:text="${f.originLabel()}">Curated</span>
+    <th:block th:if="${f.source() != null}"><th:block th:replace="~{fragments/link :: ext(${f.source()})}"></th:block></th:block>
+    <span class="fact-date" th:if="${f.dateText() != ''}" th:text="${f.dateText()}">Checked 10 Nov 2026</span>
+    <span class="badge text-bg-warning fact-stale" th:if="${f.stale()}">may be out of date</span>
+    <span class="badge text-bg-warning fact-unverified" th:if="${f.unverified()}">unverified, check the source</span>
+  </span>
+</th:block>
+</body>
+</html>

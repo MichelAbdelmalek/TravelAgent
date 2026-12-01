@@ -132,4 +132,63 @@ class MarkdownExporterTest {
         assertTrue(md.contains("## Hotels"));
         assertFalse(md.contains("[AI]"));
     }
+
+    // ---- contract 1.3 visa checklists ----
+
+    private static final java.nio.file.Path SHARED = java.nio.file.Path.of("..", "contracts", "examples");
+
+    private static PlanResult shared(String file) throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(SHARED), "contracts/examples not available");
+        return AgentJson.lenient().readValue(SHARED.resolve(file).toFile(), PlanResult.class);
+    }
+
+    @Test
+    void visaChecklistIsExportedPerTravelerAndGroupWithEmptyBoxes() throws IOException {
+        String visa = section(exporter.export(shared("plan-result.json"), Map.of("t1", "Jane", "t2", "Sam")),
+                "## Visa and entry requirements");
+        assertTrue(visa.contains("#### Jane") && visa.contains("#### Sam") && visa.contains("#### All travelers"), visa);
+        assertTrue(visa.contains("**Finances**") && visa.contains("**Insurance**"));
+        assertTrue(visa.contains("- [ ] Bank statements (last 3 months) (REQUIRED) - source: eur-lex.europa.eu, checked 10 Nov 2026"), visa);
+        assertTrue(visa.contains("- [ ] Travel medical insurance (EUR 30,000 minimum) (REQUIRED) - source: eur-lex.europa.eu, checked 10 Nov 2026"));
+        // Sam (t2) does not need the t1-only insurance
+        String sam = visa.substring(visa.indexOf("#### Sam"), visa.indexOf("#### All travelers"));
+        assertFalse(sam.contains("Travel medical insurance"));
+        assertTrue(sam.contains("(VERIFY)"));
+    }
+
+    @Test
+    void visaExportHasGlanceTimelineTipsAndLabels() throws IOException {
+        String visa = section(exporter.export(shared("plan-result.json"), Map.of("t1", "Jane", "t2", "Sam")),
+                "## Visa and entry requirements");
+        assertTrue(visa.contains("### Entry at a glance"));
+        assertTrue(visa.contains("- **Sam:** Visa free, up to 90 days - Indicative: Passport Index dataset (MIT), last updated 1 Nov 2026"), visa);
+        assertTrue(visa.contains("[Check on Passport Index visa checker (indicative, not official)](https://www.passportindex.org/travel-visa-checker/) **(unofficial site: verify)**"));
+        assertTrue(visa.contains("### Visa timeline") && visa.contains("Earliest date you can apply"));
+        assertTrue(visa.contains("### Make your file complete and consistent"));
+        assertTrue(visa.contains("> AI-written, verify. Your pack is the form"));
+        assertTrue(visa.contains("### Funds check") && visa.contains("Verify with the official source"));
+        assertTrue(visa.contains("### Latest official notices"));
+        assertTrue(visa.contains("Entry-type data: passport-index-dataset (MIT licence)"));
+        assertFalse(visa.toLowerCase().contains("guarantee"));
+    }
+
+    @Test
+    void maliciousVisaContentIsEscapedAndUnsafeLinksDropped() throws IOException {
+        String md = exporter.export(shared("plan-result-malicious.json"), Map.of());
+        String visa = section(md, "## Visa and entry requirements");
+        assertFalse(visa.toLowerCase().contains("javascript:"));
+        assertFalse(visa.toLowerCase().contains("data:text/html"));
+        assertFalse(visa.contains("user:pass@"));
+        assertFalse(java.util.regex.Pattern.compile("(?<!\\\\)<script").matcher(visa).find(), "unescaped <script");
+        assertFalse(java.util.regex.Pattern.compile("(?<!\\\\)<img").matcher(visa).find(), "unescaped <img");
+        assertTrue(visa.contains("\\<script\\>"));
+        assertFalse(visa.contains("](https://www.passportindex.org"), "forged checker link dropped");
+    }
+
+    @Test
+    void olderVisaJsonStillExportsWithAnUnverifiedMarker() throws IOException {
+        String visa = section(exporter.export(load("plan-result.json"), Map.of()), "## Visa and entry requirements");
+        assertTrue(visa.contains("- [ ] "), visa);
+        assertTrue(visa.contains("source: none recorded (unverified)"));
+    }
 }

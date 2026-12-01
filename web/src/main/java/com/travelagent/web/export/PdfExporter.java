@@ -44,6 +44,7 @@ public class PdfExporter {
         Context ctx = new Context(Locale.ENGLISH);
         ctx.setVariables(support.variables(plan, names, jobId));
         ctx.setVariable("pdf", Boolean.TRUE);
+        ctx.setVariable("printView", Boolean.TRUE);
         ctx.setVariable("pdfCss", css);
         String html = engine.process("plan-print", ctx);
         return renderHtml(html);

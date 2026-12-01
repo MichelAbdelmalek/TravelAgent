@@ -33,6 +33,7 @@ public class PlanViewSupport {
         vars.put("links", links);
         vars.put("md", md);
         vars.put("ai", AI);
+        vars.put("visaView", VisaView.of(plan, names, jobId == null ? null : jobId.toString(), links, fmt));
         vars.put("flightView", plan == null ? null : FlightView.of(plan.flights(), links, fmt, FlightView.isRuleBased(plan)));
         return vars;
     }
