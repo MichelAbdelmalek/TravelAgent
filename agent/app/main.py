@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -32,6 +33,7 @@ from app.services.cache import ResultCache
 from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import load_official_domains
+from app.telemetry_guard import assert_no_tracing
 from app.tools.amadeus import AmadeusClient
 from app.tools.places import PlacesClient
 
@@ -94,6 +96,7 @@ class BodySizeLimitMiddleware:
 def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -> FastAPI:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
+    assert_no_tracing(os.environ)  # LangSmith/LangChain tracing must stay off (fail closed; values never echoed)
     if settings.agent_stub_mode and not settings.debug:
         raise RuntimeError("AGENT_STUB_MODE is only allowed when LOG_LEVEL=DEBUG")
     if settings.log_llm_content:

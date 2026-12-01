@@ -7,7 +7,11 @@ FROM ${PY_IMAGE} AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    LANGSMITH_TRACING=false \
+    LANGCHAIN_TRACING_V2=false \
+    LANGCHAIN_TRACING=false \
+    LANGSMITH_OTEL_ENABLED=false
 WORKDIR /srv/agent
 COPY requirements.txt ./
 # Fully hash-locked (make lock). --no-deps: the lock is complete, so nothing unlocked can sneak in.

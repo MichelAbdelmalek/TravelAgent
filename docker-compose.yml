@@ -100,6 +100,12 @@ services:
       MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-65536}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_LLM_CONTENT: ${LOG_LLM_CONTENT:-false}
+      # Telemetry stays off (A3.4). Literal values, not taken from the host environment. The agent refuses to start
+      # if any LangSmith/LangChain tracing, key, endpoint or project variable is set to a non-false value.
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
+      LANGCHAIN_TRACING: "false"
+      LANGSMITH_OTEL_ENABLED: "false"
     networks: [backend, llm, egress]
     depends_on:
       ollama-init: { condition: service_completed_successfully, required: false }
