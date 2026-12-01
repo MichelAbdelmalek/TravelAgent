@@ -13,7 +13,7 @@ REPO         := $(CURDIR)
 AGENT_TEST_IMAGE ?= travelagent-agent:test
 
 .PHONY: help init check-env build up up-gpu up-hostllm pull-models logs ps down clean \
-        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm
+        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm bench-tasks
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -96,3 +96,11 @@ MODEL ?= qwen3:4b-instruct-2507-q4_K_M
 PROBE_ARGS ?=
 probe-llm: ## non-thinking probe P1-P3 against the internal Ollama (make probe-llm MODEL=<tag> [PROBE_ARGS=--quick]); needs the stack up
 	$(COMPOSE) exec -T agent python - $(MODEL) $(PROBE_ARGS) < scripts/probe_llm.py
+
+MODELS ?= qwen3:4b-instruct-2507-q4_K_M
+TASKS ?= ITINERARY DINING HOTELS SYNTH FLIGHTS_SUMMARY
+BENCH_ARGS ?=
+bench-tasks: ## per-task benchmark with INSTALLED models only, never pulls (make bench-tasks MODELS="a b" TASKS="ITINERARY DINING" [BENCH_ARGS="--repeats 2 --show-samples 3"]); needs the stack's ollama up
+	$(COMPOSE) run --rm --no-deps -e PYTHONPATH=/srv/agent -e BENCH_CONTRACTS=/contracts/examples \
+	  -v "$(REPO)/contracts":/contracts:ro -v "$(REPO)/scripts/bench_tasks.py":/bench/bench_tasks.py:ro \
+	  agent python /bench/bench_tasks.py --models $(MODELS) --tasks $(TASKS) $(BENCH_ARGS)
