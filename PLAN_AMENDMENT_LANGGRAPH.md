@@ -356,3 +356,94 @@ Each task ends with `make test-py` green and `make lint` clean, plus `make audit
 3. **No checkpoint persistence:** no checkpointer at all (not even in-memory), so no resume after restart. Any persistent saver would need a new decision.
 4. **Flag default:** `ORCHESTRATOR=classic` until parity (T35-T37) and the Docker E2E (T42) pass. Then flip to `graph` (T43), and later remove classic (T44). Each step needs its own approval.
 5. **Model downloads:** only tags in `LLM_APPROVED_MODELS` are ever pulled. Each new tag (about 2.5 GB, its licence, its probe result) is approved per model. The default stays one model for every task.
+
+---
+
+## A3.11 Implementation notes (branch `langgraph`; measured, not estimated)
+
+### T31 acceptance notes (2026-12-01)
+
+**Pins.** Direct: `langgraph==1.2.22` (released 2026-11-14) and `langchain-core==1.8.2` (2026-11-17). Both are the newest 1.x releases that are at least 14 days old on 2026-12-01. `langgraph-checkpoint==4.3.2` (floor `>=3.0` met) is installed only as a LangGraph dependency and is never used: there is no checkpointer.
+
+**Release-age policy for transitives.** `make lock` passes `-c agent/lock-constraints.txt`, which holds the new transitive packages at the newest release that is at least 14 days old (`langsmith==0.15.0`, `httpx2==2.16.2`, `httpcore2==2.16.2`, `jsonpatch==1.47`, `langchain-protocol==0.0.21`, `packaging==26.3`, `uuid-utils==0.19.0`, `langgraph-prebuilt==1.1.2`). Pre-existing pins are not constrained.
+
+**Lock diff against the T30 baseline: 20 new distributions (2 direct, 18 transitive), and no existing pin moved.**
+New: `httpcore2, httpx2, jsonpatch, jsonpointer, langchain-core, langchain-protocol, langgraph, langgraph-checkpoint, langgraph-prebuilt, langgraph-sdk, langsmith, orjson, ormsgpack, packaging, requests, requests-toolbelt, truststore, uuid-utils, xxhash, zstandard`. That is more than the 12-16 estimated in A3.4. Not in the A3.4 expectation: `httpx2` and `httpcore2` (a second HTTP client pulled by `langsmith`), `langchain-protocol`, `truststore` and `uuid-utils`. `urllib3`, `idna`, `charset-normalizer`, `certifi`, `pyyaml`, `tenacity`, `pydantic` and `httpx` were already locked and kept their versions.
+
+**pip-audit** (`make audit-py`): "No known vulnerabilities found", no ignores.
+
+**Image size** (`docker build --target runtime`): baseline 240,786,597 bytes; with LangGraph 287,789,315 bytes. That is **+47,002,718 bytes (+47.0 MB; limit 60 MB)**.
+
+**RSS at import.** A Python process with `app.main` imported has 75,920 KiB RSS. After also importing `langgraph.graph` and `langchain_core` it has 107,544 KiB, which is **+31.6 MB** (limit 100 MB). Under `ORCHESTRATOR=classic` LangGraph is never imported (lazy), so classic RSS is unchanged. The graph-mode figure during a job is recorded under T34 below.
+
+**Licences as found by `tests/test_licences.py`** (read from `importlib.metadata` in the image, for every distribution in the lock):
+
+| Distribution | Version | Licence as declared | In allowlist |
+|---|---|---|---|
+| annotated-doc | 0.0.7 | MIT | yes |
+| annotated-types | 0.8.0 | MIT | yes |
+| anyio | 4.16.0 | MIT | yes |
+| cachetools | 5.5.0 | MIT License | yes |
+| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | yes |
+| charset-normalizer | 3.5.3 | MIT | yes |
+| click | 8.5.1 | BSD-3-Clause | yes |
+| courlan | 1.5.0 | Apache-2.0 | yes |
+| dateparser | 1.5.1 | BSD-3-Clause | yes |
+| distro | 1.9.0 | Apache Software License | yes |
+| fastapi | 0.133.1 | MIT | yes |
+| h11 | 0.16.0 | MIT License | yes |
+| htmldate | 1.11.0 | Apache-2.0 | yes |
+| httpcore | 1.0.9 | BSD-3-Clause | yes |
+| httpcore2 | 2.16.2 | BSD-3-Clause | yes |
+| httptools | 0.9.0 | MIT | yes |
+| httpx | 0.28.1 | BSD License | yes |
+| httpx2 | 2.16.2 | BSD-3-Clause | yes |
+| idna | 3.20 | BSD-3-Clause | yes |
+| jiter | 0.19.0 | MIT | yes |
+| jsonpatch | 1.47 | BSD-3-Clause | yes |
+| jsonpointer | 3.12 | BSD-3-Clause | yes |
+| justext | 3.0.2 | BSD License | yes |
+| langchain-core | 1.8.2 | MIT License | yes |
+| langchain-protocol | 0.0.21 | MIT License | yes |
+| langgraph | 1.2.22 | MIT | yes |
+| langgraph-checkpoint | 4.3.2 | MIT | yes |
+| langgraph-prebuilt | 1.1.2 | MIT | yes |
+| langgraph-sdk | 0.4.14 | MIT | yes |
+| langsmith | 0.15.0 | MIT | yes |
+| lxml | 6.2.1 | BSD-3-Clause | yes |
+| lxml-html-clean | 0.4.7 | BSD-3-Clause | yes |
+| openai | 1.58.1 | Apache-2.0 | yes |
+| orjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) | yes |
+| ormsgpack | 1.13.1 | Apache-2.0 OR MIT | yes |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | yes |
+| pycountry | 24.6.1 | GNU Lesser General Public License v2 (LGPLv2) | EXCEPTION |
+| pydantic | 2.10.4 | MIT | yes |
+| pydantic-core | 2.27.2 | MIT License | yes |
+| pydantic-settings | 2.7.1 | MIT | yes |
+| python-dateutil | 4.0.0 | BSD-3-Clause | yes |
+| python-dotenv | 1.2.4 | BSD-3-Clause | yes |
+| pytz | 2026.6 | MIT License | yes |
+| pyyaml | 6.0.2 | MIT License | yes |
+| regex | 2026.11.30 | Apache-2.0 AND CNRI-Python | EXCEPTION |
+| requests | 2.34.2 | Apache Software License | yes |
+| requests-toolbelt | 1.0.0 | Apache Software License | yes |
+| sniffio | 1.3.1 | MIT License + Apache Software License | yes |
+| starlette | 1.10.0 | BSD-3-Clause | yes |
+| tenacity | 9.0.0 | Apache Software License | yes |
+| tqdm | 4.70.1 | MPL-2.0 AND MIT | yes |
+| trafilatura | 2.0.0 | Apache Software License | yes |
+| truststore | 0.10.5 | MIT | yes |
+| typing-extensions | 4.16.0 | PSF-2.0 | yes |
+| typing-inspection | 0.4.5 | MIT | yes |
+| tzdata | 2026.6 | Apache-2.0 | yes |
+| tzlocal | 5.4.5 | MIT | yes |
+| urllib3 | 2.8.0 | MIT | yes |
+| uuid-utils | 0.19.0 | BSD-3-Clause | yes |
+| uvicorn | 0.34.0 | BSD License | yes |
+| uvloop | 0.23.0 | Apache Software License + MIT License | yes |
+| watchfiles | 1.3.0 | MIT License | yes |
+| websockets | 17.4 | BSD-3-Clause | yes |
+| xxhash | 4.1.0 | BSD-2-Clause | yes |
+| zstandard | 0.25.0 | BSD-3-Clause | yes |
+
+Allowlist: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PSF-2.0, MPL-2.0. Two **pre-existing** distributions (not added by this migration) are outside it and are pinned as exceptions in the test, matched on the exact declared licence so a change fails the test: `pycountry` (LGPL-2.1, used unmodified as a library) and `regex` (Apache-2.0 AND CNRI-Python, a permissive Python-style licence). The project owner should decide whether those two stay. No distribution added by this migration is outside the allowlist. Dev-only packages (pytest, ruff, mypy, pip-audit and their dependencies) are checked by the same test and pass.

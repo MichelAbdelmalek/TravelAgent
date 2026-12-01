@@ -1,0 +1,12 @@
+# Release-age policy (PLAN_AMENDMENT_LANGGRAPH A3.4): every NEW dependency must be at least 14 days old on the day it
+# is locked (2026-12-01 -> uploaded on or before 2026-11-17). These pins hold the transitive packages of langgraph and
+# langchain-core at the newest release that satisfies that rule. Existing (pre-LangGraph) pins are not constrained here.
+# Drop or raise a line only as a reviewed lock diff.
+langsmith==0.15.0
+httpx2==2.16.2
+httpcore2==2.16.2
+jsonpatch==1.47
+langchain-protocol==0.0.21
+packaging==26.3
+uuid-utils==0.19.0
+langgraph-prebuilt==1.1.2
