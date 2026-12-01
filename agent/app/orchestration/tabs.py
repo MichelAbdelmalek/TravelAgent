@@ -409,61 +409,192 @@ def _itinerary_item(it: Any, info: DayInfo, official: OfficialDomains, urls: lis
     )
 
 
-def validate_itinerary(
-    raw: Any, plan: ItineraryPlan, official: OfficialDomains, base: ItinerarySection | None = None
-) -> TabResult:
+@dataclass
+class DayParse:
+    """Valid AI days of one raw output (whole trip or one chunk), before any threshold is applied."""
+
+    days: dict[int, ItineraryDay] = field(default_factory=dict)
+    urls: list[str] = field(default_factory=list)
+    kept: int = 0
+    dropped: int = 0
+    reason: str = R_OK
+    tips: list[str] = field(default_factory=list)
+
+
+def parse_itinerary_days(
+    raw: Any, plan: ItineraryPlan, official: OfficialDomains, allowed: set[int] | None = None, max_items: int | None = None
+) -> DayParse:
+    """Validate the days of one output. `allowed` limits the day numbers (default 1..n_gen); `max_items` caps items/day."""
+    out = DayParse()
     data = _parse(raw)
     if data is None:
-        return _reject(R_INVALID_JSON)
+        out.reason = R_INVALID_JSON
+        return out
     days_raw = data.get("days")
     if not isinstance(days_raw, list):
-        return _reject(R_SHAPE)
+        out.reason = R_SHAPE
+        return out
     if _total_chars(data) > ITINERARY_MAX_CHARS:
-        return _reject(R_TOO_LONG)
+        out.reason = R_TOO_LONG
+        return out
+    allowed = allowed if allowed is not None else set(range(1, plan.n_gen + 1))
     seen: set[int] = set()
-    ai_days: dict[int, ItineraryDay] = {}
-    urls: list[str] = []
-    kept = dropped = 0
     for entry in days_raw[:60]:
         if not isinstance(entry, dict):
-            dropped += 1
+            out.dropped += 1
             continue
         d = _as_int(entry.get("day"))
-        if d is None or not 1 <= d <= plan.n_gen or d in seen:
-            dropped += 1
+        if d is None or d not in allowed or not 1 <= d <= plan.n_gen or d in seen:
+            out.dropped += 1
             continue
         seen.add(d)
         info = plan.days[d - 1]
         cap = plan.items_per_day if info.kind == "FULL" else min(plan.items_per_day, 2)
+        if max_items is not None:
+            cap = min(cap, max_items)
         items_raw = entry.get("items")
         items: list[ItineraryItem] = []
         day_urls: list[str] = []
         for it in (items_raw if isinstance(items_raw, list) else [])[:12]:
             parsed = _itinerary_item(it, info, official, day_urls) if len(items) < cap else None
             if parsed is None:
-                dropped += 1
+                out.dropped += 1
                 continue
             parsed.id = f"d{d}i{len(items) + 1}"
             items.append(parsed)
         if not items:
             continue
         theme = checked(entry.get("theme"), 60) or None
-        ai_days[d] = ItineraryDay(day_number=d, date=info.date, city=info.city, theme=theme, items=items)
-        urls.extend(day_urls)
-        kept += len(items)
+        out.days[d] = ItineraryDay(day_number=d, date=info.date, city=info.city, theme=theme, items=items)
+        out.urls.extend(day_urls)
+        out.kept += len(items)
+    tips_raw = data.get("transport_tips")
+    out.tips = [t for t in (checked(x, 140) for x in (tips_raw if isinstance(tips_raw, list) else [])[:6]) if t][:4]
+    return out
+
+
+def assemble_itinerary(
+    plan: ItineraryPlan,
+    ai_days: dict[int, ItineraryDay],
+    official: OfficialDomains,
+    base: ItinerarySection | None = None,
+    *,
+    urls: list[str] | None = None,
+    tips: list[str] | None = None,
+    kept: int = 0,
+    dropped: int = 0,
+) -> TabResult:
+    """Apply the 70% rule over days 1..n_gen and fill every other day with the rule-based day."""
+    urls = list(urls or [])
     if not plan.n_gen or len(ai_days) / plan.n_gen < MIN_DAYS_PRESENT:
         return _reject(R_TOO_FEW_DAYS, kept, dropped)
     days = [ai_days[i.day] if i.day in ai_days else rule_day(i, official, urls) for i in plan.days]
-    tips_raw = data.get("transport_tips")
-    tips = [t for t in (checked(x, 140) for x in (tips_raw if isinstance(tips_raw, list) else [])[:6]) if t][:4]
     section = ItinerarySection(
         days=days,
         local_transport_daily_estimate=base.local_transport_daily_estimate if base else None,  # cost table, never the model
-        local_transport_tips=tips or (list(base.local_transport_tips) if base else []),
+        local_transport_tips=(tips or []) or (list(base.local_transport_tips) if base else []),
         attribution=base.attribution if base else None,
         content_origin=ContentOrigin.AI_DRAFT,
     )
     return TabResult(section=section, urls=urls, kept=kept, dropped=dropped)
+
+
+def validate_itinerary(
+    raw: Any, plan: ItineraryPlan, official: OfficialDomains, base: ItinerarySection | None = None
+) -> TabResult:
+    p = parse_itinerary_days(raw, plan, official)
+    if p.reason != R_OK:
+        return _reject(p.reason)
+    return assemble_itinerary(plan, p.days, official, base, urls=p.urls, tips=p.tips, kept=p.kept, dropped=p.dropped)
+
+
+# ----------------------------------------------------------------------------- itinerary chunks
+
+CHUNK_MAX_ITEMS = 3
+_THEMES_SUMMARY_CHARS = 240
+
+
+def itinerary_chunks(plan: ItineraryPlan, settings: Settings) -> list[list[int]]:
+    """Day numbers per call: 1..n_gen in consecutive groups of at most ITINERARY_CHUNK_DAYS."""
+    size = max(1, settings.itinerary_chunk_days)
+    nums = list(range(1, plan.n_gen + 1))
+    return [nums[i : i + size] for i in range(0, len(nums), size)]
+
+
+def chunk_max_items(plan: ItineraryPlan) -> int:
+    return min(plan.items_per_day, CHUNK_MAX_ITEMS)
+
+
+def chunk_max_tokens(plan: ItineraryPlan, days: list[int], settings: Settings) -> int:
+    """About 50 + 30 per item tokens per day plus 40 overhead, clamped to ITINERARY_CHUNK_MAX_TOKENS."""
+    raw = 40 + len(days) * (50 + 30 * chunk_max_items(plan))
+    return max(100, min(settings.itinerary_chunk_max_tokens, raw))
+
+
+def themes_summary(themes: list[tuple[int, str]]) -> str:
+    """One line of earlier AI themes ("1: Old town; 2: Museums"), built from already cleaned theme strings."""
+    line = "; ".join(f"{d}: {t}" for d, t in themes)
+    return line[:_THEMES_SUMMARY_CHARS]
+
+
+def itinerary_chunk_schema(n_days: int, max_items: int) -> dict[str, Any]:
+    item = {
+        "type": "object",
+        "properties": {
+            "time": {"type": "string", "enum": list(_TIMES)},
+            "title": {"type": "string"},
+            "place": {"type": "string"},
+            "note": {"type": "string"},
+        },
+        "required": ["time", "title", "place", "note"],
+        "additionalProperties": False,
+    }
+    day = {
+        "type": "object",
+        "properties": {
+            "day": {"type": "integer"},
+            "theme": {"type": "string"},
+            "items": {"type": "array", "items": item, "maxItems": max_items},
+        },
+        "required": ["day", "theme", "items"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {"days": {"type": "array", "items": day, "maxItems": n_days}},
+        "required": ["days"],
+        "additionalProperties": False,
+    }
+
+
+def itinerary_chunk_payload(plan: ItineraryPlan, days: list[int], earlier: str = "") -> dict[str, Any]:
+    """Server-built facts for one chunk: enums, numbers and city names only (plus earlier cleaned AI themes)."""
+    out: dict[str, Any] = {
+        "destination": plan.destination,
+        "return_days": days,
+        "days": [{"day": d.day, "city": _city(d.city), "kind": d.kind} for d in plan.days if d.day in days],
+        "pace": plan.pace,
+        "styles": plan.styles,
+        "party": plan.party,
+        "budget_level": plan.budget_level,
+        "items_per_day": chunk_max_items(plan),
+        "output_language": plan.language,
+    }
+    if earlier:
+        out["earlier_themes"] = earlier
+    return out
+
+
+def build_itinerary_chunk_prompt(
+    plan: ItineraryPlan, days: list[int], earlier: str = "", today: date | None = None
+) -> tuple[str, str]:
+    today = today or date.today()
+    system = _load_prompt("itinerary_chunk_ai.md")
+    for k, v in {"{today}": today.isoformat(), "{output_language}": plan.language}.items():
+        system = system.replace(k, v)
+    facts = compact_json(itinerary_chunk_payload(plan, days, earlier))
+    nums = ", ".join(str(d) for d in days)
+    return system, f"<trip_facts>\n{facts}\n</trip_facts>\nWrite days {nums} now."
 
 
 # ----------------------------------------------------------------------------- diet check
@@ -1075,4 +1206,13 @@ __all__ = [
     "validate_dining",
     "validate_hotels",
     "validate_itinerary",
+    "parse_itinerary_days",
+    "assemble_itinerary",
+    "itinerary_chunks",
+    "chunk_max_tokens",
+    "chunk_max_items",
+    "themes_summary",
+    "itinerary_chunk_schema",
+    "itinerary_chunk_payload",
+    "build_itinerary_chunk_prompt",
 ]

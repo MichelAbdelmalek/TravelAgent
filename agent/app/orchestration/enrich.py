@@ -59,6 +59,7 @@ CODE_FLIGHTS_RULE_BASED = "FLIGHTS_SUMMARY_RULE_BASED"
 CODE_STEP_SKIPPED = "LLM_STEP_SKIPPED"
 CODE_AI_UNAVAILABLE = "AI_SUMMARY_UNAVAILABLE"
 CODE_MODEL_UNRELIABLE = "MODEL_UNRELIABLE"
+CODE_ITINERARY_PARTIAL = "ITINERARY_PARTIAL_AI"
 CODE_MODEL_UNRELIABLE_REASON = "MODEL_UNRELIABLE"  # tab_reasons value for a step skipped because of it
 
 _SKIP_MESSAGES = {
@@ -127,6 +128,7 @@ class EnrichResult:
     ai_flights_summary: bool = False
     ai_tabs: set[str] = field(default_factory=set)
     tab_reasons: dict[str, str] = field(default_factory=dict)  # step -> reject reason (enum strings only)
+    itinerary_rule_days: list[int] = field(default_factory=list)  # days of a partial AI itinerary that stay rule-based
     model_unreliable: bool = False
     llm_unreachable: bool = False
     steps_run: list[str] = field(default_factory=list)
@@ -237,6 +239,15 @@ class Enricher:
             w.append(Warning_(severity=Severity.INFO, code=CODE_MODEL_UNRELIABLE, message=_MODEL_UNRELIABLE_MESSAGE))
         for step in enabled_tabs:
             w.append(ai_written_warning(step) if step in res.ai_tabs else rule_based_warning(step))
+            if step == STEP_ITINERARY and step in res.ai_tabs and res.itinerary_rule_days:
+                days = ", ".join(str(d) for d in res.itinerary_rule_days)
+                w.append(
+                    Warning_(
+                        severity=Severity.MEDIUM,
+                        code=CODE_ITINERARY_PARTIAL,
+                        message=f"Some days of the itinerary are rule-based search links, not AI-written (day {days}).",
+                    )
+                )
         if not res.ai_overview:
             w.append(
                 Warning_(severity=Severity.INFO, code=CODE_SYNTH_RULE_BASED, message="The trip overview is rule-based (no AI text).")
@@ -302,6 +313,9 @@ class Enricher:
         if base is None:
             base = fallbacks.section_fallback(section, req, brief, official)
         level = tabs.budget_level(req, brief, usd_per_unit)
+        if step == STEP_ITINERARY:
+            iplan = tabs.itinerary_plan(req, brief, self.settings, level)
+            return await self._itinerary_chunked(iplan, base if isinstance(base, ItinerarySection) else None, sections, res, on_section)
         plan: tabs.ItineraryPlan | tabs.DiningPlan | tabs.HotelsPlan
         if step == STEP_ITINERARY:
             plan = tabs.itinerary_plan(req, brief, self.settings, level)
@@ -347,6 +361,117 @@ class Enricher:
         res.ai_tabs.add(step)
         if on_section is not None:
             on_section(section, result.section, list(result.urls), ai_written_warning(step))
+        return OUTCOME_VALID
+
+    async def _itinerary_chunked(
+        self,
+        plan: tabs.ItineraryPlan,
+        base: ItinerarySection | None,
+        sections: dict[Section, object],
+        res: EnrichResult,
+        on_section: SectionCallback | None,
+    ) -> str:
+        """ITINERARY in sequential short calls of at most ITINERARY_CHUNK_DAYS days. Valid chunks are kept, days of
+        failed or skipped chunks get the rule-based day; the section is published once at the end. The whole step is
+        one outcome (valid / invalid / skipped) for MODEL_UNRELIABLE, however many chunks failed."""
+        official = self.ctx.official
+        step = STEP_ITINERARY
+        chunks = tabs.itinerary_chunks(plan, self.settings)
+        ai_days: dict[int, Any] = {}
+        urls: list[str] = []
+        kept = dropped = 0
+        themes: list[tuple[int, str]] = []
+        reasons: list[str] = []
+        timeouts = ran = 0
+        tin_sum = tout_sum = 0
+        secs_sum = 0.0
+        for idx, days in enumerate(chunks):
+            if idx > 0 and self._past_cutoff():
+                logger.info("llm_step_skipped", extra={"event": "llm_step_skipped", "step": step, "reason": "phase_cutoff", "chunk": idx + 1})
+                break
+            system, user = tabs.build_itinerary_chunk_prompt(plan, days, tabs.themes_summary(themes))
+            max_tokens = tabs.chunk_max_tokens(plan, days, self.settings)
+            schema = tabs.itinerary_chunk_schema(len(days), tabs.chunk_max_items(plan))
+            try:
+                text = await self._call(step, system, user, max_tokens, schema=schema)
+            except LLMUnreachable:
+                res.llm_unreachable = True
+                logger.warning("llm_unreachable", extra={"event": "llm_unreachable", "step": step, "chunk": idx + 1})
+                break
+            except TokenBudgetExceeded:
+                logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit", "chunk": idx + 1})
+                timeouts += 1
+                break
+            except TimeoutError:
+                logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit", "chunk": idx + 1})
+                timeouts += 1
+                continue
+            if text is None:
+                break  # the scheduler says no: start no new chunk
+            ran += 1
+            if step not in res.steps_run:
+                res.steps_run.append(step)
+            p = tabs.parse_itinerary_days(text, plan, official, set(days), tabs.chunk_max_items(plan))
+            tin, tout, secs = self._last_usage
+            tin_sum, tout_sum, secs_sum = tin_sum + tin, tout_sum + tout, secs_sum + secs
+            logger.info(
+                "tab_chunk_generated",
+                extra={
+                    "event": "tab_chunk_generated",
+                    "step": step,
+                    "chunk": idx + 1,
+                    "chunks": len(chunks),
+                    "ok": bool(p.days),
+                    "items_kept": p.kept,
+                    "items_dropped": p.dropped,
+                    "reason": p.reason if p.reason != tabs.R_OK else (tabs.R_NO_ITEMS if not p.days else tabs.R_OK),
+                    "input_tokens": tin,
+                    "output_tokens": tout,
+                    "seconds": round(secs, 1),
+                },
+            )
+            if not p.days:
+                reasons.append(p.reason if p.reason != tabs.R_OK else tabs.R_NO_ITEMS)
+                dropped += p.dropped
+                continue  # an invalid chunk does not abort the rest
+            ai_days.update(p.days)
+            urls.extend(p.urls)
+            kept += p.kept
+            dropped += p.dropped
+            themes.extend((d, day.theme) for d, day in sorted(p.days.items()) if day.theme)
+        result = tabs.assemble_itinerary(plan, ai_days, official, base, urls=urls, kept=kept, dropped=dropped)
+        logger.info(
+            "tab_generated",
+            extra={
+                "event": "tab_generated",
+                "step": step,
+                "ok": result.ok,
+                "items_kept": result.kept,
+                "items_dropped": result.dropped,
+                "reason": result.reason,
+                "chunks_ok": len({(d - 1) // max(1, self.settings.itinerary_chunk_days) for d in ai_days}),
+                "chunks": len(chunks),
+                "input_tokens": tin_sum,
+                "output_tokens": tout_sum,
+                "seconds": round(secs_sum, 1),
+            },
+        )
+        if not result.ok:
+            if ran == 0:
+                if timeouts and not res.llm_unreachable:
+                    raise TimeoutError  # one TIMEOUT outcome; not an invalid output
+                return OUTCOME_SKIPPED
+            if reasons:
+                res.tab_reasons[step] = reasons[-1]
+                return OUTCOME_INVALID  # one step = one outcome, however many chunks failed
+            res.tab_reasons[step] = result.reason  # valid chunks but too few: time ran out, not a model fault
+            return OUTCOME_SKIPPED
+        assert isinstance(result.section, ItinerarySection)
+        res.itinerary_rule_days = [d.day for d in plan.days if d.day not in ai_days]
+        sections[Section.ITINERARY] = result.section
+        res.ai_tabs.add(step)
+        if on_section is not None:
+            on_section(Section.ITINERARY, result.section, list(result.urls), ai_written_warning(step))
         return OUTCOME_VALID
 
     async def _synth(self, req, brief, sections, budget, job_warnings, res: EnrichResult) -> str:

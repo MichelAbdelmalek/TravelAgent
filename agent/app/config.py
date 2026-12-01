@@ -62,10 +62,13 @@ class Settings(BaseSettings):
     # false -> generic ideas (dining) and areas (hotels) only.
     llm_allow_named_places: bool = True
     itinerary_max_tokens_cap: int = Field(default=900, ge=100)
+    # Itinerary is generated in sequential chunks of at most this many days, one short call each (A2.11 chunking).
+    itinerary_chunk_days: int = Field(default=3, ge=1, le=10)
+    itinerary_chunk_max_tokens: int = Field(default=520, ge=100)
     dining_max_tokens_cap: int = Field(default=600, ge=100)
     hotels_max_tokens_cap: int = Field(default=400, ge=100)
     deterministic_stage_timeout_s: float = 90.0
-    llm_expected_gen_tps: float = 9.0
+    llm_expected_gen_tps: float = 5.0
     llm_expected_prompt_tps: float = 25.0
 
     # ---- web tools

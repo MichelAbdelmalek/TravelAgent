@@ -79,7 +79,7 @@ All settings are environment variables (see `.env.example`). Key ones:
 | `LLM_BASE_URL` / `LLM_API_KEY` | `http://ollama:11434/v1` / `ollama` | OpenAI-compatible endpoint |
 | `LLM_MODEL_PLANNER` / `_SPECIALIST` / `_SYNTH` | `qwen3:4b-instruct-2507-q4_K_M` | models (hybrid default; must support tools in agentic mode) |
 | `LLM_JSON_MODE` | `schema` | structured output: `schema`, `object` or `off`; falls back in that order if the server rejects a mode |
-| `LLM_EXPECTED_GEN_TPS` / `_PROMPT_TPS` | 9 / 25 | seeds for the deadline estimator |
+| `LLM_EXPECTED_GEN_TPS` / `_PROMPT_TPS` | 5 / 25 | seeds for the deadline estimator |
 | `MAX_TOKENS_PER_JOB` | 400000 | token budget per plan (no USD tracking) |
 | `AGENT_CONCURRENCY` | 2 | concurrent LLM requests |
 | `LINK_CHECK_ENABLED` | true | dead links are marked `verified=false` |

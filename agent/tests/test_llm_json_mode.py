@@ -35,7 +35,7 @@ async def run(rt, model="m"):
 
 def test_default_json_mode(settings):
     assert settings.llm_json_mode == "schema"
-    assert (settings.llm_expected_gen_tps, settings.llm_expected_prompt_tps) == (9, 25)
+    assert (settings.llm_expected_gen_tps, settings.llm_expected_prompt_tps) == (5, 25)
 
 
 @respx.mock

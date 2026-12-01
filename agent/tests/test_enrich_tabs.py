@@ -50,8 +50,15 @@ def req() -> PlanRequest:
     return PlanRequest.model_validate(load_example("plan-request.json"))
 
 
-def valid_itin() -> str:
-    return itin_json(range(1, 9))
+def chunk_days(call) -> list[int]:
+    """The day numbers the prompt asks for (return_days in the server-built facts)."""
+    facts = json.loads(call.user.split("<trip_facts>\n", 1)[1].split("\n</trip_facts>", 1)[0])
+    return facts["return_days"]
+
+
+def valid_itin():
+    """Chunk-aware script: every call gets valid days for exactly the day numbers it asked for."""
+    return lambda call: itin_json(chunk_days(call), items=3)
 
 
 def valid_dining() -> str:
@@ -115,7 +122,12 @@ class FakeRuntime:
 
     @property
     def steps(self) -> list[str]:
-        return [c.step for c in self.calls]
+        """Steps in call order, consecutive calls of one step (itinerary chunks) collapsed into one entry."""
+        out: list[str] = []
+        for c in self.calls:
+            if not out or out[-1] != c.step:
+                out.append(c.step)
+        return out
 
 
 async def run_enrich(
@@ -171,10 +183,13 @@ async def test_default_order_schema_tokens_and_ai_written_warnings(settings):
     assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]  # FLIGHTS_SUMMARY has no flights text here
     # every call asks for structured output with its own schema (SYNTH too)
     assert all(c.schema is not None for c in rt.calls)
-    assert rt.calls[0].max_tokens == 732 and rt.calls[1].max_tokens == 420 and rt.calls[3].max_tokens == 175
+    # design change (chunked itinerary): 8 days -> 3 calls of 3, 3 and 2 days, each with its own cap
+    assert [c.max_tokens for c in rt.calls[:3]] == [460, 460, 320] and rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]
+    assert [chunk_days(c) for c in rt.calls[:3]] == [[1, 2, 3], [4, 5, 6], [7, 8]]
+    assert rt.calls[3].max_tokens == 420 and rt.calls[5].max_tokens == 175
     # a validated tab is handed over before the next step starts
     assert events == [
-        ("call", "ITINERARY"), ("section", "ITINERARY"),
+        ("call", "ITINERARY"), ("call", "ITINERARY"), ("call", "ITINERARY"), ("section", "ITINERARY"),  # published once, at the end
         ("call", "DINING"), ("section", "DINING"),
         ("call", "SYNTH"),
         ("call", "HOTELS"), ("section", "HOTELS"),
@@ -204,7 +219,7 @@ async def test_flights_summary_runs_fourth_when_present(settings):
     rt = FakeRuntime(good_scripts())
     res, *_ = await run_enrich(settings, rt, flights=True)
     assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]
-    assert rt.calls[3].schema is None  # plain-text step
+    assert next(c for c in rt.calls if c.step == "FLIGHTS_SUMMARY").schema is None  # plain-text step
 
 
 async def test_named_dining_item_is_labelled_and_has_server_verify_links(settings):
@@ -328,8 +343,14 @@ async def test_unknown_and_disabled_steps_are_ignored(settings):
 def _est(settings, req, step) -> float:
     brief = make_brief(req)
     plan = {"ITINERARY": tabs.itinerary_plan, "DINING": tabs.dining_plan, "HOTELS": tabs.hotels_plan}[step](req, brief, settings)
-    system, user = tabs.build_prompt(step, plan)
-    return (estimate_tokens(system) + estimate_tokens(user)) / settings.llm_expected_prompt_tps + plan.max_tokens / settings.llm_expected_gen_tps
+    if step == "ITINERARY":  # chunked: the scheduler decides on the first chunk call
+        days = tabs.itinerary_chunks(plan, settings)[0]
+        system, user = tabs.build_itinerary_chunk_prompt(plan, days)
+        max_tokens = tabs.chunk_max_tokens(plan, days, settings)
+    else:
+        system, user = tabs.build_prompt(step, plan)
+        max_tokens = plan.max_tokens
+    return (estimate_tokens(system) + estimate_tokens(user)) / settings.llm_expected_prompt_tps + max_tokens / settings.llm_expected_gen_tps
 
 
 @pytest.mark.parametrize("step", ["ITINERARY", "DINING", "HOTELS"])
@@ -360,7 +381,8 @@ async def test_nothing_starts_after_the_phase_cutoff(settings):
 async def test_the_cutoff_applies_between_steps(settings):
     fast = {"llm_expected_gen_tps": 500.0, "llm_expected_prompt_tps": 500.0}
     clock = Clock()
-    rt = FakeRuntime(good_scripts(), clock=clock, advance={"ITINERARY": 725.0})  # the first call ends past 720 s
+    # the last itinerary chunk (day 8) ends past 720 s; earlier chunks are instant
+    rt = FakeRuntime(good_scripts(), clock=clock, advance_fn=lambda c: 725.0 if c.step == "ITINERARY" and chunk_days(c)[-1] == 8 else 0.0)
     res, sections, originals, _, _ = await run_enrich(settings, rt, clock=clock, remaining=900, **fast)
     assert rt.steps == ["ITINERARY"]
     assert sections[Section.ITINERARY] is not originals[Section.ITINERARY]  # that tab still validated and is kept
@@ -381,7 +403,8 @@ async def test_worst_case_total_fake_time_fits_the_job_limit(settings):
     await run_enrich(settings, rt, req=req, clock=clock, flights=True)
     assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]  # all five fit at the worst case
     assert clock() - t0 <= 900
-    assert [c.max_tokens for c in rt.calls][:2] == [min(900, 60 + 10 * (12 + 3 * 24)), 600]
+    # 14 nights, 10 AI days -> 4 itinerary chunks (3, 3, 3, 1 days); every timed-out chunk is still tried
+    assert [c.max_tokens for c in rt.calls][:5] == [460, 460, 460, 180, 600]
 
 
 # ------------------------------------------------------------------ orchestrator level
@@ -462,7 +485,8 @@ async def test_orchestrator_prompts_carry_no_free_text_allergies_or_accessibilit
     llm = TabLLM(itin=example_itin(), dining=example_dining(), hotels=example_hotels())
     await run_job(settings, monkeypatch, req, llm)
     tab_calls = [c for c in llm.calls if "<trip_facts>" in c["messages"][-1]["content"]]
-    assert len(tab_calls) == 3
+    n_itin = sum("return_days" in c["messages"][-1]["content"] for c in tab_calls)
+    assert n_itin >= 1 and len(tab_calls) == n_itin + 2  # itinerary chunks + dining + hotels
     forbidden = ["peanuts", "Child does not eat spicy food", "museums", "beaches", "First time in France", "UAE residence visa", '"LB"', '"t1"', '"t2"', "wheelchair", "step_free"]
     for c in tab_calls:
         blob = c["messages"][0]["content"] + c["messages"][-1]["content"]
