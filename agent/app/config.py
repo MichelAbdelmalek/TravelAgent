@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Think mode off: "/no_think" is appended to the system prompt (Qwen3 soft switch) and
     # extra_body {"think": false} is sent (Ollama native flag). Set LLM_NO_THINK=false for non-Qwen3 servers.
     llm_no_think: bool = True
+    # Top-level `reasoning_effort` on /v1/chat/completions ("" = field not sent). "none" switches Qwen3 reasoning off on
+    # recent Ollama (0.40.x ignores think=false and /no_think there). Other servers may reject the unknown field.
+    llm_reasoning_effort: Literal["", "none", "low", "medium", "high"] = ""
     # Structured output for hybrid steps: "schema" (json_schema, grammar-constrained on Ollama) -> "object"
     # (json_object) -> "off" (prompt only). A mode the server rejects (HTTP 400/422) falls back to the next one.
     llm_json_mode: Literal["schema", "object", "off"] = "schema"

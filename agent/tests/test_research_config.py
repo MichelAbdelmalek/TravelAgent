@@ -287,3 +287,20 @@ def test_a10_compose_and_env_parity():
     for name, default in A10_DEFAULTS.items():
         assert f"{name}: ${{{name}:-{default}}}" in compose, name
         assert re.search(rf"^{name}={re.escape(default)}\b", env, re.M), name
+
+
+def test_llm_reasoning_effort_setting():
+    assert Settings.model_fields["llm_reasoning_effort"].default == ""
+    for ok in ("", "none", "low", "medium", "high"):
+        assert _settings(llm_reasoning_effort=ok).llm_reasoning_effort == ok
+    with pytest.raises(ValidationError):
+        _settings(llm_reasoning_effort="max")
+
+
+def test_llm_reasoning_effort_compose_and_env_parity():
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    assert "LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}" in (root / "docker-compose.yml").read_text()
+    assert re.search(r"^LLM_REASONING_EFFORT=$", (root / ".env.example").read_text(), re.M)

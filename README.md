@@ -148,6 +148,8 @@ Measured on Docker CPU (Apple M2, Ollama 0.9.6):
 
 The other rungs are not measured yet.
 
+`qwen3:14b` needs `LLM_REASONING_EFFORT=none` on Ollama 0.40.x: that version ignores `think=false` and `/no_think`, so the model spends all of `max_tokens` on reasoning and returns empty content (`finish_reason=length`). With the field set it returns clean JSON (`finish_reason=stop`). Measured 2026-12-03: 8.5 tok/s generation on an M2 with nothing else running.
+
 ## Configuration
 All settings are environment variables (see `.env.example`). Key ones:
 

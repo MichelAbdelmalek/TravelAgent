@@ -115,8 +115,14 @@ class LLMClient:
             "temperature": self.settings.llm_temperature if temperature is None else temperature,
             "max_tokens": max_tokens or self.settings.llm_max_output_tokens,
         }
+        extra_body: dict[str, Any] = {}
         if self.settings.llm_no_think:
-            kwargs["extra_body"] = {"think": False}
+            extra_body["think"] = False
+        if self.settings.llm_reasoning_effort:
+            # extra_body is merged into the JSON body by the SDK, so this is a top-level field
+            extra_body["reasoning_effort"] = self.settings.llm_reasoning_effort
+        if extra_body:
+            kwargs["extra_body"] = extra_body
         if tools:
             kwargs["tools"] = tools
             if tool_choice is not None:

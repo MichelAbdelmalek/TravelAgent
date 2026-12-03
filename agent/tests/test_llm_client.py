@@ -58,6 +58,33 @@ async def test_no_think_can_be_disabled(settings):
 
 
 @respx.mock
+async def test_reasoning_effort_sent_top_level_with_think_false(settings):
+    s = Settings(**{**settings.model_dump(), "agent_hmac_secret": settings.agent_hmac_secret, "llm_api_key": "ollama", "llm_reasoning_effort": "none"})
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=OK))
+    await LLMClient(s).chat("m", [{"role": "system", "content": "S"}])
+    body = json.loads(route.calls[0].request.content)
+    assert body["reasoning_effort"] == "none" and body["think"] is False and body["messages"][0]["content"].endswith("/no_think")
+
+
+@respx.mock
+async def test_reasoning_effort_alone_when_no_think_is_off(settings):
+    s = Settings(**{**settings.model_dump(), "agent_hmac_secret": settings.agent_hmac_secret, "llm_api_key": "ollama", "llm_no_think": False, "llm_reasoning_effort": "low"})
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=OK))
+    await LLMClient(s).chat("m", [{"role": "system", "content": "S"}])
+    body = json.loads(route.calls[0].request.content)
+    assert body["reasoning_effort"] == "low" and "think" not in body
+
+
+@respx.mock
+async def test_reasoning_effort_absent_by_default(settings):
+    assert settings.llm_reasoning_effort == ""
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=OK))
+    await LLMClient(settings).chat("m", [{"role": "system", "content": "S"}])
+    body = json.loads(route.calls[0].request.content)
+    assert "reasoning_effort" not in body and body["think"] is False
+
+
+@respx.mock
 async def test_connection_error_is_retried_then_unreachable(settings, monkeypatch):
     monkeypatch.setattr("app.llm.client.wait_random_exponential", lambda **k: __import__("tenacity").wait_none())
     route = respx.post(URL).mock(side_effect=httpx.ConnectError("down"))
