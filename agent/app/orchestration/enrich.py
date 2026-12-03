@@ -653,7 +653,8 @@ class Enricher:
         router = self.ctx.router
         await router.refresh_if_due()
         prompt_tokens = estimate_tokens(system) + estimate_tokens(user)
-        decision = self.sched.decide(prompt_tokens, max_tokens, router.primary(step))
+        sm = router.sched_model(step)  # None with the default single-model config: the legacy scheduler path
+        decision = self.sched.decide(prompt_tokens, max_tokens) if sm is None else self.sched.decide(prompt_tokens, max_tokens, sm)
         if not decision.run:
             logger.info(
                 "llm_step_skipped",
@@ -679,7 +680,9 @@ class Enricher:
 
         text = await asyncio.wait_for(router.call(step, attempt), timeout)
         secs = time.monotonic() - started
-        self.sched.observe(trace.input_tokens or prompt_tokens, trace.output_tokens, secs, used[-1] if used else None)
+        self.sched.observe(
+            trace.input_tokens or prompt_tokens, trace.output_tokens, secs, (used[-1] if used else None) if sm is not None else None
+        )
         self._last_usage = (trace.input_tokens or prompt_tokens, trace.output_tokens, secs)
         return text
 

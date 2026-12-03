@@ -264,15 +264,19 @@ class Orchestrator:
             if not settings.entry_research_llm:
                 return None
             need = settings.entry_research_llm_timeout_s
-            if sched.budget_s() < need or not sched.decide(estimate_tokens(system) + estimate_tokens(user), 120).run:
+            router = ctx.router
+            if sched.budget_s() < need or not sched.decide(
+                estimate_tokens(system) + estimate_tokens(user), 120, router.sched_model("ENTRY_EXTRACT")
+            ).run:
                 return None
-            return await asyncio.wait_for(
-                ctx.runtime.complete_text(
-                    model=settings.llm_model_specialist, system=system, user_content=user, max_tokens=120,
+
+            async def attempt(model: str) -> str:
+                return await ctx.runtime.complete_text(
+                    model=model, system=system, user_content=user, max_tokens=120,
                     json_schema=ENTRY_LLM_SCHEMA, schema_name="entry_extract",
-                ),
-                need,
-            )
+                )
+
+            return await asyncio.wait_for(router.call("ENTRY_EXTRACT", attempt), need)
 
         return call
 

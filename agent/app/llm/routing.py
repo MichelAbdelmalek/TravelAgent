@@ -50,6 +50,12 @@ TASKS: tuple[str, ...] = (
     "ITINERARY",
     "DINING",
     "HOTELS",
+    # steps and call sites added on main by cycles 1 to 6 (A13.P1.6)
+    "VISA_EXPLAIN",
+    "MENU_READ",
+    "REVIEW_SUMMARY",
+    "LEAN_TEXT",
+    "ENTRY_EXTRACT",
 )
 
 
@@ -57,9 +63,10 @@ def role_model(settings: Settings, task: str) -> str:
     """The role variable a task falls back to when it is not in LLM_TASK_MODELS."""
     if task == "PLANNER":
         return settings.llm_model_planner
-    if task.startswith("SPECIALIST_"):
+    if task.startswith("SPECIALIST_") or task == "ENTRY_EXTRACT":
         return settings.llm_model_specialist
-    return settings.llm_model_synth  # SYNTH_AGENTIC, SYNTH, FLIGHTS_SUMMARY, ITINERARY, DINING, HOTELS
+    # SYNTH_AGENTIC, SYNTH, FLIGHTS_SUMMARY, ITINERARY, DINING, HOTELS, VISA_EXPLAIN, MENU_READ, REVIEW_SUMMARY, LEAN_TEXT
+    return settings.llm_model_synth
 
 
 def parse_task_models(raw: str) -> dict[str, list[str]]:
@@ -165,6 +172,16 @@ class ModelRouter:
     def primary(self, task: str) -> str:
         rungs = self.resolve(task)
         return rungs[0] if rungs else self.ladder(task)[0]
+
+    @property
+    def routed(self) -> bool:
+        """True when LLM_TASK_MODELS maps at least one task. With the default (empty) map the scheduler is driven exactly
+        as before routing existed (no model key, one generation rate), so single-model behaviour is unchanged."""
+        return bool(self._map)
+
+    def sched_model(self, task: str) -> str | None:
+        """The model tag the deadline scheduler should key its estimate on, or None for the legacy single-model mode."""
+        return self.primary(task) if self.routed else None
 
     # ---------------------------------------------------------------- listing (never pulls)
     async def refresh_if_due(self) -> None:

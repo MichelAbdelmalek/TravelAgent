@@ -50,7 +50,7 @@ def test_default_resolves_every_task_to_the_single_tested_model():
     assert set(TASKS) == {
         "PLANNER", "SPECIALIST_VISA", "SPECIALIST_FLIGHTS", "SPECIALIST_HOTELS", "SPECIALIST_ITINERARY",
         "SPECIALIST_DINING", "SPECIALIST_ESSENTIALS", "SYNTH_AGENTIC", "SYNTH", "FLIGHTS_SUMMARY", "ITINERARY",
-        "DINING", "HOTELS",
+        "DINING", "HOTELS", "VISA_EXPLAIN", "MENU_READ", "REVIEW_SUMMARY", "LEAN_TEXT", "ENTRY_EXTRACT",
     }  # fmt: skip
     for task in TASKS:
         assert r.ladder(task) == [DEFAULT] and r.resolve(task) == [DEFAULT] and r.primary(task) == DEFAULT
@@ -65,6 +65,7 @@ def test_role_variables_are_the_fallback_for_unmapped_tasks():
     assert r.primary("SPECIALIST_DINING") == "s:1" and r.primary("SPECIALIST_VISA") == "s:1"
     for task in ("SYNTH_AGENTIC", "SYNTH", "FLIGHTS_SUMMARY", "ITINERARY", "DINING", "HOTELS"):
         assert r.primary(task) == "y:1"
+    assert r.primary("ENTRY_EXTRACT") == "s:1"
     assert sorted(s.approved_models) == ["p:1", "s:1", "y:1"]
 
 
@@ -386,7 +387,8 @@ async def test_enrichment_routes_each_step_to_its_ladder_and_falls_down_only_on_
 
 
 async def test_a_task_without_any_available_rung_keeps_its_rule_based_tab_and_does_not_stop_the_others():
-    s = routed(llm_task_models=json.dumps({"DINING": ["m2:1b"]}))
+    # hotels_named=True: A9.5 made area mode the default on main, and this test needs the AI HOTELS tab to replace the links
+    s = routed(llm_task_models=json.dumps({"DINING": ["m2:1b"]}), hotels_named=True)
 
     class MissingM2(RecordingRuntime):
         async def complete_text(self, *, model, **kw):
@@ -499,3 +501,53 @@ def test_defaults_are_the_single_tested_model_in_compose_and_env_example():
         assert DEFAULT in text
     env = (REPO / ".env.example").read_text(encoding="utf-8")
     assert re.search(r"^LLM_TASK_MODELS=$", env, flags=re.M) and re.search(r"^LLM_APPROVED_MODELS=$", env, flags=re.M)
+
+
+# ------------------------------------------------------------------ A13.P1.6: main's steps and the entry-type fallback
+
+
+def test_new_steps_resolve_to_synth_model_by_default():
+    s = make(llm_model_planner="p:1", llm_model_specialist="s:1", llm_model_synth="y:1", llm_approved_models="p:1,s:1,y:1")
+    r = ModelRouter(s)
+    for task in ("VISA_EXPLAIN", "MENU_READ", "REVIEW_SUMMARY", "LEAN_TEXT"):
+        assert r.primary(task) == "y:1", task
+
+
+def test_entry_extract_resolves_to_specialist_model():
+    s = make(llm_model_planner="p:1", llm_model_specialist="s:1", llm_model_synth="y:1", llm_approved_models="p:1,s:1,y:1")
+    assert ModelRouter(s).primary("ENTRY_EXTRACT") == "s:1"
+    mapped = routed(llm_task_models=json.dumps({"ENTRY_EXTRACT": ["m2:1b"], "VISA_EXPLAIN": "m3:3b"}))
+    r = ModelRouter(mapped)
+    assert r.primary("ENTRY_EXTRACT") == "m2:1b" and r.primary("VISA_EXPLAIN") == "m3:3b"
+
+
+def test_unknown_task_in_map_rejected_still():
+    with pytest.raises(pydantic.ValidationError):
+        routed(llm_task_models=json.dumps({"NOT_A_TASK": ["m2:1b"]}))
+    with pytest.raises(ValueError):
+        parse_task_models(json.dumps({"entry_extract": "m2:1b"}))  # task names are case sensitive
+
+
+async def test_entry_llm_fallback_goes_through_the_router_and_the_scheduler_gets_the_model():
+    from types import SimpleNamespace
+
+    from app.llm.routing import ModelRouter as Router
+    from app.orchestration.orchestrator import Orchestrator
+
+    s = routed(llm_task_models=json.dumps({"ENTRY_EXTRACT": ["m2:1b"]}))
+    seen: list[str] = []
+
+    class RT:
+        async def complete_text(self, *, model, **kw):
+            seen.append(model)
+            return "{}"
+
+    decided: list[object] = []
+    sched = DeadlineScheduler(s, deadline=10_000.0, clock=lambda: 0.0)
+    real_decide = sched.decide
+    sched.decide = lambda *a, **k: (decided.append(a), real_decide(*a, **k))[1]  # type: ignore[method-assign]
+    ctx = SimpleNamespace(runtime=RT(), router=Router(s))
+    orch = Orchestrator(SimpleNamespace(settings=s, store=None))
+    call = orch._entry_llm(ctx, sched)  # type: ignore[arg-type]
+    assert await call("system", "user") == "{}"
+    assert seen == ["m2:1b"] and decided[0][2] == "m2:1b"
