@@ -361,6 +361,8 @@ Each task ends with `make test-py` green and `make lint` clean, plus `make audit
 
 ## A3.11 Implementation notes (branch `langgraph`; measured, not estimated)
 
+**Ported to `langgraph-on-main` by A13 (`PLAN_AMENDMENT_CYCLE7.md`, Part 1): T30 to T32, T39 (with the new routing tasks) and T40 were cherry-picked with `-x`; T33 to T38 were re-implemented on main's pipeline (the cycle 1 to 6 enrichment loop, the entry-type fallback, the dining-depth stage, the final-budget adoption). The notes below describe the original `langgraph` branch (T30 to T41) and its numbers (934 tests, 30 scenarios, 8 comparison points); the `langgraph-on-main` numbers are in `docs/STATUS.md` ("A13 Part 1").**
+
 ### T31 acceptance notes (2026-12-01)
 
 **Pins.** Direct: `langgraph==1.2.22` (released 2026-11-14) and `langchain-core==1.8.2` (2026-11-17). Both are the newest 1.x releases that are at least 14 days old on 2026-12-01. `langgraph-checkpoint==4.3.2` (floor `>=3.0` met) is installed only as a LangGraph dependency and is never used: there is no checkpointer.

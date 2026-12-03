@@ -16,6 +16,11 @@ Treat this app as handling sensitive travel and immigration data. Report vulnera
 | MEDIUM | Ollama image runs as root | no published port, `cap_drop: ALL`, `no-new-privileges`, only on the internal `llm` network (plus `egress` for model pulls; remove `egress` after the models are pulled if you want it fully offline) |
 | LOW | Residual DNS TOCTOU outside the pinned path | connection pinning covers `web_fetch` and the link checker |
 | INFO | SearXNG/Ollama image tags | pin tags/digests in `.env` for production; run `make audit` regularly |
+| HIGH | **Telemetry or tracing leaking trip data** through `langsmith`, a hard dependency of `langchain-core` (`langgraph-on-main`, A13 Part 1) | tracing is permanently off: image and compose set `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2`, `LANGCHAIN_TRACING`, `LANGSMITH_OTEL_ENABLED` to `false`; the agent **refuses to start** if any of them is truthy or any `LANGSMITH_*`/`LANGCHAIN_*` key, endpoint or project variable is set (values never echoed); ruff `TID251` bans `langsmith`, `langchain`, `langchain_openai`/`_ollama`/`_community`, `langgraph_sdk`, `langgraph.checkpoint`, `langgraph.prebuilt`, tracers; no callbacks are passed to LangGraph; the graph state is PII-free; `draw_mermaid_png` (remote renderer) is banned; `tests/test_no_telemetry.py` records and refuses every socket during a full job and asserts no LangSmith thread and `tracing_is_enabled() is False`. The `agent` container is on the `egress` network (web_fetch needs it), so network isolation alone is not the proof: the guard plus the tests are |
+| HIGH | **Supply chain of the LangGraph dependencies** (20 added distributions, fast-moving upstream) | exact pins and hashes (`make lock`, `pip install --require-hashes --no-deps`), release-age floor of 14 days for new packages (`agent/lock-constraints.txt`), `make audit-py` clean, `tests/test_licences.py` fails on a licence outside MIT/BSD/Apache/ISC/PSF/MPL-2.0 (two older packages are pinned exceptions: `pycountry` LGPL-2.1, `regex` Apache-2.0 + CNRI-Python), upgrades only as reviewed lock diffs |
+| MEDIUM | Orchestrator drift or lost data in the LangGraph runtime (timeout, cancellation) | the data plane stays in `Job`; tabs are published inside the node before it returns; no checkpointer (no serializer, no copy of state, nothing persisted); `ORCHESTRATOR=classic` is the default and the one-variable rollback; 41 classic-vs-graph parity scenarios on 10 comparison points, the five cycle snapshots run on both orchestrators, timeout and cancellation tests |
+| MEDIUM | PII reaching graph state or a future checkpointer | fixed state-key allowlist test; sentinel strings from the request and from model output are searched in every intermediate state; the request lives in the run context only |
+| LOW | Model swaps silently eat the deadline once per-task routing is used | single model by default; swap-aware deadline estimates; the ladder never moves on invalid output or timeout; a model is pulled only if listed in `LLM_APPROVED_MODELS` |
 | INFO | Amadeus Self-Service decommissioning (2026) and Google Places terms | providers are pluggable and optional; Places data is cached only within a job and shown with attribution |
 
 ## Authentication between services
@@ -50,6 +55,17 @@ Qwen3: Apache-2.0. Llama 3.x: Llama Community License (accept it yourself before
 - **Fetched text in an LLM prompt (user-approved exception to "no page text in prompts"):** entry-type fallback (a window of at most 2 500 characters), MENU_READ (diet and price lines, at most 2 000 characters) and REVIEW_SUMMARY (numbered snippets). Text is wrapped as untrusted data, output is schema-forced, every quote must be a verbatim substring of the fetched text, enum or number claims must be supported by the quote, URLs in output are ignored and the server attaches sources from its own fetch records. Switches: `ENTRY_RESEARCH_LLM=false`, `DINING_DEEP_LLM_MAX_CALLS=0`.
 - **Trust.** RESEARCHED facts are never GOVERNMENT trust, never HIGH confidence and never confirm a channel; curated and fetched values win and a disagreement is reported (`VISA_DATA_CONFLICT`). Places that are not found stay in the plan and are flagged; place verification and review points never carry ratings.
 - **Privacy.** Queries contain country names, place names and city names only; logs carry ISO2 codes, enum outcomes, counts and milliseconds.
+
+## Python dependency licences
+The licence of every installed distribution is checked by `agent/tests/test_licences.py` (read from the image's package metadata,
+not from a list). The measured table for the LangGraph change is in `PLAN_AMENDMENT_LANGGRAPH.md` (A3.11). On `langgraph-on-main` these two exceptions are approved and live in `test_licences.py`. Everything is MIT, BSD-2/3,
+Apache-2.0, ISC, PSF-2.0 or MPL-2.0 except two pre-existing packages that predate the migration and are named explicitly in the
+test: `pycountry` (LGPL-2.1, used unmodified as a library) and `regex` (Apache-2.0 AND CNRI-Python).
+
+## No checkpoint persistence
+The LangGraph orchestrator is compiled without a checkpointer, store or cache. Jobs and results stay in memory only (see above), so
+a restart loses plans in progress and nothing about a trip is written to disk or copied into a saver. Persistent savers
+(sqlite/postgres) are banned by ruff and not installed; adding one needs a new decision.
 
 ## Prompt-injection and hallucination are not fully solvable
 Mitigations reduce risk but do not remove it. Users must verify visa information on the official sites linked.
