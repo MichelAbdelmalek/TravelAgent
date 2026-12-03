@@ -340,6 +340,7 @@ class Enricher:
         self.settings = ctx.settings
         self.sched = scheduler
         self._last_usage: tuple[int, int, float] = (0, 0, 0.0)  # input tokens, output tokens, seconds of the last call
+        self._last_model: str | None = None  # model tag of the last finished call (control data; scheduler key only when routed)
         self._place_spent = 0.0  # seconds of PLACE_VERIFY_DEADLINE_S used so far (shared by the three tabs)
         self._places_used = 0
         self._place_unavailable: set[str] = set()  # steps whose places were ALL unchecked (per section, A7.8-1)
@@ -376,6 +377,11 @@ class Enricher:
         """No new LLM step starts after LLM_PHASE_CUTOFF_S of job time, whatever the estimate says."""
         elapsed = self.settings.job_timeout_seconds - self.sched.remaining()
         return elapsed >= self.settings.llm_phase_cutoff_s
+
+    @property
+    def last_model(self) -> str | None:
+        """Model tag of the previous LLM call (the graph projects it as control data)."""
+        return self.sched.last_model or self._last_model
 
     # ------------------------------------------------------------------ composable pieces (also called by the graph)
     def begin(
@@ -680,6 +686,7 @@ class Enricher:
 
         text = await asyncio.wait_for(router.call(step, attempt), timeout)
         secs = time.monotonic() - started
+        self._last_model = used[-1] if used else self._last_model
         self.sched.observe(
             trace.input_tokens or prompt_tokens, trace.output_tokens, secs, (used[-1] if used else None) if sm is not None else None
         )

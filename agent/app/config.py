@@ -56,6 +56,8 @@ class Settings(BaseSettings):
 
     # ---- pipeline (A2.2.2 / A2.2.5)
     pipeline_mode: PipelineMode = PipelineMode.HYBRID
+    # classic = the hand-written orchestrator; graph = the same steps as a LangGraph StateGraph (A3, A13). Rollback: classic.
+    orchestrator: Literal["classic", "graph"] = "classic"
     # Ordered, comma separated. Tab steps (ITINERARY, DINING, HOTELS) are written by the LLM in hybrid mode (A2.11).
     # VISA_EXPLAIN (A3.5, on by default by user decision) writes the short 'your document pack' text of the visa tab.
     # SYNTH runs after HOTELS (A7 decision) so the AI overview sees the final budget. LEAN_TEXT (A7) is known but NOT a default step since A8 (user decision: the lean intro is a fixed template).
