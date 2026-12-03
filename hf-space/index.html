@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TravelAgent demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>TravelAgent</h1>
+  <p class="lead">A self-hosted, privacy-first travel planner. You enter who travels, where, when, your budget and diet. It returns a plan with a visa checklist and deadlines, flights, hotels, a day-by-day itinerary, diet-aware food ideas and a budget, and it labels every figure as official, estimated, drafted or AI-written.</p>
+  <p class="note">This page is a static demo with screenshots from one test run (Beirut to Berlin and Munich, 14 to 22 June 2027, a made-up traveller, USD 2,500). It does not run the planner and collects nothing. Informational only; not legal or immigration advice.</p>
+
+  <h2>Walkthrough</h2>
+  <figure><img src="images/01-trip-form.jpg" alt="Trip form"><figcaption>1. Trip form. Traveller names stay on the server and are never sent to the AI.</figcaption></figure>
+  <figure><img src="images/02-visa-checklist.jpg" alt="Visa deadlines and document checklist"><figcaption>2. Visa deadlines computed from your dates, and a document checklist with the official source and check date for each item.</figcaption></figure>
+  <figure><img src="images/03-budget-and-lean-plan.jpg" alt="Budget and lean plan"><figcaption>3. Budget: the plan as written next to a lean version, with the share of the budget used.</figcaption></figure>
+  <figure><img src="images/04-itinerary.jpg" alt="Itinerary"><figcaption>4. Itinerary with map-checked places, evidence badges and verify links.</figcaption></figure>
+
+  <h2>How it is built</h2>
+  <ul>
+    <li><strong>web</strong> (Java 21, Spring Boot, Thymeleaf): the only service reachable from the browser; holds names and dates of birth.</li>
+    <li><strong>agent</strong> (Python 3.12, FastAPI): a planner, six specialists (visa, flights, hotels, itinerary, dining, essentials), a deterministic budget step and a synthesizer.</li>
+    <li><strong>Local open model</strong> (Ollama) for short text only; rule-based sections come first, so a slow model degrades the text, not the facts.</li>
+    <li><strong>contracts/</strong>: one OpenAPI contract shared by Java and Python, with HMAC-signed service calls.</li>
+  </ul>
+
+  <h2>Safety and privacy</h2>
+  <ul>
+    <li>No personal data leaves the Java app; no passport numbers are collected; no names in logs.</li>
+    <li>SSRF guard and an official-domain allowlist on outbound fetches; bot protection and CAPTCHAs are never bypassed.</li>
+    <li>Every link in the output must come from a search result, a fetch or a link builder; dead links are marked.</li>
+    <li>AI-written text is badged and checked against the computed facts; if it fails, the page falls back to rule-based text and says why.</li>
+  </ul>
+
+  <h2>Honest limitations</h2>
+  <table>
+    <tr><th>Area</th><th>Status</th></tr>
+    <tr><td>Visa data</td><td>Some entry rows are drafts not yet confirmed by a person; the pages label them as drafts.</td></tr>
+    <tr><td>Maps</td><td>The public OpenStreetMap query service is often busy; the page says what could not be checked.</td></tr>
+    <tr><td>Model</td><td>A small local model limits how rich the AI text is.</td></tr>
+    <tr><td>Prices</td><td>Estimates and teaser prices, labelled as such; no paid fare source.</td></tr>
+  </table>
+
+  <footer>Source code, tests and the six review cycles: <a href="https://github.com/MichelAbdelmalek/TravelAgent">github.com/MichelAbdelmalek/TravelAgent</a></footer>
+</main>
+</body>
+</html>

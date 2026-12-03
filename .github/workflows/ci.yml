@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests, lint, visa KB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Tests (LLM mocked, no network)
+        run: make test-py
+      - name: Lint (ruff + mypy)
+        run: make lint
+      - name: Visa knowledge base check (offline)
+        run: make check-visa-kb
+
+  java:
+    name: Java tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Tests (Maven in a container)
+        run: make test-java

@@ -1,26 +1,105 @@
 # TravelAgent
 
-An agentic travel planner. A Java Spring Boot web UI collects the trip request; a Python FastAPI
-agent service runs a planner, six parallel specialists (visa, flights, hotels, itinerary, dining,
-essentials), a deterministic budget calculator and a synthesizer. The LLM is **open source and
-self-hosted** (Ollama, OpenAI-compatible API); web search is a self-hosted SearXNG. Everything runs in Docker.
+[![CI](https://github.com/MichelAbdelmalek/TravelAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/MichelAbdelmalek/TravelAgent/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-blue) ![Python 3.12](https://img.shields.io/badge/Python-3.12-blue) ![Docker](https://img.shields.io/badge/runs%20in-Docker-informational) ![Local LLM](https://img.shields.io/badge/LLM-self--hosted%20(Ollama)-success)
+
+**A self-hosted, privacy-first travel planner.** You enter who travels, where, when, your budget and diet. It returns one plan
+with a visa checklist and deadlines, flights, hotels, a day-by-day itinerary, diet-aware food ideas, a budget and essentials,
+and it labels every figure as official, estimated, drafted or AI-written.
 
 > Informational only. Not legal or immigration advice. Visa rules, fees, prices and availability change;
 > always verify on the official sites linked in the plan.
 
+## The problem
+
+Planning a trip across a visa border means switching between embassy pages, flight engines, maps and spreadsheets, and
+no tool tells you which part of the answer to trust. General chatbots sound confident about visa rules and fees and are
+often wrong. TravelAgent keeps the facts that matter (entry rules, deadlines, document lists) in curated, dated, sourced
+data, uses a small local model only for short text on top, and says plainly when something is a draft or a guess.
+
+## What it produces
+
+| Tab | Content |
+|---|---|
+| Visa | entry rule, application centre, deadlines from your dates, document checklist with the official source for each item |
+| Flights | route, a single labelled price figure (a dated fare, or a distance estimate with the teaser prices behind it), search links |
+| Hotels | areas per city (named hotels only when verified), links |
+| Itinerary | one day per date with real, map-checked places, a day trip, and sourced events in your dates |
+| Food | restaurants checked against the map or their own site, with vegetarian and other diet evidence |
+| Budget | "As planned" next to a "Lean version" when you are over budget, with an honest statement of the minimum |
+| Checklist | packing, documents and essentials |
+
+## Screenshots
+
+Trip form (traveller names stay on the server and are never sent to the AI):
+
+![Trip form](docs/images/01-trip-form.jpg)
+
+Visa deadlines and the document checklist, each item with its source and check date:
+
+![Visa checklist](docs/images/02-visa-checklist.jpg)
+
+Budget: the plan as written next to a lean version, with the share of the budget:
+
+![Budget and lean plan](docs/images/03-budget-and-lean-plan.jpg)
+
+Itinerary: map-checked places with evidence badges and verify links:
+
+![Itinerary](docs/images/04-itinerary.jpg)
+
+(Screenshots are from a test run: Beirut to Berlin and Munich, 14 to 22 June 2027, a made-up traveller, USD 2,500.)
+
+## Architecture
+
 ```mermaid
 flowchart LR
-  U[Browser] -- HTTP 127.0.0.1:8080 --> W[web: Spring Boot]
-  W -- HMAC-signed REST, backend net --> A[agent: FastAPI]
-  A -- llm net --> O[(ollama: qwen3:14b)]
-  A -- backend net --> S[(searxng)]
-  A -- egress net --> N[(web_fetch, Amadeus, Places, FX)]
+  U[Browser] -- HTTP 127.0.0.1:8080 --> W[web: Java Spring Boot]
+  W -- HMAC-signed REST --> A[agent: Python FastAPI]
+  A --> P[planner + six specialists + budget + synthesizer]
+  A -- llm net --> O[(Ollama, open model)]
+  A -- backend net --> S[(SearXNG)]
+  A -- egress, allowlisted --> N[(official pages, FX, OpenStreetMap)]
   S -- egress net --> E[(search engines)]
+  C[[contracts/ OpenAPI + examples]] -. single source of truth .- W
+  C -. single source of truth .- A
 ```
 
-Repository layout: `web/` (Java UI, built by the other half of the team), `agent/` (Python service),
-`contracts/` (OpenAPI + example JSON, the single source of truth between both), `searxng/`, `scripts/`,
-`docker-compose*.yml`. The full design is in `PLAN.md`; `PLAN_AMENDMENT_OSS.md` overrides its LLM, search and Docker parts.
+- **web/** (Java 21, Spring Boot 3.5, Thymeleaf, Bootstrap): the only service that publishes a port, on `127.0.0.1` only. It holds names and dates of birth; the agent only sees pseudonymous references and ages.
+- **agent/** (Python 3.12, FastAPI): a planner, six specialists (visa, flights, hotels, itinerary, dining, essentials), a deterministic budget step and a synthesizer. The default `hybrid` mode builds rule-based sections first, then asks the model for short text, so a slow or failing model degrades the text, not the facts.
+- **contracts/**: `openapi.yaml`, example JSON and HMAC test vectors, the single source of truth between Java and Python (wire format is snake_case). A change to a field changes the contract, the Pydantic models and the Java records together.
+- **ollama / searxng**: on internal networks only.
+
+## Safety and privacy design
+
+- **No personal data leaves the Java app.** Names and dates of birth stay there; the agent gets pseudonymous refs, ages, nationalities and passport expiry. No passport numbers are collected. No names in logs.
+- **Signed service calls.** The web app and the agent talk over HMAC-signed requests with secrets from the environment only.
+- **SSRF guard** on every outbound fetch (`netguard.py`), with an official-domain allowlist for visa pages and polite fetching (robots.txt, pacing, circuit breakers). Bot protection, CAPTCHAs and refusals are never bypassed.
+- **URL provenance:** every link in the output must come from a search result, a fetch or a link builder; unknown URLs are dropped. A link checker marks dead links, and blocked sites are shown as "does not allow automatic checks", never as broken.
+- **Strict CSP**, output sanitization and CSRF protection in the web app.
+- **Honest labels over confident text:** AI-written text is badged and validated against the computed facts (numbers, dates, document names, claims like "non-stop"); if it fails, the page falls back to rule-based text and says why.
+- Details and known risks: [SECURITY.md](SECURITY.md).
+
+## How it was evaluated
+
+The project was improved in six cycles with an independent loop: a researcher with web access writes a reference plan for the same
+brief; the project produces its own plan; a separate reviewer compares both, ranks the gaps and finds root causes in the code; an
+architect writes the change plan; an engineer implements it and the full test suites run (about 1,700 Python and 300 Java tests, ruff and mypy).
+The reviews and plans are in the repo: `CYCLE_REVIEW_1.md` to `CYCLE_REVIEW_6.md` and `PLAN_AMENDMENT_CYCLE1.md` to `PLAN_AMENDMENT_CYCLE6.md`.
+Two cases were used: Cairo to Amsterdam on USD 500, and Beirut to Berlin and Munich, vegetarian, on USD 2,500.
+
+## Limitations and next steps
+
+Honest list, as of 2026-12-03:
+
+- **Some data is drafted and not human-confirmed.** The Lebanon and Egypt Schengen entry rows (`req.lb.schengen`, `req.eg.schengen`) are drafts to be checked against Annex I of Regulation (EU) 2018/1806; the UK, US and Canada rows were AI-checked only. The plan pages label these as drafts.
+- **Human data tasks (H0 to H8):** confirm those entry rows, add plug types, emergency numbers and the EES border note, add a German rail rate, review the German diet phrases and country-facts aliases, re-read the seasonal events file each cycle, and review the Dutch cost levels. See `PLAN_AMENDMENT_CYCLE5.md`.
+- **Map data depends on a public service.** The public Overpass API often answers 502, so the OpenStreetMap vegetarian list and day-trip lookups can be missing; the page says so instead of inventing places.
+- **Small local model.** The default CPU model (Qwen3 4B Instruct) limits how rich the AI text can be. A larger model through a host Ollama is possible (`make up-hostllm`).
+- **Prices are estimates.** No paid fare source is used; flight figures are teaser prices or a distance estimate, labelled as such. Cost levels are rough planning figures.
+- **Not yet done:** a mobile-width visual check, hash-locked Python dependencies (`make lock`), a clean Java dependency audit, and the LangGraph migration (planned on a separate branch).
+- **No licence has been chosen yet.** Add one before reusing the code.
+
+Status details by cycle: [docs/STATUS.md](docs/STATUS.md).
 
 ## Quick start
 
@@ -43,14 +122,14 @@ No make? Use `bash scripts/init-env.sh` and then `docker compose up --build -d`.
 
 On macOS with the default profile, raise Docker Desktop's memory limit (Settings → Resources) to at least 16 GB, or set `LLM_MODEL_*=qwen3:8b` in `.env` for a lighter model.
 
-Host Ollama: `OLLAMA_HOST=0.0.0.0:11434 ollama serve` and `ollama pull qwen3:14b` on the Mac. Binding to `0.0.0.0`
-exposes Ollama on your LAN, so use the host firewall. Other useful targets: `make logs`, `make down`, `make pull-models`, `make test`.
+Host Ollama: `OLLAMA_HOST=127.0.0.1:11434 ollama serve` and `ollama pull qwen3:14b` on the Mac. Keep it on `127.0.0.1`: Docker Desktop
+reaches it through `host.docker.internal`, and binding to `0.0.0.0` would expose Ollama on your whole network. Other useful targets: `make logs`, `make down`, `make pull-models`, `make test`.
 
 The `-gpu` and `-hostllm` profiles are compose override files (`-f docker-compose.yml -f docker-compose.<x>.yml`);
 a compose `--profile` cannot load an override file, so use the make targets.
 
 ### Hardware guidance
-- `qwen3:14b` (default): about 10-12 GB VRAM, or 16 GB RAM on CPU (slow: several minutes per plan).
+- `qwen3:4b-instruct-2507-q4_K_M` (default, hybrid mode): about 3 GB, runs on CPU. `qwen3:14b` (agentic mode or richer text): about 10-12 GB VRAM or a host Ollama with Apple Metal; too slow on Docker CPU.
 - Laptop: `LLM_MODEL_*=qwen3:8b`. Big GPU: `qwen3:32b` or `llama3.3:70b`.
 - Models MUST support tool calling. Any OpenAI-compatible server (vLLM, LM Studio, llama.cpp server) works via `LLM_BASE_URL`.
 - Models: Qwen3 is Apache-2.0. Llama 3.x uses the Llama Community License, which you must accept yourself.
@@ -92,27 +171,7 @@ server IP, set a billing alert, put it in `GOOGLE_PLACES_API_KEY`. Google attrib
 
 ## Current status
 
-Last verified 2026-12-01 on an Apple M2 Mac, Docker Desktop (about 9.7 GiB RAM, CPU only).
-
-- **Tests:** 1735 Python tests pass (verified 2026-12-03 after cycle 6 / A12; ruff and mypy clean; `make check-visa-kb` OK; no Java file changed in A12, so the Java suite was NOT re-run; the last Java run was 310 tests with 4 skipped UI snapshots, 2026-12-02 after A11). Contract still 1.8; the images and the full stack were NOT rebuilt or restarted, and no manual EG to NL or LB to DE plan was run).
-- **Stack:** `make up` builds and runs web, agent, ollama, searxng and the one-shot model puller. Only `web` publishes a port, on `127.0.0.1:8080`.
-- **Pipeline:** `PIPELINE_MODE=hybrid` (default). Rule-based sections are built first, then the LLM adds short AI-written text. A typical Lebanon to France trip finishes `SUCCEEDED` in about 8-10 minutes on CPU.
-- **Model:** `qwen3:4b-instruct-2507-q4_K_M` (non-thinking). `qwen3:4b` ignores "no think" on Ollama 0.9.6 and is not used. No 14B/8B model is practical on Docker CPU.
-- **Flights:** seven search-engine links plus a Roame (award miles) link. Prices found through free web search are shown as *unverified* ranges with source and time, never as quotes. Airline sites are often blocked by robots.txt, so there may be no price at all.
-- **Amadeus:** Self-Service was shut down on 17 July 2026 (`test.api.amadeus.com` no longer resolves). The client is kept but disabled; the app falls back to web search plus deep links.
-- **FX:** `FX_API_BASE_URL=https://api.frankfurter.dev/v1` (the old `.app` host now redirects).
-- **Search:** SearXNG uses Brave, Bing and Yahoo (no Wikipedia). DuckDuckGo and Google answer CAPTCHA or access denied to scripted use and are disabled; we never try to bypass that.
-- **Research and verification (A6, contract 1.4, 2026-12-02):** entry-type research reads official government pages only (no Wikipedia, no Wikivoyage) and labels the result "Found on official page" with source and date; an LLM fallback may read a short window of fetched text and its quote must appear verbatim. AI-written places are looked up on OpenStreetMap (public Nominatim 1 request per second, Overpass; place name and city only) and on the place's own website; places not found anywhere are kept and flagged "could not be confirmed". Menus come from restaurants' own sites, review points only from cited snippets, blogs and press pages (every quote verified, no ratings); Google Maps, TripAdvisor, Yelp and TheFork are deep links only and never fetched. Switches: `ENTRY_RESEARCH_*`, `PLACE_VERIFY_*`, `DINING_DEEP_*` in `.env.example` (`ENTRY_RESEARCH_LLM=false` and `DINING_DEEP_LLM_MAX_CALLS=0` turn the LLM reading off). Not yet exercised against the live services in this environment; the full stack was not rebuilt.
-- **Cycle 1 fixes and the lean plan (A7, contract 1.5, 2026-12-02):** one cost tier now decides the whole budget (budget level, stars or hostel-only; a dorm-bed rate for 1 to 2 adults). When the plan is over budget, or above 90% of it (`LEAN_PLAN_TRIGGER=OVER_OR_WITHIN`), the budget tab shows the plan as written (signed, uncapped share, honest "does not fit" sentence) next to a rebuilt **lean version** of the whole trip (dorm beds, cheap food, at most one paid activity a day, nearby day trips kept, dates never changed, no hostel named) with its own table, trade-offs, one realistic minimum and, only if needed, a labelled shorter-trip suggestion. Flight prices need the travel month and year to count as dated; undated teaser prices are labelled "Any-date teaser price" and are never the only budget figure; the summary, the card and the budget show the same figure. Interests are mapped locally to a closed tag list and nearby day-trip candidates come from one Overpass query per city (`NEARBY_*`); the application channel and form can be named from the official page that was already fetched ("Named on the official page, verify"); visa facts for the destination no longer cite other countries; one visa timeline (`VISA_APPOINTMENT_LEAD_DAYS`); the Netherlands funds rule (EUR 55 per person per day) and the insurance minimum are shown. In the default `LLM_ENRICH_STEPS` the AI overview (`SYNTH`) now runs after `HOTELS`, so it sees the final budget, and `LEAN_TEXT` (an optional one-paragraph intro, at most one LLM call) is last. The cost values behind the lean plan are rough planning levels with a source URL and retrieval date in `cost_levels.yaml`; they are not quotes. `/healthz` also reports `entry_table: ok|missing` (the offline entry-type table is not shipped until its licence is approved; `make up` prints a warning). Not yet exercised against the live services; the running stack was not rebuilt.
-- **Cycle 2 fixes (A8, contract 1.6, 2026-12-02, `PLAN_AMENDMENT_CYCLE2.md`):** the budget tier now compares the ground budget (budget minus flights) with one MID ground cost per person-night; below `BUDGET_TIER_MID_MIN_RATIO` (1.0) it is LOW, else MID, and HIGH only comes from the star choice. One flight figure now carries a basis (`QUOTED`, `OBSERVED`, `FLOOR` = distance-based floor) on the card, the overview and the budget; reversed-direction, other-language ("von X nach Y", "de X a Y") and open-jaw legs are handled, and "non-stop" needs both endpoints (return leg "not checked" for open-jaw). A known visa channel (curated or named on an official page) removes the other provider families everywhere and builds the steps from the centre (VFS walk-in hours as stated by the embassy, with date). The link check says `BROKEN`, `BLOCKED` or `UNREACHABLE`; provider, airline and rail-operator sites are never contacted. Hotels are matched per stay (`stay` index, aliases such as Munchen to Munich), every stay gets at least one entry or a coverage note, a hotel or restaurant whose name exists only outside the stay city is dropped (one name-only Nominatim query, `PLACE_VERIFY_ELSEWHERE_CHECK`), and a website that never names the city no longer verifies a place. Dining: over-restrictive wording (dairy-free for a vegetarian) and generic invented names are dropped, diet phrases come from `diet_terms.yaml` (AI-drafted, not yet reviewed by a native speaker), and a **map-based vegetarian/vegan list** (OpenStreetMap, `VEG_OSM_*`) is added per city. Itinerary: a FULL day cannot be anchored only by a repeat of day 1, one real day trip (at least `NEARBY_MIN_KM`, default 12) per long stay, and a server-built transfer item with a rail-operator link (link only) plus a "Between cities" budget line when the cost table has a rail rate (only the Netherlands has one so far). Lean plan: logistics and meals are neutral, parks are free by OSM class, unknown-cost items are labelled, and **the lean intro is a fixed template: `LEAN_TEXT` is no longer a default step**. The title is built by the server ("Beirut to Berlin and Munich"), "an 8-night trip", "a Lebanese passport", no internal ids (R1) in user text. **Data researched 2026-12-02 and its limits:** plug types were NOT filled (the IEC World Plugs pages answered 403 and were not bypassed, so the plug line says "Check whether you need a plug adapter"); demonyms, languages and city aliases in `country_facts.yaml` are AI-drafted, not reviewed by a person; only NL has a sourced rail rate (NS price list), and rail-operator links exist for DE, NL, IT and AT; the Schengen row for Lebanon could NOT be verified (EUR-Lex gave no text) and stays a draft, the UK, US and Canada rows were checked by AI against official pages and also stay drafts (`last_checked` null) until a person confirms them. Not yet exercised against the live services; the running stack was not rebuilt.
-- **Cycle 3 fixes (A9, contract 1.7, 2026-12-02, `PLAN_AMENDMENT_CYCLE3.md`):** the OpenStreetMap layer no longer fails as a block. An Overpass 502/504 is retried once after `max(OSM_RETRY_BACKOFF_S, Retry-After)` inside the deadline, then a SHORT breaker (`OSM_BREAKER_TRANSIENT_S`, 120 s) opens; 429/503 are never retried and keep the 900 s breaker; only `overpass-api.de` is used (no new host, no self-hosting). A name Nominatim did not find is now NOT_FOUND (and checked "elsewhere") even when Overpass is down; the page says so in one INFO line ("The map service was busy ..."). The matcher reads `name:en`, `alt_name` and the like, maps umlauts (ue/ü, ss/ß), accepts squares and city gates, and a generic "Old Town" is a neutral "District" badge. A place found only in ANOTHER stay city of the trip (a Berlin museum on a Munich day) moves to a day of that city (or is dropped), with an INFO notice; garden themes need the nature or gardens interest. Hotels default to **areas with search links** (`HOTELS_NAMED=false`; named hotels need both `HOTELS_NAMED` and `LLM_ALLOW_NAMED_PLACES`), and in named mode a verified OSM `stars` tag above the price level is dropped (MID drops 5 stars). Each place check has its own time and place share (itinerary 20 s, dining 10 s, hotels 10 s). The vegetarian OSM list queries `only` and `yes` separately so `only` cannot be crowded out; a place that serves vegetarian dishes counts, verified names come first and unverified AI names stay kept and flagged. Day trips use a ring query (12 to 40 km, notable objects with a wikidata tag) so far places survive the result limit. Budget: a margin smaller than an unpriced between-cities leg (threshold: the highest per-km rate in the table, never shown as a price) gives "WITHIN before travel between cities" and a MEDIUM warning; the lean list never shows a transfer as "free" ("not priced"); a **Deutschlandticket** row (EUR 63.00, EUR 66.80 from 1 January 2027, read on `https://www.bahn.de/angebot/regio/deutschland-ticket` on 2026-12-02, not valid on IC/EC/ICE) caps local transport for adult-only parties and shows as a "Transit pass" card. The Berlin to Munich leg is NOT shown as covered by the pass (regional trains were not verified). The visa document text is validated for role-bound dates ("bookable from" a booking deadline is rejected) and the flights summary may not claim non-stop or a "price" for a distance-based floor; a non-stop credit needs the carrier's own domain or a single named carrier. **Still outstanding (human data tasks H1 to H6, `PLAN_AMENDMENT_CYCLE3.md` A9.12):** the Schengen row for Lebanon, plug types, emergency numbers, the EES border note, a German rail rate and a review of the German diet phrases; nothing was added without a verified source, and no draft was marked as confirmed. Not yet exercised against the live services; the running stack was not rebuilt.
-- **Cycle 5 hygiene (A11, contract 1.8 unchanged, no new host, no new config, 2026-12-02, `PLAN_AMENDMENT_CYCLE5.md`):** *Labels:* the OpenStreetMap link of a checked place no longer carries "Not an official site" (the Passport Index checker and the dataset attribution keep it); a rule-based itinerary or dining tab no longer gets the "written by an AI model" warning from meal placement; a restaurant found on OpenStreetMap drops the "may not exist" note; the visa tab says the entry rule was read from an official page when it was; the passport-index wording is no longer phrased as a fault. *Seasonal:* each matched row logs one `seasonal_row id outcome geo` line (curated ids and enums only); the Pergamonmuseum row is `in_city` (placed without a geocoded point); a window event goes on the organiser's stated weekday or else the middle day, away from a day-trip day (Bloemencorso: `weekday: 6`, re-read 2026-12-02 on the organiser's page: "every year on a Saturday"; the 2027 parade date is still not stated); a 2-city trip gets an advice-only `SEASONAL_NEAR_MISS` hint when the reversed city order would include an event. *Itinerary:* items are ordered Morning to Night with transfers first; a day-trip day has no search lines; the lean plan no longer counts search lines as "paid items dropped" (label now "item(s) left out of this day"); empty meal slots collapse into one note. *Chunked AI itinerary:* a refused chunk is retried once as one-day chunks, and when the step stops for time with no invalid chunk the partial AI itinerary is published (rule-based days listed by `ITINERARY_PARTIAL_AI`). *Flights:* a round-trip teaser counts for the low end only when its legs start at the traveller's origin, and a low end below 0.4 of the figure is dropped; the lean heading reads "Lowest plausible for these dates" when the low end is used; the overview facts and highlights carry the range. *Budget:* the plan as written now includes the regional day-trip fare (a cost-table key; none is invented), so lean local transport is not above it. *Dining:* a review snippet must be titled with the venue's own name; a zero-row web vegetarian step shows one INFO `VEG_WEB_NONE` reason. **Still outstanding (human data tasks H0 to H8, `PLAN_AMENDMENT_CYCLE5.md` A11.10), none marked confirmed; A11.ASK items (more Overpass instances, new hosts, tourism-board search, hiding unfound AI names) were NOT approved and are not done.** Not yet exercised against the live services; no rebuild, no visual mobile check.
-- **Cycle 6 final patch (A12, contract 1.8 unchanged, no new host, no new config, 2026-12-03, `PLAN_AMENDMENT_CYCLE6.md`):** *Visa text:* an internal document id (two-letter prefixes such as `de.form`, digits such as `schengen.fee_under6`, markdown-wrapped or underscore-stripped forms) is replaced by the document name before any other check, an unknown id-shaped token rejects the text, and "application form (Schengen visa application form (Germany))" collapses to the name once. *Model text:* a number is only used in its role: the teaser low end (`price_low`) may only appear next to the flight figure (within 40 characters), otherwise the AI overview or flight explanation is rejected with the reason `LOW_END_ALONE`; CJK characters are removed from model text unless the plan language is zh, ja or ko, and an itinerary place, restaurant name or hotel name that held one is dropped (no map link built from it). *Vegetarian web search:* the second query is local-language for DE, AT and NL ("vegetarisches Restaurant {city}"), up to 20 results are read from the same SearXNG response (the only change in `tools/web.py`: a server-only read cap; the LLM tool schema stays at 10), the restaurant name can come from the right-hand title segment when the host carries that brand, guide, review and social hosts (any ccTLD) are never "own website", and German venue and diet words count as generic names. *Flights:* the observation behind the low end is listed first and labelled "Used for the low end: ..."; a low end without a listed observation is dropped (the model keeps 5 observations). *Hotel areas:* `highway=pedestrian` (for example Marienplatz) is accepted as an area anchor. *Fallback reasons:* when an AI step (itinerary, food, hotels, overview) falls back to rules, the notice ends with a fixed "Reason: ..." sentence (took too long, could not be read, failed our checks, unusable earlier replies, internal error) and the log has one `ai_fallback step code detail` line (closed values only). **Not exercised against the live services; the images and the stack were NOT rebuilt or restarted; no manual EG to NL or LB to DE run. Still outstanding: human data tasks H0 to H8 (nothing marked confirmed); the new `generic_name_words` are AI-drafted and not reviewed by a person; A12.ASK items (new hosts, other or self-hosted Overpass, larger model, paid fare API, press discovery) were NOT approved and are not done.**
-- **Cycle 4 fixes (A10, contract 1.8, 2026-12-02, `PLAN_AMENDMENT_CYCLE4.md`):** *Visa:* entry research and the official search now use the destination's application portal first (`official_sites_by_role`: for NL `netherlandsworldwide.nl`, not the alphabetical first), the pair outcome carries a reason (`NO_RESULTS`, `FETCH_FAILED`, `NO_MATCH`, `LLM_FAILED`, `CACHED`) and the visa tab shows one muted "Automatic check" line. The application channel now has its own lookup: a curated centre wins; otherwise the cache (`VISA_CHANNEL_CACHE_TTL`, 7 days, keyed by residence and destination), then the pages the research already fetched, then at most ONE fetch of the best government result on the destination's allowlisted domains (`VISA_CHANNEL_FETCH_*`; robots fail-closed; a 403 or challenge is final); the result is "Named on the official page" with quote and date, never confirmed. A search-only VFS or TLS URL that names both the residence and the destination now filters the other provider steps (label stays "likely, not confirmed"). `centre.eg.nl` was added from the Dutch government page for Egypt (read 2026-12-02; agent curation, MEDIUM, not human-confirmed). *Itinerary:* the rule-based fallback gives one day per calendar date (it was one per city); a well-formed answer that fails a content check (diet, too few days, ungrounded number) is now REJECTED and no longer counts towards MODEL_UNRELIABLE (only parse failures do), so DINING and HOTELS still run. *Place checks:* two transient Overpass 502/504 within 30 minutes open a 15-minute outage memo instead of 120 s (`OSM_OUTAGE_*`), a retry needs twice the backoff in time, place queries run round-robin by day, each city gets its share of the time and of the Nominatim cap, the name-only "elsewhere" lookup is skipped for itinerary places of a one-city trip, and verified OSM hits are cached 30 days in memory. *Dining:* vegetarian-friendly restaurants found by web search on their own sites ("vegetarian restaurant {city}", "vegan restaurant {city}"; city and diet words only) and each confirmed by one named Nominatim lookup are listed as `web_r` rows before AI names (`VEG_WEB_*`; not necessarily fully vegetarian; no website is fetched). *Seasonal file (`data/seasonal_highlights.yaml`, SHA-256 pinned, four rows only):* Keukenhof 18 Mar to 9 May 2027 (8:00 to 19:00, no price: none is stated on the page), the Bloemencorso Bollenstreek festival window 14 to 18 April 2027 ("parade day not stated yet"), the Pergamonmuseum reopening 4 June 2027 and the Fete de la Musique Berlin 21 June 2027 (free), each with its official URL and the date it was read; shown as EVENT or sight items or a day trip inside the window, links only, plus an advice-only base hint (Haarlem) when computed distances support it. *Cheap fixes:* the "shorten by one night" tip uses the dorm rate when a dorm bed was priced; the flight label says "distance estimate" and the lean plan uses the lowest round-trip teaser times the season factor as a labelled low end ("USD 342 to 680"); `ind.nl` and `mfaservices.nl` are official in the web app (parity test against the agent's list); "beer gardens" maps to food, not flowers and gardens. **Still outstanding (human data tasks H0 to H7, `PLAN_AMENDMENT_CYCLE4.md` A10.12):** `req.eg.schengen` (Annex I check), the Lebanon Schengen row, plug types, emergency numbers, the EES border note, a German rail rate, the diet phrase review and the yearly re-read of every seasonal row; nothing was added without a verified source and no draft was marked as confirmed. Not yet exercised against the live services; the running stack was not rebuilt, and no visual mobile check was done.
-- **Known limits:** AI-written itinerary, restaurants and hotels can name places that do not exist (each is badged and has verify links). The diet check is best-effort. Cost tables are rough (some countries have no hostel-bed, cheap-food or day-trip figure yet, so those lines fall back to the older levels). Mobile layout has not been checked by eye.
-- **Security audit (2026-12-01):** the 7 starlette advisories are fixed by `fastapi==0.133.1` + `starlette==1.10.0` (pydantic unchanged); `pip-audit -r requirements.txt` reports no known vulnerabilities, 725 Python tests pass, ruff and mypy are clean. The Java OWASP dependency-check (`mvn -Paudit verify`) compiles and passes its 148 tests, but the NVD database download without an API key is very slow (about 2.5 hours); set an NVD API key and rerun `make audit` to get the Java report.
-- **Plans live in the agent's memory:** restarting or recreating the `agent` container loses plans in progress (the page then says the plan expired). Plans are kept for `JOB_TTL_SECONDS`.
-- **Not done yet:** LangGraph orchestration (see `PLAN_AMENDMENT_LANGGRAPH.md`; planned on a separate branch), hash-locked Python dependencies (`make lock`), and a clean `make audit` report.
+Last verified 2026-12-03: 1735 Python tests (ruff and mypy clean, `make check-visa-kb` OK) and 310 Java tests (last run 2026-12-02), on an Apple M2 Mac with Docker Desktop (CPU only). Default pipeline: `hybrid` with `qwen3:4b-instruct-2507-q4_K_M`. Only `web` publishes a port, on `127.0.0.1:8080`. A typical plan finishes in about 8 to 15 minutes on CPU. Per-cycle details: [docs/STATUS.md](docs/STATUS.md).
 
 ## Tests
 ```bash
