@@ -24,6 +24,7 @@ from app.agents.visa import VisaAgent
 from app.config import PipelineMode, Settings
 from app.jobs.store import Job, JobStore
 from app.llm.client import LLMClient
+from app.models.brief import TripBrief
 from app.models.common import (
     AgentErrorCode,
     AgentName,
@@ -47,7 +48,7 @@ from app.models.sections import (
 )
 from app.orchestration import fallbacks
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
-from app.orchestration.enrich import TAB_STEPS, Enricher, Overview
+from app.orchestration.enrich import TAB_STEPS, Enricher, EnrichResult, Overview
 from app.orchestration.hybrid import build_visa_hybrid_with_warnings
 from app.orchestration.planner import PlannerAgent
 from app.orchestration.postprocess import assemble
@@ -136,11 +137,9 @@ class Orchestrator:
         brief = await self._plan(job, req, ctx)
         job.brief = brief
 
-        selected = [s for s in SPECIALISTS if s.section in req.options.sections]
-        await asyncio.gather(*(self._run_specialist(cls, ctx, req, job) for cls in selected))
+        await asyncio.gather(*(self._run_specialist(cls, ctx, req, job) for cls in self._selected(req)))
 
-        budget = await self._budget(job, req)
-        self._visa_budget_info(job, budget)
+        budget = await self._budget_and_visa(job, req)
         synth = await self._synthesize(job, req, ctx, budget)
         result = self._assemble(job, req, synth, budget)
         await self._finish(job, result)
@@ -148,48 +147,84 @@ class Orchestrator:
     # ------------------------------------------------------------------ hybrid / deterministic flow
     async def _run_deterministic_first(self, job: Job, req: PlanRequest, ctx: AgentContext) -> None:
         """L0 first (A2.2.6): brief, all sections, budget, rule-based overview, all without the LLM.
-        Then the optional LLM enrichment steps (hybrid only), each gated by the deadline scheduler."""
-        st = self.store
-        deadline = time.monotonic() + self.settings.job_timeout_seconds
-        sched = DeadlineScheduler(self.settings, deadline=deadline)
-        ctx.entry_llm = self._entry_llm(ctx, sched) if self.settings.pipeline_mode == PipelineMode.HYBRID else None
-        st.update_agent(job, AgentName.PLANNER, AgentStatus.RUNNING, "Planning the trip")
-        brief = fallbacks.deterministic_brief(req, self.svc.official)
-        job.brief = brief
-        st.update_agent(job, AgentName.PLANNER, AgentStatus.SUCCEEDED, "Trip brief ready")
+        Then the optional LLM enrichment steps (hybrid only), each gated by the deadline scheduler.
+        Every stage is its own method below so the LangGraph nodes call exactly the same code."""
+        sched = self._start_hybrid(job, ctx)
+        brief = self._det_brief(job, req)
+        await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in self._selected(req)))
 
-        selected = [c for c in SPECIALISTS if c.section in req.options.sections]
-        await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in selected))
-
-        budget = await self._budget(job, req)
-        self._visa_budget_info(job, budget)
-
-        # L0 overview: rule-based, always available
-        s = job.sections
-        flights = _as(s.get(Section.FLIGHTS), FlightSection)
-        overview = Overview(
-            *fallbacks.deterministic_overview(req, brief, flights=flights, budget=budget),
-            fallbacks.deterministic_highlights(req, brief, flights=flights, budget=budget),
-        )
-        use_llm = self.settings.pipeline_mode == PipelineMode.HYBRID and bool(self.settings.enrich_steps)
-        if use_llm:
-            st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Writing the summary")
-        else:
-            st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Building the summary")
+        budget = await self._budget_and_visa(job, req)
+        overview = self._overview_rule(job, req, brief, budget)
+        use_llm = self._use_llm()
+        self._synth_status_start(job, use_llm)
         usd = await self._usd_rate(req.budget.currency) if use_llm and _has_tab_step(self.settings, req) else None
         enriched = await Enricher(ctx, sched).run(
             req,
             brief,
-            dict(s),
+            dict(job.sections),
             budget,
             overview,
             list(job.warnings),
             mode_allows_llm=use_llm,
-            on_section=lambda section, model, urls, warning: self._publish_tab(job, section, model, urls, warning),
             usd_per_unit=usd,
-            fx=self.svc.fx,
-            refresh_budget=(lambda: self._budget(job, req, quiet=True)) if budget is not None else None,
+            **self._enrich_kwargs(job, req, budget),
         )
+        result = self._assemble_hybrid(job, req, brief, budget, enriched)
+        await self._finish(job, result)
+
+    def _scheduler(self, deadline: float) -> DeadlineScheduler:
+        return DeadlineScheduler(self.settings, deadline=deadline)
+
+    def _start_hybrid(self, job: Job, ctx: AgentContext) -> DeadlineScheduler:
+        """The job deadline and the scheduler shared with the entry-type research LLM fallback (A6.2)."""
+        deadline = time.monotonic() + self.settings.job_timeout_seconds
+        sched = self._scheduler(deadline)
+        ctx.entry_llm = self._entry_llm(ctx, sched) if self.settings.pipeline_mode == PipelineMode.HYBRID else None
+        return sched
+
+    def _selected(self, req: PlanRequest) -> list[type[BaseSpecialist]]:
+        return [c for c in SPECIALISTS if c.section in req.options.sections]
+
+    def _use_llm(self) -> bool:
+        return self.settings.pipeline_mode == PipelineMode.HYBRID and bool(self.settings.enrich_steps)
+
+    def _det_brief(self, job: Job, req: PlanRequest) -> TripBrief:
+        st = self.store
+        st.update_agent(job, AgentName.PLANNER, AgentStatus.RUNNING, "Planning the trip")
+        brief = fallbacks.deterministic_brief(req, self.svc.official)
+        job.brief = brief
+        st.update_agent(job, AgentName.PLANNER, AgentStatus.SUCCEEDED, "Trip brief ready")
+        return brief
+
+    async def _budget_and_visa(self, job: Job, req: PlanRequest) -> BudgetSection | None:
+        budget = await self._budget(job, req)
+        self._visa_budget_info(job, budget)
+        return budget
+
+    def _overview_rule(self, job: Job, req: PlanRequest, brief: TripBrief, budget: BudgetSection | None) -> Overview:
+        """L0 overview: rule-based, always available."""
+        flights = _as(job.sections.get(Section.FLIGHTS), FlightSection)
+        return Overview(
+            *fallbacks.deterministic_overview(req, brief, flights=flights, budget=budget),
+            fallbacks.deterministic_highlights(req, brief, flights=flights, budget=budget),
+        )
+
+    def _synth_status_start(self, job: Job, use_llm: bool) -> None:
+        if use_llm:
+            self.store.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Writing the summary")
+        else:
+            self.store.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Building the summary")
+
+    def _enrich_kwargs(self, job: Job, req: PlanRequest, budget: BudgetSection | None) -> dict[str, Any]:
+        return {
+            "on_section": lambda section, model, urls, warning: self._publish_tab(job, section, model, urls, warning),
+            "fx": self.svc.fx,
+            "refresh_budget": (lambda: self._budget(job, req, quiet=True)) if budget is not None else None,
+        }
+
+    def _assemble_hybrid(
+        self, job: Job, req: PlanRequest, brief: TripBrief, budget: BudgetSection | None, enriched: EnrichResult
+    ) -> PlanResult:
         final_budget = enriched.budget or budget
         if final_budget is not budget:
             self._adopt_final_budget(job, budget, final_budget)
@@ -200,13 +235,13 @@ class Orchestrator:
             overview=SynthOverview(title=ov.title, summary=ov.summary, highlights=ov.highlights, extra_warnings=[]),
             checklist=fallbacks.deterministic_checklist(req, brief),
         )
-        st.update_agent(
+        self.store.update_agent(
             job,
             AgentName.SYNTHESIZER,
             AgentStatus.SUCCEEDED,
             "Summary ready" if enriched.ai_overview else "Rule-based summary ready",
         )
-        result = assemble(
+        return assemble(
             job=job,
             req=req,
             brief=brief,
@@ -216,7 +251,6 @@ class Orchestrator:
             official=self.svc.official,
             extra_warnings=enriched.warnings,
         )
-        await self._finish(job, result)
 
     def _entry_llm(self, ctx: AgentContext, sched: DeadlineScheduler):  # type: ignore[no-untyped-def]
         """LLM fallback of the entry-type research (A6.2 Step 3). Returns None (no call) when the switch is off or the job

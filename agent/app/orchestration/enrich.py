@@ -16,12 +16,12 @@ import logging
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from app.agents.base import AgentContext
 from app.agents.runtime import LLMUnreachable
@@ -148,6 +148,7 @@ OUTCOME_VALID, OUTCOME_INVALID, OUTCOME_SKIPPED = "valid", "invalid", "skipped"
 # A10.3: a well-formed answer that failed a content check (diet, too few days, ungrounded number ...) is REJECTED: the
 # rule-based text stays, but it neither counts towards nor resets the unreliable streak. Only parse failures are INVALID.
 OUTCOME_REJECTED = "rejected"
+OUTCOME_FAILED = "failed"  # a swallowed exception (graph node status only; never counted as invalid)
 PARSE_REASONS = frozenset({tabs.R_INVALID_JSON, tabs.R_SHAPE, tabs.R_TOO_LONG, "NOT_JSON"})
 UNRELIABLE_AFTER = 2
 
@@ -225,6 +226,114 @@ class EnrichResult:
     fallback: dict[str, tuple[str, str]] = field(default_factory=dict)  # A12.6: step -> (code, closed detail)
 
 
+
+def _note_into(fallback: dict[str, tuple[str, str]], step: str, code: FallbackCode, detail: str) -> None:
+    """First record wins (A12.6). The detail is a closed value (a reason enum or an exception class name)."""
+    if step in FALLBACK_STEPS and step not in fallback:
+        fallback[step] = (code.value, detail)
+
+
+@dataclass
+class EnrichRun:
+    """Run-scoped objects of one enrichment pass (A13.P1.3). Lives in memory only (and in the graph run context, never
+    in serialisable graph state); `control()` is the control-only view the pure gate reads."""
+
+    req: PlanRequest
+    brief: TripBrief
+    sections: dict[Section, object]
+    job_warnings: list[Warning_]
+    on_section: SectionCallback | None
+    usd_per_unit: float | None
+    mode_allows_llm: bool
+    res: EnrichResult
+    queue: list[str]
+    flights: FlightSection | None
+    has_flights_text: bool
+    has_visa_docs: bool
+    enabled_tabs: list[str]
+    invalid_streak: int = 0
+    deep_done: bool = False
+
+    def control(self, *, has_lean_plan: bool = False) -> dict[str, Any]:
+        return {
+            "enrich_queue": list(self.queue),
+            "llm_unreachable": self.res.llm_unreachable,
+            "model_unreliable": self.res.model_unreliable,
+            "steps_skipped": list(self.res.steps_skipped),
+            "tab_reasons": dict(self.res.tab_reasons),
+            "fallback": {k: (v[0], v[1]) for k, v in self.res.fallback.items()},
+            "deep_done": self.deep_done,
+            "has_lean_plan": has_lean_plan,
+        }
+
+
+@dataclass
+class GateDecision:
+    step: str | None  # the step to run (kind "llm"), the dining-depth trigger step (kind "deep"), or None (kind "done")
+    kind: Literal["llm", "deep", "done"]
+    queue: list[str]  # steps still queued after this decision
+    steps_skipped: list[str]
+    tab_reasons: dict[str, str]
+    fallback: dict[str, tuple[str, str]]
+    deep_done: bool
+
+
+def next_enrich_step(
+    state: Mapping[str, Any],
+    past_cutoff: Callable[[], bool],
+    *,
+    enabled_tabs: Collection[str],
+    has_flights_text: bool,
+    has_visa_docs: bool,
+) -> GateDecision:
+    """The gate of the enrichment loop as a function of control data only (enums, booleans, step names). It pops the
+    queue head and applies the eleven rules in the order the inline loop used (A13.P1.3). Inputs are not modified."""
+    queue = list(state["enrich_queue"])
+    skipped = list(state["steps_skipped"])
+    reasons = dict(state["tab_reasons"])
+    fallback = {k: (v[0], v[1]) for k, v in dict(state.get("fallback") or {}).items()}
+    deep_done = bool(state.get("deep_done", False))
+    unreachable = bool(state["llm_unreachable"])
+    unreliable = bool(state["model_unreliable"])
+    has_lean_plan = bool(state.get("has_lean_plan", False))
+    while queue:
+        step = queue.pop(0)
+        if step not in KNOWN_STEPS:
+            logger.info("enrich_step_unknown", extra={"event": "enrich_step_unknown"})
+            continue
+        if step in (STEP_MENU_READ, STEP_REVIEW_SUMMARY):
+            # dining depth: one stage serves both steps (network once, then the capped LLM calls)
+            if not deep_done and not unreachable and not unreliable:
+                return GateDecision(step, "deep", queue, skipped, reasons, fallback, True)
+            continue
+        is_tab = step in TAB_STEPS
+        if is_tab and step not in enabled_tabs:
+            continue  # the user did not ask for this section
+        if unreachable:
+            skipped.append(step)
+            _note_into(fallback, step, FallbackCode.AI_UNAVAILABLE, "UNREACHABLE")
+            continue
+        if step == STEP_FLIGHTS_SUMMARY and not has_flights_text:
+            continue  # nothing to explain
+        if step == STEP_VISA_EXPLAIN and not has_visa_docs:
+            continue  # nothing to explain (no checklist items)
+        if step == STEP_VISA_EXPLAIN and unreliable:
+            continue
+        if step == STEP_LEAN_TEXT and (not has_lean_plan or unreliable):
+            continue  # nothing to introduce
+        if is_tab and unreliable:
+            reasons[step] = CODE_MODEL_UNRELIABLE_REASON
+            _note_into(fallback, step, FallbackCode.MODEL_UNRELIABLE, "MODEL_UNRELIABLE")
+            continue
+        if past_cutoff():
+            logger.info("llm_step_skipped", extra={"event": "llm_step_skipped", "step": step, "reason": "phase_cutoff"})
+            skipped.append(step)
+            _note_into(fallback, step, FallbackCode.NO_TIME, "PHASE_CUTOFF")
+            continue
+        return GateDecision(step, "llm", queue, skipped, reasons, fallback, deep_done)
+    return GateDecision(None, "done", queue, skipped, reasons, fallback, deep_done)
+
+
 class Enricher:
     def __init__(self, ctx: AgentContext, scheduler: DeadlineScheduler) -> None:
         self.ctx = ctx
@@ -261,15 +370,15 @@ class Enricher:
     @staticmethod
     def _note_fallback(res: EnrichResult, step: str, code: FallbackCode, detail: str) -> None:
         """First record wins. The detail is a closed value (a reason enum or an exception class name), never model text."""
-        if step in FALLBACK_STEPS and step not in res.fallback:
-            res.fallback[step] = (code.value, detail)
+        _note_into(res.fallback, step, code, detail)
 
     def _past_cutoff(self) -> bool:
         """No new LLM step starts after LLM_PHASE_CUTOFF_S of job time, whatever the estimate says."""
         elapsed = self.settings.job_timeout_seconds - self.sched.remaining()
         return elapsed >= self.settings.llm_phase_cutoff_s
 
-    async def run(
+    # ------------------------------------------------------------------ composable pieces (also called by the graph)
+    def begin(
         self,
         req: PlanRequest,
         brief: TripBrief,
@@ -283,115 +392,130 @@ class Enricher:
         usd_per_unit: float | None = None,
         fx: Any = None,
         refresh_budget: BudgetRefresh | None = None,
-    ) -> EnrichResult:
-        """`sections` is updated in place with every validated tab. `on_section(section, model, urls, warning)` is
-        called right after a tab validates (before the next step) so the caller can persist it.
-        `usd_per_unit` (USD per 1 unit of the budget currency) only feeds the budget_level enum sent to the model."""
+    ) -> EnrichRun:
+        """No I/O. Sets the job-scoped fields of this Enricher and returns the run holder."""
         res = EnrichResult(overview=overview)
         self._diets = [t.value for t in req.dietary.tags]
         self._fx = fx
         self._budget = budget
         self._refresh = refresh_budget
         res.budget = budget
-        await self._find_nearby(req, brief)
-        await self._seasonal(req, brief)
-        deep_done = False
         flights = sections.get(Section.FLIGHTS)
         flights = flights if isinstance(flights, FlightSection) else None
-        has_flights_text = flights is not None and bool(flights.picks_summary)
         visa0 = sections.get(Section.VISA)
-        has_visa_docs = Section.VISA in req.options.sections and isinstance(visa0, VisaSection) and bool(visa0.documents)
         wanted = req.options.sections
-        enabled_tabs = [s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted]
+        return EnrichRun(
+            req=req,
+            brief=brief,
+            sections=sections,
+            job_warnings=job_warnings,
+            on_section=on_section,
+            usd_per_unit=usd_per_unit,
+            mode_allows_llm=mode_allows_llm,
+            res=res,
+            queue=list(self.settings.enrich_steps) if mode_allows_llm else [],
+            flights=flights,
+            has_flights_text=flights is not None and bool(flights.picks_summary),
+            has_visa_docs=Section.VISA in wanted and isinstance(visa0, VisaSection) and bool(visa0.documents),
+            enabled_tabs=[s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted],
+        )
 
-        if mode_allows_llm:
-            invalid_streak = 0
-            for step in self.settings.enrich_steps:
-                if step not in KNOWN_STEPS:
-                    logger.info("enrich_step_unknown", extra={"event": "enrich_step_unknown"})
-                    continue
-                if step in (STEP_MENU_READ, STEP_REVIEW_SUMMARY):
-                    # dining depth: one stage serves both steps (network once, then the capped LLM calls)
-                    if not deep_done and not res.llm_unreachable and not res.model_unreliable:
-                        deep_done = True
-                        await self._veg_osm(req, brief, sections, res, on_section)
-                        await self._dining_deep(req, brief, sections, res, on_section)
-                        self._order_dining(sections, res, on_section)
-                    continue
-                is_tab = step in TAB_STEPS
-                if is_tab and step not in enabled_tabs:
-                    continue  # the user did not ask for this section
-                if res.llm_unreachable:
-                    res.steps_skipped.append(step)
-                    self._note_fallback(res, step, FallbackCode.AI_UNAVAILABLE, "UNREACHABLE")
-                    continue
-                if step == STEP_FLIGHTS_SUMMARY and not has_flights_text:
-                    continue  # nothing to explain
-                if step == STEP_VISA_EXPLAIN and not has_visa_docs:
-                    continue  # nothing to explain (no checklist items)
-                if step == STEP_VISA_EXPLAIN and res.model_unreliable:
-                    continue
-                if step == STEP_LEAN_TEXT and (self._budget is None or self._budget.lean_plan is None or res.model_unreliable):
-                    continue  # nothing to introduce
-                if is_tab and res.model_unreliable:
-                    res.tab_reasons[step] = CODE_MODEL_UNRELIABLE_REASON
-                    self._note_fallback(res, step, FallbackCode.MODEL_UNRELIABLE, "MODEL_UNRELIABLE")
-                    continue
-                if self._past_cutoff():
-                    logger.info("llm_step_skipped", extra={"event": "llm_step_skipped", "step": step, "reason": "phase_cutoff"})
-                    res.steps_skipped.append(step)
-                    self._note_fallback(res, step, FallbackCode.NO_TIME, "PHASE_CUTOFF")
-                    continue
-                outcome = OUTCOME_SKIPPED
-                try:
-                    if step == STEP_SYNTH:
-                        outcome = await self._synth(req, brief, sections, self._budget, job_warnings, res)
-                    elif step == STEP_LEAN_TEXT:
-                        outcome = await self._lean_text(req, brief, res)
-                    elif step == STEP_FLIGHTS_SUMMARY:
-                        assert flights is not None
-                        outcome = await self._flights_summary(req, flights, res)
-                    elif step == STEP_VISA_EXPLAIN:
-                        outcome = await self._visa_explain(req, sections, job_warnings, res, on_section)
-                    else:
-                        outcome = await self._tab(step, req, brief, sections, res, on_section, usd_per_unit)
-                except LLMUnreachable:
-                    res.llm_unreachable = True
-                    logger.warning("llm_unreachable", extra={"event": "llm_unreachable", "step": step})
-                    self._note_fallback(res, step, FallbackCode.AI_UNAVAILABLE, "UNREACHABLE")
-                    continue
-                except (TimeoutError, TokenBudgetExceeded) as exc:
-                    logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit"})
-                    if is_tab:
-                        res.tab_reasons[step] = "TIMEOUT"
-                    self._note_fallback(
-                        res, step, FallbackCode.TIMEOUT, "TOKEN_BUDGET" if isinstance(exc, TokenBudgetExceeded) else "TIMEOUT"
-                    )
-                    continue  # a timeout is not an invalid output: it does not count towards MODEL_UNRELIABLE
-                except Exception as exc:  # noqa: BLE001 - any LLM failure keeps the rule-based text
-                    logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": type(exc).__name__})
-                    self._note_fallback(res, step, FallbackCode.ERROR, type(exc).__name__)
-                    continue
-                if outcome == OUTCOME_SKIPPED:
-                    res.steps_skipped.append(step)
-                    self._note_fallback(res, step, FallbackCode.NO_TIME, res.tab_reasons.get(step) or "SCHEDULER")
-                elif outcome == OUTCOME_VALID:
-                    invalid_streak = 0
-                elif outcome in (OUTCOME_INVALID, OUTCOME_REJECTED):
-                    self._note_fallback(
-                        res, step,
-                        FallbackCode.UNREADABLE if outcome == OUTCOME_INVALID else FallbackCode.FAILED_CHECKS,
-                        res.tab_reasons.get(step) or self._invalid_reason.get(step) or "UNKNOWN",
-                    )
-                if outcome == OUTCOME_INVALID:
-                    invalid_streak += 1
-                    if invalid_streak >= UNRELIABLE_AFTER:
-                        res.model_unreliable = True
-                        last_reason = res.tab_reasons.get(step) or self._invalid_reason.get(step) or "NOT_JSON"
-                        logger.warning(
-                            "model_unreliable", extra={"event": "model_unreliable", "step": step, "reason": last_reason}
-                        )
-                # OUTCOME_REJECTED: neither increments nor resets the streak (A10.3)
+    async def prepare(self, run: EnrichRun) -> None:
+        """Pre stage (runs even when the LLM is off): nearby day-trip candidates and curated seasonal rows."""
+        await self._find_nearby(run.req, run.brief)
+        await self._seasonal(run.req, run.brief)
+
+    def route(self, run: EnrichRun) -> GateDecision:
+        """Pop queued steps until one may run now (the pure `next_enrich_step` rules); the decision is applied to `run`."""
+        decision = next_enrich_step(
+            run.control(has_lean_plan=self._budget is not None and self._budget.lean_plan is not None),
+            self._past_cutoff,
+            enabled_tabs=run.enabled_tabs,
+            has_flights_text=run.has_flights_text,
+            has_visa_docs=run.has_visa_docs,
+        )
+        self.apply_decision(run, decision)
+        return decision
+
+    @staticmethod
+    def apply_decision(run: EnrichRun, decision: GateDecision) -> None:
+        """Write a gate decision back into the run (the graph's gate node decides from state, then calls this)."""
+        run.queue = list(decision.queue)
+        run.res.steps_skipped[:] = decision.steps_skipped
+        run.res.tab_reasons.clear()
+        run.res.tab_reasons.update(decision.tab_reasons)
+        run.res.fallback.clear()
+        run.res.fallback.update(decision.fallback)
+        run.deep_done = decision.deep_done
+
+    async def run_deep(self, run: EnrichRun) -> None:
+        """The dining-depth stage: map-based vegetarian list, menus and review points, dining order."""
+        await self._veg_osm(run.req, run.brief, run.sections, run.res, run.on_section)
+        await self._dining_deep(run.req, run.brief, run.sections, run.res, run.on_section)
+        self._order_dining(run.sections, run.res, run.on_section)
+
+    async def run_step(self, run: EnrichRun, step: str) -> str:
+        """Run one routed step. Returns valid / invalid / rejected / skipped, or `failed` after a swallowed error."""
+        req, brief, sections, res = run.req, run.brief, run.sections, run.res
+        is_tab = step in TAB_STEPS
+        outcome = OUTCOME_SKIPPED
+        try:
+            if step == STEP_SYNTH:
+                outcome = await self._synth(req, brief, sections, self._budget, run.job_warnings, res)
+            elif step == STEP_LEAN_TEXT:
+                outcome = await self._lean_text(req, brief, res)
+            elif step == STEP_FLIGHTS_SUMMARY:
+                assert run.flights is not None
+                outcome = await self._flights_summary(req, run.flights, res)
+            elif step == STEP_VISA_EXPLAIN:
+                outcome = await self._visa_explain(req, sections, run.job_warnings, res, run.on_section)
+            else:
+                outcome = await self._tab(step, req, brief, sections, res, run.on_section, run.usd_per_unit)
+        except LLMUnreachable:
+            res.llm_unreachable = True
+            logger.warning("llm_unreachable", extra={"event": "llm_unreachable", "step": step})
+            self._note_fallback(res, step, FallbackCode.AI_UNAVAILABLE, "UNREACHABLE")
+            return OUTCOME_FAILED
+        except (TimeoutError, TokenBudgetExceeded) as exc:
+            logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": "limit"})
+            if is_tab:
+                res.tab_reasons[step] = "TIMEOUT"
+            self._note_fallback(
+                res, step, FallbackCode.TIMEOUT, "TOKEN_BUDGET" if isinstance(exc, TokenBudgetExceeded) else "TIMEOUT"
+            )
+            return OUTCOME_FAILED  # a timeout is not an invalid output: it does not count towards MODEL_UNRELIABLE
+        except Exception as exc:  # noqa: BLE001 - any LLM failure keeps the rule-based text
+            logger.warning("enrich_step_failed", extra={"event": "enrich_step_failed", "step": step, "reason": type(exc).__name__})
+            self._note_fallback(res, step, FallbackCode.ERROR, type(exc).__name__)
+            return OUTCOME_FAILED
+        if outcome == OUTCOME_SKIPPED:
+            res.steps_skipped.append(step)
+            self._note_fallback(res, step, FallbackCode.NO_TIME, res.tab_reasons.get(step) or "SCHEDULER")
+        elif outcome == OUTCOME_VALID:
+            run.invalid_streak = 0
+        elif outcome in (OUTCOME_INVALID, OUTCOME_REJECTED):
+            self._note_fallback(
+                res, step,
+                FallbackCode.UNREADABLE if outcome == OUTCOME_INVALID else FallbackCode.FAILED_CHECKS,
+                res.tab_reasons.get(step) or self._invalid_reason.get(step) or "UNKNOWN",
+            )
+        if outcome == OUTCOME_INVALID:
+            run.invalid_streak += 1
+            if run.invalid_streak >= UNRELIABLE_AFTER:
+                res.model_unreliable = True
+                last_reason = res.tab_reasons.get(step) or self._invalid_reason.get(step) or "NOT_JSON"
+                logger.warning(
+                    "model_unreliable", extra={"event": "model_unreliable", "step": step, "reason": last_reason}
+                )
+        # OUTCOME_REJECTED: neither increments nor resets the streak (A10.3)
+        return outcome
+
+    async def finalize(self, run: EnrichRun) -> EnrichResult:
+        """The post stage: fallback back-fill and log lines, dining order, meals, nearby, itinerary finalisation, final
+        budget, overview title and every warning."""
+        req, brief, sections, res, on_section = run.req, run.brief, run.sections, run.res, run.on_section
+        mode_allows_llm, enabled_tabs = run.mode_allows_llm, run.enabled_tabs
+        has_visa_docs, has_flights_text = run.has_visa_docs, run.has_flights_text
 
         for step in FALLBACK_STEPS:  # A12.6: a wanted AI step that neither ran nor recorded a cause
             wanted_step = (step in enabled_tabs) if step in TAB_STEPS else (step in self.settings.enrich_steps)
@@ -473,6 +597,45 @@ class Enricher:
                 Warning_(severity=Severity.INFO, code=CODE_FLIGHTS_RULE_BASED, message="The flight explanation is rule-based (no AI text).")
             )
         return res
+
+    async def run(
+        self,
+        req: PlanRequest,
+        brief: TripBrief,
+        sections: dict[Section, object],
+        budget: BudgetSection | None,
+        overview: Overview,
+        job_warnings: list[Warning_],
+        *,
+        mode_allows_llm: bool = True,
+        on_section: SectionCallback | None = None,
+        usd_per_unit: float | None = None,
+        fx: Any = None,
+        refresh_budget: BudgetRefresh | None = None,
+    ) -> EnrichResult:
+        """`sections` is updated in place with every validated tab. `on_section(section, model, urls, warning)` is
+        called right after a tab validates (before the next step) so the caller can persist it.
+        `usd_per_unit` (USD per 1 unit of the budget currency) only feeds the budget_level enum sent to the model.
+        Composes begin / prepare / route / run_step / run_deep / finalize, the same pieces the LangGraph nodes call."""
+        run = self.begin(
+            req, brief, sections, budget, overview, job_warnings,
+            mode_allows_llm=mode_allows_llm, on_section=on_section, usd_per_unit=usd_per_unit,
+            fx=fx, refresh_budget=refresh_budget,
+        )
+        await self.prepare(run)
+        if mode_allows_llm:
+            while True:
+                d = self.route(run)
+                if d.kind == "done":
+                    break
+                if d.kind == "deep":
+                    await self.run_deep(run)
+                else:
+                    assert d.step is not None
+                    await self.run_step(run, d.step)
+        return await self.finalize(run)
+
+
 
     # ------------------------------------------------------------------ steps
     async def _call(
