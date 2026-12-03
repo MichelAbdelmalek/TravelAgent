@@ -25,7 +25,7 @@ from app.models.common import Money
 from app.models.request import PlanRequest
 from app.models.sections import FigureBasis, FlightLabel, FlightOption, PriceScope, VerifyStatus
 from app.orchestration import enrich
-from app.orchestration.orchestrator import Orchestrator, Services
+from app.orchestration.orchestrator import Services
 from app.services.cache import ResultCache
 from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
@@ -35,13 +35,15 @@ from app.services.politeness import CircuitBreaker, HostPacer
 from app.tools import place_verify as pv
 from app.tools.web import WebToolkit
 
-from .conftest import load_example
+from .conftest import load_example, orchestrator_class
 from .test_flights_agent_hybrid import patch_research, research_result
 from .test_plan_snapshot_cycle2 import assert_pct_semantics, walk_strings
 
 OFFICIAL = load_official_domains()
 FIXTURE_NAMES = ["Neues Museum", "Hotel Sacher", "Kopps", "Marienplatz", "Brandenburg Gate", "Nymphenburg", "Kellerhof",
                  "Prinz Myshkin", "Hotel Adlon", "Sanssouci", "Berlin", "Munich", "Beirut", "Vienna", "Nuremberg"]
+
+pytestmark = pytest.mark.usefixtures("orchestrator_cls")  # every cycle snapshot runs on classic and graph (A13.P1.5)
 
 
 def request(budget: int = 2500) -> PlanRequest:
@@ -279,7 +281,7 @@ async def run(settings, osm, *, hotels_named=False, always_502=False, budget=250
                    fx=FxService(http, "http://fx.test"), link_checker=LinkChecker(http, s))
     job = store.create(request(budget))
     try:
-        await Orchestrator(svc).run(job)
+        await orchestrator_class()(svc).run(job)
     finally:
         await http.aclose()
     assert job.result is not None

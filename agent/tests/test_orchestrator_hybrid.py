@@ -16,7 +16,7 @@ from app.models.common import AgentStatus, JobStatus, Section, SectionStatus
 from app.models.request import PlanRequest
 from app.orchestration import fallbacks
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
-from app.orchestration.orchestrator import Orchestrator, Services
+from app.orchestration.orchestrator import Services
 from app.orchestration.synthesizer import (
     clean_llm_text,
     flights_summary_payload,
@@ -29,7 +29,7 @@ from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import load_official_domains
 
-from .conftest import load_example
+from .conftest import load_example, orchestrator_class
 from .test_flights_agent_hybrid import option, patch_research, research_result
 
 OFFICIAL = load_official_domains()
@@ -114,7 +114,7 @@ async def make_env(settings, monkeypatch, llm: FakeLLM, **overrides):
         fx=FxService(http, "http://fx.test"),
         link_checker=LinkChecker(http, s),
     )
-    return svc, store, Orchestrator(svc), http
+    return svc, store, orchestrator_class()(svc), http
 
 
 async def run_job(settings, monkeypatch, req, llm, **overrides):
@@ -135,7 +135,7 @@ def codes(result) -> set[str]:
 # ------------------------------------------------------------------ hybrid, LLM down
 
 
-async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeypatch, req):
+async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(error=down())
     job, result = await run_job(settings, monkeypatch, req, llm)
     assert result.status == JobStatus.SUCCEEDED and job.status == JobStatus.SUCCEEDED
@@ -158,7 +158,7 @@ async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeyp
     assert "verify" in result.visa.summary.lower() and "not interpreted automatically" not in result.visa.summary
 
 
-async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypatch, req):
+async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypatch, req, orchestrator_cls):
     _, result = await run_job(settings, monkeypatch, req, FakeLLM(error=down()))
     urls = [s.url for s in result.visa.sources]
     assert urls and all("evil.example.com" not in u for u in urls)
@@ -172,7 +172,7 @@ async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypa
 # ------------------------------------------------------------------ hybrid, LLM ok
 
 
-async def test_hybrid_llm_ok_adds_ai_summaries_without_urls(settings, monkeypatch, req):
+async def test_hybrid_llm_ok_adds_ai_summaries_without_urls(settings, monkeypatch, req, orchestrator_cls):
     flights_text = (
         "The cheapest seen option is about 700 USD (unverified) with 1 stop, while the best value pick "
         "balances price and comfort. Details at https://www.emirates.com/fares and [more](http://evil.test/x)."
@@ -190,7 +190,7 @@ async def test_hybrid_llm_ok_adds_ai_summaries_without_urls(settings, monkeypatc
     assert not any(x.endswith("SUMMARY_RULE_BASED") for x in c) and "AI_SUMMARY_UNAVAILABLE" not in c
 
 
-async def test_invented_numbers_fall_back_to_rule_based(settings, monkeypatch, req):
+async def test_invented_numbers_fall_back_to_rule_based(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(flights_text="The best deal is only about 123456 USD with lots of seats left.", overview="not json at all")
     _, result = await run_job(settings, monkeypatch, req, llm, llm_enrich_steps="SYNTH,FLIGHTS_SUMMARY")
     assert result.status == JobStatus.SUCCEEDED
@@ -200,7 +200,7 @@ async def test_invented_numbers_fall_back_to_rule_based(settings, monkeypatch, r
     assert "AI_SUMMARY_UNAVAILABLE" not in codes(result)
 
 
-async def test_enrich_steps_order_and_selection(settings, monkeypatch, req):
+async def test_enrich_steps_order_and_selection(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(flights_text="Best value is the one-stop option at about 700 USD (unverified).")
     _, result = await run_job(settings, monkeypatch, req, llm, llm_enrich_steps="FLIGHTS_SUMMARY")
     assert len(llm.calls) == 1 and "<flight_facts>" in llm.calls[0]["messages"][-1]["content"]
@@ -210,7 +210,7 @@ async def test_enrich_steps_order_and_selection(settings, monkeypatch, req):
 # ------------------------------------------------------------------ deadline
 
 
-async def test_short_deadline_skips_llm_steps(settings, monkeypatch, req):
+async def test_short_deadline_skips_llm_steps(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM()
     _, result = await run_job(settings, monkeypatch, req, llm, job_timeout_seconds=120)
     assert llm.calls == []
@@ -236,7 +236,7 @@ def test_deadline_scheduler_estimate_and_ewma(settings):
 # ------------------------------------------------------------------ deterministic / agentic modes
 
 
-async def test_deterministic_mode_makes_zero_llm_calls(settings, monkeypatch, req):
+async def test_deterministic_mode_makes_zero_llm_calls(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(error=AssertionError("LLM must not be called"))
     job, result = await run_job(settings, monkeypatch, req, llm, pipeline_mode=PipelineMode.DETERMINISTIC)
     assert llm.calls == [] and result.status == JobStatus.SUCCEEDED
@@ -245,7 +245,7 @@ async def test_deterministic_mode_makes_zero_llm_calls(settings, monkeypatch, re
     assert all(p.status == AgentStatus.SUCCEEDED for p in job.agents.values())
 
 
-async def test_agentic_mode_keeps_the_llm_flow(settings, monkeypatch, req):
+async def test_agentic_mode_keeps_the_llm_flow(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(error=down())
     job, result = await run_job(settings, monkeypatch, req, llm, pipeline_mode=PipelineMode.AGENTIC)
     assert llm.calls  # planner and specialists call the LLM
@@ -254,7 +254,7 @@ async def test_agentic_mode_keeps_the_llm_flow(settings, monkeypatch, req):
     assert job.agents[next(a for a in job.agents if a.value == "VISA")].status == AgentStatus.FALLBACK
 
 
-async def test_failing_builder_degrades_to_fallback_and_partial(settings, monkeypatch, req):
+async def test_failing_builder_degrades_to_fallback_and_partial(settings, monkeypatch, req, orchestrator_cls):
     svc, store, orch, http = await make_env(settings, monkeypatch, FakeLLM(error=down()))
 
     async def boom(self, *a, **k):

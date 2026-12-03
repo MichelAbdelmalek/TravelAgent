@@ -18,7 +18,7 @@ from app.models.common import Money
 from app.models.request import PlanRequest
 from app.models.sections import FigureBasis, FlightLabel, FlightOption, PriceScope
 from app.orchestration import enrich
-from app.orchestration.orchestrator import Orchestrator, Services
+from app.orchestration.orchestrator import Services
 from app.services import cost_levels
 from app.services.cache import ResultCache
 from app.services.fx import FxService
@@ -28,11 +28,13 @@ from app.tools import veg_restaurants as vr
 from app.tools.nearby_candidates import NearbyCandidate, NearbyOutcome, NearbyResult
 from app.tools.place_verify import PlaceResult
 
-from .conftest import load_example
+from .conftest import load_example, orchestrator_class
 from .test_flights_agent_hybrid import patch_research, research_result
 
 OFFICIAL = load_official_domains()
 FIXTURE_NAMES = ["Beirut", "Berlin", "Munich", "Hotel Sacher", "Kopps", "Sanssouci Park"]
+
+pytestmark = pytest.mark.usefixtures("orchestrator_cls")  # every cycle snapshot runs on classic and graph (A13.P1.5)
 
 
 def request() -> PlanRequest:
@@ -168,7 +170,7 @@ async def run(settings, llm):
                    fx=FxService(http, "http://fx.test"), link_checker=LinkChecker(http, s))
     job = store.create(request())
     try:
-        await Orchestrator(svc).run(job)
+        await orchestrator_class()(svc).run(job)
     finally:
         await http.aclose()
     assert job.result is not None

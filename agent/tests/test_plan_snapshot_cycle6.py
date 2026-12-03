@@ -55,6 +55,8 @@ NOMINATIM_B6 = {
 FIGURE_RE = re.compile(r"(?i)\b[a-z]{2,}\.[a-z0-9_]{2,}\b")
 CJK_RE = re.compile("[⺀-鿿가-퟿＀-￯]")
 
+pytestmark = pytest.mark.usefixtures("orchestrator_cls")  # every cycle snapshot runs on classic and graph (A13.P1.5)
+
 
 def searx_6(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/search" and request.url.params.get("q") == "vegetarisches Restaurant Munich":

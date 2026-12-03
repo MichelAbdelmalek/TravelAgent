@@ -153,3 +153,26 @@ def api(settings):
     app = create_app(settings, orchestrator_factory=lambda svc: ImmediateOrchestrator(svc))
     with TestClient(app) as client:
         yield SignedClient(client, app)
+
+
+# ---------------------------------------------------------------- orchestrator under test (classic | graph)
+ORCHESTRATOR_UNDER_TEST: dict[str, str] = {"name": "classic"}
+
+
+def orchestrator_class(name: str | None = None):
+    """The orchestrator class for `classic` or `graph` (the graph package is imported lazily, like in main.py)."""
+    name = name or ORCHESTRATOR_UNDER_TEST["name"]
+    if name == "graph":
+        from app.orchestration.graph import GraphOrchestrator
+
+        return GraphOrchestrator
+    from app.orchestration.orchestrator import Orchestrator
+
+    return Orchestrator
+
+
+@pytest.fixture(params=["classic", "graph"])
+def orchestrator_cls(request, monkeypatch):
+    """Runs a test once per orchestrator. make_env()/run_job() in test_orchestrator_hybrid read it."""
+    monkeypatch.setitem(ORCHESTRATOR_UNDER_TEST, "name", request.param)
+    return orchestrator_class(request.param)

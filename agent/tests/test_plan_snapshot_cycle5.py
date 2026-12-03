@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 import re
 
+import pytest
+
 from app.models.sections import ItemKind, TimeOfDay, VerifyStatus
 from app.orchestration import hybrid
 from app.services import seasonal
@@ -36,6 +38,8 @@ from .visa_v8_helpers import kb_without
 NOMINATIM_A5 = {**NOMINATIM_A, "Cafe Het Gruene Huis": [nhit("Cafe Het Gruene Huis", 52.3740, 4.8830, "amenity", "cafe", 701)]}
 NOMINATIM_B5 = {k: v for k, v in NOMINATIM_B.items() if k != "Pergamonmuseum"}
 _TOD = {TimeOfDay.MORNING: 0, TimeOfDay.MIDDAY: 1, TimeOfDay.AFTERNOON: 2, TimeOfDay.EVENING: 3, TimeOfDay.NIGHT: 4}
+
+pytestmark = pytest.mark.usefixtures("orchestrator_cls")  # every cycle snapshot runs on classic and graph (A13.P1.5)
 
 
 def _sorted_by_time(r) -> bool:

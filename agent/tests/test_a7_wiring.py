@@ -17,13 +17,14 @@ from app.models.sections import BudgetSection, ItinerarySection
 from app.orchestration import enrich, fallbacks, lean_text
 from app.orchestration.deadline import DeadlineScheduler
 from app.orchestration.enrich import Enricher, Overview
-from app.orchestration.orchestrator import Orchestrator, Services
+from app.orchestration.orchestrator import Services
 from app.services.budget import BudgetCalculator
 from app.services.cache import ResultCache
 from app.services.fx import FxService
 from app.services.lean_plan import LeanParams
 from app.services.link_checker import LinkChecker
 
+from .conftest import orchestrator_class
 from .tabs_fixtures import OFFICIAL, make_brief, make_req
 from .test_enrich_tabs import SYNTH_JSON, Clock, FakeRuntime, good_scripts
 from .test_flights_agent_hybrid import option, patch_research, research_result
@@ -207,14 +208,14 @@ async def run_fx_job(settings, monkeypatch, req, llm, **overrides):
                    fx=FxService(http, "http://fx.test"), link_checker=LinkChecker(http, s))
     job = store.create(req)
     try:
-        await Orchestrator(svc).run(job)
+        await orchestrator_class()(svc).run(job)
     finally:
         pass
     assert job.result is not None
     return job, job.result, svc
 
 
-async def test_deterministic_job_has_the_lean_plan_equal_to_the_calculator_output(settings, monkeypatch, tight_req):
+async def test_deterministic_job_has_the_lean_plan_equal_to_the_calculator_output(settings, monkeypatch, tight_req, orchestrator_cls):
     llm = FakeLLM(error=AssertionError("LLM must not be called"))
     job, result, svc = await run_fx_job(settings, monkeypatch, tight_req, llm, pipeline_mode=PipelineMode.DETERMINISTIC)
     b = result.budget
@@ -229,13 +230,13 @@ async def test_deterministic_job_has_the_lean_plan_equal_to_the_calculator_outpu
     assert result.visa.funds_check.plan_estimate == b.total_in_scope  # the visa funds check follows the final budget
 
 
-async def test_hybrid_job_with_the_scheduler_saying_no_still_has_the_lean_plan_without_intro(settings, monkeypatch, tight_req):
+async def test_hybrid_job_with_the_scheduler_saying_no_still_has_the_lean_plan_without_intro(settings, monkeypatch, tight_req, orchestrator_cls):
     job, result, _ = await run_fx_job(settings, monkeypatch, tight_req, FakeLLM(), job_timeout_seconds=5)
     assert result.budget.lean_plan is not None and not result.budget.lean_plan.intro_ai_generated and result.budget.lean_plan.intro_text.startswith("A lower-cost version")
     assert "LEAN_TEXT" not in settings.enrich_steps and enrich.STEP_LEAN_TEXT in enrich.KNOWN_STEPS  # A8: off by default
 
 
-async def test_job_budget_activity_line_matches_the_published_itinerary(settings, monkeypatch, tight_req):
+async def test_job_budget_activity_line_matches_the_published_itinerary(settings, monkeypatch, tight_req, orchestrator_cls):
     job, result, _ = await run_fx_job(settings, monkeypatch, tight_req, FakeLLM(), pipeline_mode=PipelineMode.DETERMINISTIC)
     costs = sum((i.estimated_cost.amount for d in result.itinerary.days for i in d.items if i.estimated_cost), Decimal(0))
     act = [ln for ln in result.budget.lines if ln.category.value == "ACTIVITIES"]

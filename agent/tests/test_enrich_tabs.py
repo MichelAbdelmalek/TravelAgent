@@ -450,7 +450,7 @@ def example_hotels() -> str:
     return hotels_json([named_hotels("Paris", "Hotel Fictif"), named_hotels("Nice", "Hotel Imaginaire")])
 
 
-async def test_orchestrator_stores_tabs_labels_and_provenance(settings, monkeypatch, req):
+async def test_orchestrator_stores_tabs_labels_and_provenance(settings, monkeypatch, req, orchestrator_cls):
     llm = TabLLM(itin=example_itin(), dining=example_dining(), hotels=example_hotels(), flights_text="")
     svc, store, orch, http = await make_env(settings, monkeypatch, llm)
     job = store.create(req)
@@ -486,7 +486,7 @@ async def test_orchestrator_stores_tabs_labels_and_provenance(settings, monkeypa
     assert llm.formats and all(f is not None and f["type"] == "json_schema" for f in llm.formats)
 
 
-async def test_orchestrator_prompts_carry_no_free_text_allergies_or_accessibility(settings, monkeypatch, req):
+async def test_orchestrator_prompts_carry_no_free_text_allergies_or_accessibility(settings, monkeypatch, req, orchestrator_cls):
     llm = TabLLM(itin=example_itin(), dining=example_dining(), hotels=example_hotels())
     await run_job(settings, monkeypatch, req, llm)
     tab_calls = [c for c in llm.calls if "<trip_facts>" in c["messages"][-1]["content"]]
@@ -502,7 +502,7 @@ async def test_orchestrator_prompts_carry_no_free_text_allergies_or_accessibilit
     assert '"allergies_present":true' in dining_user and '"diet_tags":["HALAL","GLUTEN_FREE"]' in dining_user
 
 
-async def test_orchestrator_llm_down_is_succeeded_with_rule_based_warnings(settings, monkeypatch, req):
+async def test_orchestrator_llm_down_is_succeeded_with_rule_based_warnings(settings, monkeypatch, req, orchestrator_cls):
     llm = FakeLLM(error=down())
     job, result = await run_job(settings, monkeypatch, req, llm)
     assert result.status == JobStatus.SUCCEEDED and len(llm.calls) == 1
@@ -512,7 +512,7 @@ async def test_orchestrator_llm_down_is_succeeded_with_rule_based_warnings(setti
         assert sec.content_origin == ContentOrigin.RULES
 
 
-async def test_orchestrator_deterministic_mode_makes_zero_llm_calls(settings, monkeypatch, req):
+async def test_orchestrator_deterministic_mode_makes_zero_llm_calls(settings, monkeypatch, req, orchestrator_cls):
     from app.config import PipelineMode
 
     llm = FakeLLM(error=AssertionError("LLM must not be called"))
@@ -521,7 +521,7 @@ async def test_orchestrator_deterministic_mode_makes_zero_llm_calls(settings, mo
     assert {"ITINERARY_RULE_BASED", "DINING_RULE_BASED", "HOTELS_RULE_BASED"} <= {w.code for w in result.overview.warnings}
 
 
-async def test_finalize_after_timeout_keeps_tabs_written_before_the_cut(settings, monkeypatch, req):
+async def test_finalize_after_timeout_keeps_tabs_written_before_the_cut(settings, monkeypatch, req, orchestrator_cls):
     async def hook(step):
         if step == "HOTELS":
             await asyncio.sleep(30)  # the job times out while this call is in flight

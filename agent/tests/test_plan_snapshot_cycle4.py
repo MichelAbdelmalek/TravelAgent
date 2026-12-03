@@ -37,7 +37,7 @@ from app.models.sections import (
     VerifyStatus,
 )
 from app.orchestration import enrich, hybrid
-from app.orchestration.orchestrator import Orchestrator, Services
+from app.orchestration.orchestrator import Services
 from app.services.cache import ResultCache
 from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
@@ -48,7 +48,7 @@ from app.tools import entry_research as er
 from app.tools import place_verify as pv
 from app.tools.web import WebToolkit
 
-from .conftest import load_example
+from .conftest import load_example, orchestrator_class
 from .test_flights_agent_hybrid import patch_research, research_result
 from .test_plan_snapshot_cycle2 import assert_pct_semantics, walk_strings
 from .test_plan_snapshot_cycle3 import NOMINATIM, OsmRouter, ScriptedLLM, _box, nhit
@@ -80,6 +80,8 @@ NOMINATIM_B = {
     "Kopps": [nhit("Kopps", 52.5300, 13.4000, "amenity", "restaurant", 601, extra={"diet:vegan": "only"})],
     "Pergamonmuseum": [{**_box(52.5212, 13.3969, 52.520, 52.522, 13.395, 13.399)[0], "osm_type": "way", "osm_id": 602}],
 }
+
+pytestmark = pytest.mark.usefixtures("orchestrator_cls")  # every cycle snapshot runs on classic and graph (A13.P1.5)
 
 
 class Router4(OsmRouter):
@@ -263,7 +265,7 @@ async def run4(settings, osm, req, router, variant, *, cache=None, monkeypatch=N
                    cache=cache, fx=FxService(http, "http://fx.test"), link_checker=LinkChecker(http, s))
     job = store.create(req)
     try:
-        await Orchestrator(svc).run(job)
+        await orchestrator_class()(svc).run(job)
     finally:
         await http.aclose()
     assert job.result is not None
