@@ -24,6 +24,9 @@
       </span>
     </div>
     <p class="small text-body-secondary mb-2" th:if="${v.researchLine() != null}" th:text="${v.researchLine()}">Checked 4 searches and 3 pages</p>
+    <div class="alert alert-info py-2 small open-jaw-suggestion" th:if="${v.openJawSuggestion() != null}">
+      <i class="bi bi-lightbulb me-1" aria-hidden="true"></i><span th:text="${v.openJawSuggestion()}">Suggestion: an open-jaw ticket</span>
+    </div>
 
     <!--/* 8. Disclaimer (fixed text) */-->
     <p class="small text-body-secondary flight-disclaimer"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${v.disclaimer()}">Disclaimer</span></p>
@@ -43,10 +46,10 @@
             <th:block th:if="${p.row() != null}" th:with="r=${p.row()}">
               <div class="fw-semibold" th:if="${!#strings.isEmpty(r.carriers())}" th:text="${r.carriersVia()}">EK via IST</div>
               <div class="fs-4 fw-semibold" th:text="${r.price()}">from USD 1,290</div>
-              <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">seen up to USD 1,610</div>
+              <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">typical upper (75th pct) USD 1,610, max seen USD 1,700</div>
               <div class="mb-2">
                 <span class="badge" th:classappend="${r.basisClass()}" th:text="${r.basisBadge()}">Unverified</span>
-                <span class="badge text-bg-warning" th:if="${r.unverified() and r.basisBadge() != 'Unverified'}">Unverified</span>
+                <span class="badge text-bg-warning" th:if="${r.unverified() and !#strings.startsWith(r.basisBadge(), 'Unverified')}">Unverified</span>
               </div>
               <div class="small text-body-secondary mb-2" th:if="${r.sourceLine() != null}" th:text="${r.sourceLine()}">Seen on emirates.com</div>
 
@@ -96,23 +99,23 @@
             </thead>
             <tbody>
               <tr th:each="r : ${v.rows()}" class="flight-row">
-                <td th:text="${#strings.isEmpty(r.labelsText()) ? (r.id() != null ? r.id() : 'Option') : r.labelsText()}">Best value</td>
+                <td th:text="${#strings.isEmpty(r.labelsText()) ? 'Option' : r.labelsText()}">Best value</td>
                 <td th:text="${r.carriers()}">EK</td>
                 <td th:text="${r.via()}">IST</td>
                 <td th:text="${r.stops()}">Non-stop</td>
                 <td th:text="${r.duration()}">est. 7h 15m</td>
-                <td th:text="${r.longestLayover()}">unknown</td>
-                <td th:text="${r.overnight()}">unknown</td>
-                <td th:text="${r.redEye()}">unknown</td>
-                <td th:text="${r.bags()}">unknown</td>
+                <td th:text="${r.longestLayover()}">Not stated</td>
+                <td th:text="${r.overnight()}">Not stated</td>
+                <td th:text="${r.redEye()}">Not stated</td>
+                <td th:text="${r.bags()}">not stated, check the fare rules</td>
                 <td>
                   <div class="fw-semibold" th:text="${r.price()}">from USD 1,290</div>
-                  <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">seen up to USD 1,610</div>
+                  <div class="small text-body-secondary" th:if="${r.priceRange() != null}" th:text="${r.priceRange()}">typical upper (75th pct) USD 1,610, max seen USD 1,700</div>
                   <span class="badge" th:classappend="${r.basisClass()}" th:text="${r.basisBadge()}">Unverified</span>
-                  <span class="badge text-bg-warning" th:if="${r.unverified() and r.basisBadge() != 'Unverified'}">Unverified</span>
+                  <span class="badge text-bg-warning" th:if="${r.unverified() and !#strings.startsWith(r.basisBadge(), 'Unverified')}">Unverified</span>
                 </td>
-                <td th:text="${r.value() != null ? r.value() : 'unknown'}">84</td>
-                <td th:text="${r.comfort() != null ? r.comfort() : 'unknown'}">88</td>
+                <td th:text="${r.value() != null ? r.value() : 'Not scored (missing data)'}">84</td>
+                <td th:text="${r.comfort() != null ? r.comfort() : 'Not scored (missing data)'}">88</td>
                 <td>
                   <a th:if="${r.tableLink() != null}" th:href="${r.tableLink().url()}" th:text="${r.tableLink().domain()}" target="_blank" rel="noopener noreferrer nofollow">link</a>
                 </td>
@@ -162,6 +165,7 @@
                 </span>
                 <span class="badge text-bg-secondary" th:if="${ob.outlier()}">ignored (outlier)</span>
                 <span class="badge text-bg-warning">Unverified</span>
+                <span class="badge text-bg-info route-minimum" th:if="${ob.routeMinimum()}">Any-date teaser price</span>
                 <span th:text="${ob.scope()}">Per person</span>
                 &#183; <span th:text="${ob.method()}">Snippet regex</span>
                 <span th:if="${ob.time() != null}">&#183; <span th:text="${ob.time()}">15 Jan 2027 10:00 UTC</span></span>

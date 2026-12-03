@@ -86,6 +86,19 @@
         </div></div>
       </div>
 
+      <div class="col-md-6 col-xl-4" th:if="${e.transitPass() != null}">
+        <div class="card section-card h-100 ta-transit-pass"><div class="card-body">
+          <h4 class="h6 section-title"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Transit pass</h4>
+          <p class="small mb-1"><strong th:text="${e.transitPass().name()}">Deutschlandticket</strong>:
+            <span class="ta-figure" th:text="${fmt.money(e.transitPass().price())}">EUR 66.80</span>
+            <span th:text="'per ' + (${e.transitPass().period() == 'CALENDAR_MONTH'} ? 'calendar month' : ${e.transitPass().period()})">per calendar month</span></p>
+          <p class="small mb-1" th:text="${e.transitPass().coverage()}">Coverage</p>
+          <p class="small mb-0" th:with="src=${links.source(e.transitPass().source(), false)}">
+            <th:block th:if="${src != null}"><th:block th:replace="~{fragments/link :: ext(${src})}"></th:block></th:block>
+            <span class="text-body-secondary" th:text="'checked ' + ${fmt.date(e.transitPass().lastChecked())}">checked 2 Dec 2026</span></p>
+        </div></div>
+      </div>
+
       <div class="col-md-6 col-xl-4" th:if="${fmt.notEmpty(e.emergencyNumbers())}">
         <div class="card section-card h-100"><div class="card-body">
           <h4 class="h6 section-title"><i class="bi bi-telephone-outbound" aria-hidden="true"></i>Emergency numbers</h4>

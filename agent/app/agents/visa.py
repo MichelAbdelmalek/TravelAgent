@@ -80,6 +80,16 @@ class VisaAgent(BaseSpecialist):
 
     async def run(self, req: PlanRequest, brief: TripBrief, progress: Callable[[str], None] | None = None) -> SpecialistResult:
         self._kb_warnings: list[Warning_] = []
+        from app.orchestration.hybrid import (
+            research_entry_types,  # local import: hybrid imports the agents package
+        )
+        from app.services.passport_index import get_passport_index
+        from app.services.visa_kb import get_kb
+
+        # A6: the same official-page entry-type research as hybrid mode (no LLM fallback in agentic mode)
+        self._researched = await research_entry_types(
+            self.ctx.web, req, self.ctx.official, get_kb(), get_passport_index(), self.ctx.settings, RunTrace()
+        )
         res = await super().run(req, brief, progress=progress)
         res.warnings.extend(self._kb_warnings)
         return res
@@ -94,7 +104,7 @@ class VisaAgent(BaseSpecialist):
         known = {t.traveler_ref: t for t in draft.per_traveler}
         draft.per_traveler = [
             known.get(t.ref)
-            or TravelerVisa(traveler_ref=t.ref, requirement=Requirement.UNKNOWN, notes="Not determined - verify on official sites.", confidence=Confidence.LOW)
+            or TravelerVisa(traveler_ref=t.ref, requirement=Requirement.UNKNOWN, notes="Entry rule not confirmed: see the official portal.", confidence=Confidence.LOW)
             for t in req.travelers
         ]
         # wrong-country official pages are dropped (scope filter never adds trust)
@@ -135,7 +145,9 @@ class VisaAgent(BaseSpecialist):
 
         official = self.ctx.official
         found = [(u, t) for u, t in trace.sources.items() if classify(u, official) in (Trust.GOVERNMENT, Trust.AUTHORIZED_PROVIDER)]
-        kb, kb_warnings = build_kb_section(req, brief, official, trace, found=found, settings=self.ctx.settings)
+        kb, kb_warnings = build_kb_section(
+            req, brief, official, trace, found=found, settings=self.ctx.settings, researched=getattr(self, "_researched", None)
+        )
         self._kb_warnings = kb_warnings
         by_ref = {t.traveler_ref: t for t in kb.per_traveler}
         merged: list[TravelerVisa] = []

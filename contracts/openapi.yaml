@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.3"
+  version: "1.8"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -114,7 +114,10 @@ components:
     LinkKind: { type: string, enum: [OFFICIAL, APPLICATION_FORM, APPOINTMENT, BOOKING, SEARCH, MAP, DIRECTIONS, INFO, RESTAURANT, TICKETS] }
     Trust: { type: string, enum: [GOVERNMENT, AUTHORIZED_PROVIDER, COMMERCIAL, UNKNOWN], description: "Set by the server classifier, never by the LLM." }
     SectionStatus: { type: string, enum: [OK, PARTIAL, FALLBACK, FAILED, SKIPPED] }
-    FlightLabel: { type: string, enum: [CHEAPEST, FASTEST, BEST_VALUE, PREFERRED_AIRLINE, ALTERNATIVE_DATES, MOST_COMFORTABLE] }
+    FlightLabel: { type: string, enum: [CHEAPEST, FASTEST, BEST_VALUE, PREFERRED_AIRLINE, ALTERNATIVE_DATES, MOST_COMFORTABLE, OTHER], description: "OTHER (1.6) is the default for an option without a computed label." }
+    FigureBasis: { type: string, enum: [QUOTED, OBSERVED, FLOOR], description: "1.6, server-set. Where a flight option's single price figure comes from." }
+    ItemKind: { type: string, enum: [SIGHT, TRANSFER, LOGISTICS, MEAL, FREE_TIME, EVENT], description: "1.6, server-set. EVENT (1.8): a dated event or anchor from the curated seasonal file." }
+    BudgetLineKind: { type: string, enum: [STANDARD, INTERCITY], description: "1.6, server-set." }
     OfferKind: { type: string, enum: [ITINERARY, ROUTE_STRATEGY], description: "ITINERARY: concrete flights with times. ROUTE_STRATEGY: e.g. non-stop on EK, 1 stop via IST, partial data." }
     PriceBasis: { type: string, enum: [QUOTED, OBSERVED_UNVERIFIED, ESTIMATED_RANGE], description: "QUOTED is reserved for a future real fare API. Everything else is unverified." }
     ExtractionMethod: { type: string, enum: [JSON_LD, MICRODATA, SNIPPET_REGEX, PAGE_REGEX] }
@@ -136,9 +139,14 @@ components:
     PlaceSource: { type: string, enum: [GOOGLE_PLACES, WEB_SEARCH, AI_SUGGESTION], description: "AI_SUGGESTION (1.2): written by the LLM (named or generic); may not exist, verify." }
     ContentOrigin: { type: string, enum: [RULES, AI_DRAFT, AGENT], description: "1.2, server-set. Who wrote a tab: rule-based search links, a validated single-shot AI draft, or the agentic tool loop." }
     EstimateKind: { type: string, enum: [SECTION, COST_TABLE, DISTANCE], description: "1.2. SECTION: from a section; COST_TABLE and DISTANCE are rough server estimates (UI shows a rough badge)." }
+    CostTier: { type: string, enum: [BUDGET, MID, HIGH], description: "1.5, server-set. The cost-table tier a budget was computed at." }
+    TierReason: { type: string, enum: [STARS, HOSTEL_ONLY, BUDGET_LEVEL, DEFAULT], description: "1.5, server-set. Why that tier was chosen." }
+    DateEvidence: { type: string, enum: [DATED, ROUTE_MINIMUM], description: "1.5, server-set. ROUTE_MINIMUM is an any-date teaser price; it is never the sole budget figure." }
+    ChannelOrigin: { type: string, enum: [CURATED, OFFICIAL_PAGE, SEARCH], description: "1.5, server-set. OFFICIAL_PAGE: the channel was named on a fetched official government page (not a confirmation)." }
+    LeanTradeOffCode: { type: string, enum: [HOSTEL_BED, CHEAPEST_FLIGHT, ACTIVITIES_DROPPED, CHEAP_FOOD, DAY_TRIPS_LIMITED, NO_CHANGE_DATES, TRANSPORT_EXCLUDED], description: "1.5" }
     DocStatus: { type: string, enum: [REQUIRED, LIKELY, OPTIONAL, VERIFY], description: "1.3, server-set. REQUIRED only from a fresh curated entry or a fetched confirmation." }
     DocGroup: { type: string, enum: [IDENTITY, APPLICATION, TRAVEL, ACCOMMODATION, FINANCES, INSURANCE, TIES, PURPOSE, MINORS, PREVIOUS_TRAVEL, OTHER] }
-    FactOrigin: { type: string, enum: [CURATED, FETCHED, DATASET, RULE, PLAN, SEARCH, AI_EXPLANATION], description: "1.3. DATASET is indicative (Passport Index dataset), never shown as official." }
+    FactOrigin: { type: string, enum: [CURATED, FETCHED, DATASET, RULE, PLAN, SEARCH, AI_EXPLANATION, RESEARCHED], description: "1.3. DATASET is indicative (Passport Index dataset), never shown as official. 1.4: RESEARCHED = found automatically this job on a page, not reviewed; never rendered as Official." }
     ChecklistKind: { type: string, enum: [VISA_FREE_ENTRY, ETA_EVISA_PORTAL, ARRIVAL_VISA, CONSULAR_VISA, NO_ADMISSION, CITIZEN, UNKNOWN] }
     VisaStepKind: { type: string, enum: [CHECK, FORM, APPOINTMENT, DOCUMENTS, BIOMETRICS, PAYMENT, TRACK, COLLECT, OTHER] }
     AmountKind: { type: string, enum: [OFFICIAL, PROVIDER_SEE_LINK], description: "1.3. PROVIDER_SEE_LINK: no amount is shown; the provider page has the figure." }
@@ -164,6 +172,7 @@ components:
         trust: { $ref: "#/components/schemas/Trust" }
         from_tool: { type: boolean, description: "true when the URL appeared in a tool result or was produced by a link builder (provenance)." }
         verified: { type: boolean, description: "true when the link checker confirmed a 2xx/3xx response; false when checking is disabled or failed." }
+        check_status: { type: string, enum: [OK, FAILED, NOT_CHECKED, BROKEN, BLOCKED, UNREACHABLE], default: NOT_CHECKED, description: "1.4, server-only. NOT_CHECKED is neither good nor bad. 1.6 adds BROKEN (404/410), BLOCKED (site refuses automatic checks) and UNREACHABLE (no response); the server no longer emits FAILED." }
     Source:
       type: object
       required: [url]
@@ -422,6 +431,10 @@ components:
         last_checked: { type: string, format: date, nullable: true, description: "KB date, or the accessed date for FETCHED." }
         confidence: { $ref: "#/components/schemas/Confidence" }
         stale: { type: boolean, default: false }
+        source_kind: { type: string, enum: [OFFICIAL, SECONDARY], nullable: true, description: "1.4, for origin RESEARCHED." }
+        method: { type: string, enum: [TABLE, TEXT_RULE, LLM], nullable: true, description: "1.4, how a RESEARCHED fact was extracted." }
+        quote: { type: string, maxLength: 240, nullable: true, description: "1.4, verbatim text the fact was read from." }
+        draft: { type: boolean, default: false, description: "1.4, KB entry awaiting review (last_checked null)." }
     NationalityEntry:
       type: object
       required: [nationality]
@@ -463,6 +476,9 @@ components:
         centers: { type: array, items: { $ref: "#/components/schemas/VisaCenter" } }
         candidates: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/Link" }, description: "1.3. Provider pages found but not confirmed." }
         channel_confirmed: { type: boolean, default: false }
+        channel_origin: { allOf: [{ $ref: "#/components/schemas/ChannelOrigin" }], nullable: true, description: "1.5, server-only." }
+        channel_quote: { type: string, maxLength: 240, nullable: true, description: "1.5, server-only. Verbatim text from the official page that named the channel." }
+        channel_checked_on: { type: string, format: date, nullable: true, description: "1.5, server-only." }
     VisaStep:
       type: object
       properties:
@@ -525,9 +541,19 @@ components:
         traveler_refs: { type: array, items: { type: string } }
         links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         fact: { allOf: [{ $ref: "#/components/schemas/FactRef" }], nullable: true }
+    FundsDailyRule:
+      type: object
+      required: [amount]
+      description: "1.5, server-only. A curated, sourced per-person daily funds rule."
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        per: { type: string, example: PERSON_DAY }
+        source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true }
+        last_checked: { type: string, format: date, nullable: true }
     FundsCheck:
       type: object
       properties:
+        daily_rule: { allOf: [{ $ref: "#/components/schemas/FundsDailyRule" }], nullable: true, description: "1.5, server-only." }
         plan_budget: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
         per_person_per_day: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
         plan_estimate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
@@ -573,6 +599,70 @@ components:
         explanation: { type: string, nullable: true, description: "1.3. Optional AI-written summary; labelled by content_origin." }
         content_origin: { $ref: "#/components/schemas/ContentOrigin" }
         kb_version: { type: string, nullable: true }
+        provenance_summary: { allOf: [{ $ref: "#/components/schemas/ProvenanceSummary" }], nullable: true, description: "1.4, server-built counts per provenance level." }
+        entry_research: { type: array, maxItems: 3, nullable: true, items: { $ref: "#/components/schemas/EntryResearchInfo" }, description: "1.4, outcome of the entry-type research per pair (ISO2 only)." }
+    ProvenanceSummary:
+      type: object
+      properties:
+        official_today: { type: integer }
+        curated: { type: integer }
+        researched_official: { type: integer }
+        researched_secondary: { type: integer }
+        draft: { type: integer }
+    EntryResearchInfo:
+      type: object
+      required: [nationality, destination, outcome]
+      properties:
+        nationality: { type: string, pattern: "^[A-Z]{2}$" }
+        destination: { type: string, pattern: "^[A-Z]{2}$" }
+        outcome: { type: string, enum: [FOUND_OFFICIAL, FOUND_SECONDARY, NOT_FOUND, SKIPPED, TIMEOUT], description: "FOUND_SECONDARY is reserved and not produced." }
+        reason: { type: string, enum: [NO_RESULTS, FETCH_FAILED, NO_MATCH, LLM_FAILED, CACHED], nullable: true, description: "1.8, server-only. Why the automatic check ended as it did." }
+    PlaceVerification:
+      type: object
+      description: "1.4, server-only. Result of the place check against OpenStreetMap and the place's own website. Never set by the LLM."
+      properties:
+        status: { type: string, enum: [VERIFIED, NOT_FOUND, UNCHECKED, DISTRICT], description: "DISTRICT (1.7) is a generic district name such as Old Town: not checked, and not shown as may-not-exist." }
+        checked_on: { type: string, format: date, nullable: true }
+        sources: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Source" } }
+        osm_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        matched_name: { type: string, nullable: true }
+        diet_evidence: { type: array, maxItems: 4, items: { type: string } }
+        lat: { type: number, nullable: true }
+        lon: { type: number, nullable: true }
+        osm_class: { type: string, maxLength: 40, nullable: true, description: "1.6, server-only. First of leisure|historic|tourism|amenity|place|highway present, as key=value." }
+    RestaurantMenu:
+      type: object
+      description: "1.4, server-only. Read from the restaurant's own menu page."
+      required: [source]
+      properties:
+        source: { $ref: "#/components/schemas/Source" }
+        dishes: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/MenuDish" } }
+        mentions: { type: array, maxItems: 4, items: { type: string } }
+        price_min: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        price_max: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        method: { type: string, enum: [RULE, LLM] }
+    MenuDish:
+      type: object
+      required: [name, quote]
+      properties:
+        name: { type: string }
+        fits: { type: array, items: { type: string } }
+        quote: { type: string, maxLength: 160 }
+    ReviewPoint:
+      type: object
+      required: [text, quote, source]
+      properties:
+        text: { type: string, maxLength: 120 }
+        quote: { type: string, maxLength: 160 }
+        source: { $ref: "#/components/schemas/Source" }
+    DayMeal:
+      type: object
+      required: [slot, restaurant_id]
+      properties:
+        slot: { type: string, enum: [LUNCH, DINNER] }
+        restaurant_id: { type: string }
+        walk_minutes: { type: integer, nullable: true, description: "Straight-line estimate." }
+        near_item_id: { type: string, nullable: true }
 
     FlightSearchParams:
       type: object
@@ -611,6 +701,7 @@ components:
         extraction: { $ref: "#/components/schemas/ExtractionMethod" }
         context: { type: string, maxLength: 160, description: "Snippet around the number. Plain text; escaped on render; never logged." }
         outlier: { type: boolean, description: "Set by the sanity filter; outliers are never used for picks." }
+        date_evidence: { allOf: [{ $ref: "#/components/schemas/DateEvidence" }], description: "1.5, server-only. Default DATED." }
     FlightPicks:
       type: object
       properties:
@@ -653,6 +744,11 @@ components:
         booking_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         notes: { type: string, nullable: true }
         price_is_indicative: { type: boolean, description: "Always true." }
+        price_max_seen: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.5, server-only. Largest non-outlier DATED amount." }
+        price_figure: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.5, server-only. The single figure the summary, card and budget all show." }
+        figure_basis: { allOf: [{ $ref: "#/components/schemas/FigureBasis" }], nullable: true, description: "1.6, server-only." }
+        return_stops: { type: integer, minimum: 0, nullable: true, description: "1.6, server-only. Stops on the return leg; null = not checked." }
+        figure_low: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.8, server-only. Lowest round-trip teaser x season factor; set only beside a FLOOR figure and only when below it. Not a dated fare." }
         # ---- 1.1 additive. Model-reportable facts (null = unknown)
         kind: { $ref: "#/components/schemas/OfferKind" }
         carriers: { type: array, items: { type: string, pattern: "^[A-Z0-9]{2}$" } }
@@ -685,6 +781,7 @@ components:
         data_source: { $ref: "#/components/schemas/DataSource" }
         search_params: { allOf: [{ $ref: "#/components/schemas/FlightSearchParams" }], nullable: true }
         options: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/FlightOption" } }
+        open_jaw_suggestion: { type: string, nullable: true, description: "1.6, server-only. A labelled suggestion, never priced or applied." }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         tips: { type: array, items: { type: string } }
         # ---- 1.1 additive, server-computed
@@ -715,6 +812,7 @@ components:
         # ---- 1.2 additive, server-only
         ai_generated: { type: boolean, default: false, description: "AI-written, possibly non-existent place (source of truth for the AI suggestion badge)." }
         verify_links: { type: array, items: { $ref: "#/components/schemas/Link" }, description: "Server-built search/map links to verify the place exists (kind SEARCH or MAP)." }
+        verification: { allOf: [{ $ref: "#/components/schemas/PlaceVerification" }], nullable: true, description: "1.4, server-only." }
     CityStay:
       type: object
       properties:
@@ -724,6 +822,7 @@ components:
         nights: { type: integer }
         recommendations: { type: array, items: { $ref: "#/components/schemas/HotelRecommendation" } }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        coverage_note: { type: string, nullable: true, description: "1.6, server-only. Shown when the city has no AI suggestions." }
     HotelSection:
       type: object
       properties:
@@ -763,6 +862,11 @@ components:
         # ---- 1.2 additive, server-only
         ai_generated: { type: boolean, default: false }
         verify_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        verification: { allOf: [{ $ref: "#/components/schemas/PlaceVerification" }], nullable: true, description: "1.4, server-only." }
+        day_trip: { type: boolean, default: false, description: "1.5, server-only. A nearby place outside the stay city." }
+        distance_km: { type: integer, minimum: 0, nullable: true, description: "1.5, server-only. Distance from the stay city for a day trip." }
+        item_kind: { allOf: [{ $ref: "#/components/schemas/ItemKind" }], nullable: true, description: "1.6, server-only." }
+        event_source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true, description: "1.8, server-only. The organiser's page for a seasonal EVENT or ANCHOR item (link only, never fetched)." }
     ItineraryDay:
       type: object
       properties:
@@ -772,6 +876,7 @@ components:
         theme: { type: string, nullable: true }
         items: { type: array, items: { $ref: "#/components/schemas/ItineraryItem" } }
         restaurant_ids: { type: array, items: { type: string } }
+        meals: { type: array, maxItems: 2, items: { $ref: "#/components/schemas/DayMeal" }, description: "1.4, server-set lunch/dinner slots." }
     ItinerarySection:
       type: object
       properties:
@@ -780,6 +885,7 @@ components:
         local_transport_tips: { type: array, items: { type: string } }
         attribution: { type: string, nullable: true, description: 'Set to "Contains data from Google Maps" when Places data was used.' }
         content_origin: { allOf: [{ $ref: "#/components/schemas/ContentOrigin" }], description: "1.2 additive, server-only. Default RULES." }
+        interest_tags: { type: array, maxItems: 8, items: { type: string }, description: "1.5, server-only. Closed-vocabulary interest tags (never the raw interest text)." }
 
     Restaurant:
       type: object
@@ -801,6 +907,10 @@ components:
         # ---- 1.2 additive, server-only. Named AI places are allowed: ai_generated=true, source=AI_SUGGESTION.
         ai_generated: { type: boolean, default: false }
         verify_links: { type: array, items: { $ref: "#/components/schemas/Link" }, description: "Server-built search/map links to verify the restaurant exists." }
+        verification: { allOf: [{ $ref: "#/components/schemas/PlaceVerification" }], nullable: true, description: "1.4, server-only." }
+        menu: { allOf: [{ $ref: "#/components/schemas/RestaurantMenu" }], nullable: true, description: "1.4, server-only." }
+        review_points: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/ReviewPoint" }, description: "1.4, server-only; each point is a verified quote from a cited source. No ratings." }
+        review_links: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Link" }, description: "1.4, deep links to review platforms (never fetched)." }
     Phrase:
       type: object
       properties: { language: { type: string }, phrase: { type: string }, translation: { type: string } }
@@ -824,6 +934,9 @@ components:
         basis: { $ref: "#/components/schemas/Basis" }
         in_scope: { type: boolean }
         estimate_kind: { allOf: [{ $ref: "#/components/schemas/EstimateKind" }], description: "1.2 additive. Default SECTION." }
+        tier: { allOf: [{ $ref: "#/components/schemas/CostTier" }], nullable: true, description: "1.5, server-only." }
+        unit_note: { type: string, nullable: true, description: "1.5, server-only. For example: dorm bed, per bed per night (rough planning figure)." }
+        line_kind: { allOf: [{ $ref: "#/components/schemas/BudgetLineKind" }], nullable: true, description: "1.6, server-only. INTERCITY = travel between stay cities." }
     FxRate:
       type: object
       properties:
@@ -832,6 +945,68 @@ components:
         rate: { type: number }
         as_of: { type: string, format: date, nullable: true }
         source: { type: string }
+    LeanTradeOff:
+      type: object
+      required: [code, text]
+      properties:
+        code: { $ref: "#/components/schemas/LeanTradeOffCode" }
+        text: { type: string, maxLength: 200 }
+        saving: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+    LeanItem:
+      type: object
+      required: [title]
+      properties:
+        source_item_id: { type: string, nullable: true, description: "Itinerary item this was kept from; null for generic free time." }
+        title: { type: string }
+        time_of_day: { $ref: "#/components/schemas/TimeOfDay" }
+        place_name: { type: string, nullable: true }
+        estimated_cost: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        day_trip: { type: boolean }
+        distance_km: { type: integer, nullable: true }
+        rule_based: { type: boolean }
+        cost_unknown: { type: boolean, default: false, description: "1.6. The item kept its place but has no known cost." }
+        neutral: { type: boolean, default: false, description: "1.7, server-only. A transfer or meal: never shown as free and never charged as an activity." }
+        not_priced: { type: boolean, default: false, description: "1.7, server-only. A transfer with no price (shown as not priced)." }
+    LeanDay:
+      type: object
+      required: [day_number, date, city]
+      properties:
+        day_number: { type: integer }
+        date: { type: string, format: date }
+        city: { type: string }
+        kind: { type: string, enum: [ARRIVAL, FULL, TRANSFER, DEPARTURE] }
+        items: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/LeanItem" } }
+        dropped_item_ids: { type: array, items: { type: string } }
+    ShorterTrip:
+      type: object
+      required: [nights_cut, new_nights, suggested_end_date, total_in_scope, fits]
+      properties:
+        nights_cut: { type: integer }
+        new_nights: { type: integer }
+        suggested_end_date: { type: string, format: date }
+        total_in_scope: { $ref: "#/components/schemas/Money" }
+        fits: { type: boolean }
+        note: { type: string }
+    LeanPlan:
+      type: object
+      required: [total_estimated, total_in_scope, difference]
+      description: "1.5, server-built. A deterministic low-cost variant of the whole trip; dates never change."
+      properties:
+        status: { allOf: [{ $ref: "#/components/schemas/BudgetStatus" }], nullable: true }
+        fits: { type: boolean }
+        lines: { type: array, items: { $ref: "#/components/schemas/BudgetLine" } }
+        total_estimated: { $ref: "#/components/schemas/Money" }
+        total_in_scope: { $ref: "#/components/schemas/Money" }
+        difference: { $ref: "#/components/schemas/Money" }
+        share_of_budget_pct: { type: integer, minimum: 0, nullable: true, description: Uncapped. }
+        flight_option_id: { type: string, nullable: true }
+        trade_offs: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/LeanTradeOff" } }
+        days: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/LeanDay" } }
+        shorter_trip: { allOf: [{ $ref: "#/components/schemas/ShorterTrip" }], nullable: true }
+        true_minimum_statement: { type: string, nullable: true }
+        intro_text: { type: string, nullable: true, description: "Optional AI-written paragraph (validated); additional to the deterministic statements." }
+        intro_ai_generated: { type: boolean }
+        notes: { type: array, maxItems: 4, items: { type: string } }
     BudgetSection:
       type: object
       properties:
@@ -853,6 +1028,14 @@ components:
         fx_rates_used: { type: array, items: { $ref: "#/components/schemas/FxRate" } }
         savings_tips: { type: array, items: { type: string } }
         not_estimated: { type: array, items: { $ref: "#/components/schemas/BudgetItem" }, description: "1.2 additive, server-computed. Required categories with no estimate; non-empty implies status OVER or INCOMPLETE." }
+        cost_tier: { allOf: [{ $ref: "#/components/schemas/CostTier" }], nullable: true, description: "1.5, server-only." }
+        tier_reason: { allOf: [{ $ref: "#/components/schemas/TierReason" }], nullable: true, description: "1.5, server-only." }
+        share_of_budget_pct: { type: integer, minimum: 0, nullable: true, description: "1.5, server-only. In-scope total as a percentage of the budget, uncapped (451 means 4.5 times the budget)." }
+        fit_explanation: { type: string, nullable: true, description: "1.5, server-only. Honest sentence on how much of the plan the budget covers." }
+        minimum_estimate: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.5, server-only. Equals lean_plan.total_in_scope when a lean plan exists." }
+        minimum_note: { type: string, nullable: true }
+        lean_plan: { allOf: [{ $ref: "#/components/schemas/LeanPlan" }], nullable: true, description: "1.5, server-only." }
+        intercity_at_risk: { type: boolean, default: false, description: "1.7, server-only. The margin may not cover an unpriced leg between cities." }
 
     EssentialsSection:
       type: object
@@ -916,6 +1099,18 @@ components:
         language_tips: { type: array, items: { type: string } }
         other_entry_requirements: { type: array, items: { type: string } }
         sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
+        transit_pass: { allOf: [{ $ref: "#/components/schemas/TransitPass" }], nullable: true, description: "1.7, server-only. From a curated, sourced row." }
+
+    TransitPass:
+      type: object
+      required: [name, price, coverage, source, last_checked]
+      properties:
+        name: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        period: { type: string, example: CALENDAR_MONTH }
+        coverage: { type: string }
+        source: { $ref: "#/components/schemas/Source" }
+        last_checked: { type: string, format: date }
 
     TimelineItem:
       type: object
@@ -940,7 +1135,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.3", description: "1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged." }
+        contract_version: { type: string, example: "1.8", description: "1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }

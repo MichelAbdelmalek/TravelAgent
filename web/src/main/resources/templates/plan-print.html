@@ -9,7 +9,7 @@
   <link th:if="${!pdf}" rel="stylesheet" th:href="@{/css/print.css}"/>
   <style th:if="${pdf}" th:utext="${pdfCss}"></style>
 </head>
-<body>
+<body th:with="print=true">
   <div th:if="${!pdf}" class="no-print p-2 text-end">
     <button type="button" class="btn btn-primary btn-sm" data-print="data-print">Print or save as PDF</button>
     <a class="btn btn-outline-secondary btn-sm" th:href="@{/plans/{id}(id=${jobId})}">Back to plan</a>

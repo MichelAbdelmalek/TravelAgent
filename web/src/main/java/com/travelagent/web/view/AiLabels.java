@@ -45,6 +45,111 @@ public final class AiLabels {
         return r != null && (Boolean.TRUE.equals(r.aiGenerated()) || "AI_SUGGESTION".equals(r.source()));
     }
 
+    // ---- contract 1.4: per-place verification
+
+    public static final String NOT_FOUND_TEXT = "Could not be confirmed on OpenStreetMap or an official site, "
+            + "please check before you go";
+    public static final String OSM_ATTRIBUTION = "\u00a9 OpenStreetMap contributors (ODbL)";
+
+    public boolean isVerified(PlanResult.PlaceVerification v) {
+        return v != null && "VERIFIED".equals(v.status());
+    }
+
+    public static final String DISTRICT_TEXT = "District, explore on foot";
+
+    /** Contract 1.7: a generic district name ("Old Town"): neutral badge, not "may not exist". */
+    public boolean isDistrict(PlanResult.PlaceVerification v) {
+        return v != null && "DISTRICT".equals(v.status());
+    }
+
+    public boolean isNotFound(PlanResult.PlaceVerification v) {
+        return v != null && "NOT_FOUND".equals(v.status());
+    }
+
+    /** The per-item "AI-suggested" note stays unless the place was found in an independent source. */
+    public boolean showItemNote(boolean aiFlag, PlanResult.PlaceVerification v) {
+        return aiFlag && !isVerified(v) && !isDistrict(v);
+    }
+
+    public boolean showItemNote(Boolean aiFlag, PlanResult.PlaceVerification v) {
+        return showItemNote(isAi(aiFlag), v);
+    }
+
+    public boolean showItemNote(PlanResult.Restaurant r) {
+        return isAi(r) && !isVerified(r == null ? null : r.verification()) && !isDistrict(r.verification());
+    }
+
+    /** True when a check actually ran for at least one of the places (status VERIFIED or NOT_FOUND). */
+    public static boolean anyChecked(java.util.Collection<PlanResult.PlaceVerification> all) {
+        return all != null && all.stream().anyMatch(v -> v != null && v.status() != null
+                && !"UNCHECKED".equals(v.status()) && !"DISTRICT".equals(v.status()));
+    }
+
+    public boolean osmItinerary(PlanResult.ItinerarySection s) {
+        List<PlanResult.PlaceVerification> l = new java.util.ArrayList<>();
+        if (s != null && s.days() != null) {
+            s.days().stream().filter(java.util.Objects::nonNull).forEach(d -> {
+                if (d.items() != null) {
+                    d.items().stream().filter(java.util.Objects::nonNull).forEach(i -> l.add(i.verification()));
+                }
+            });
+        }
+        return anyChecked(l);
+    }
+
+    public boolean osmDining(PlanResult.DiningSection s) {
+        List<PlanResult.PlaceVerification> l = new java.util.ArrayList<>();
+        if (s != null && s.restaurants() != null) {
+            s.restaurants().stream().filter(java.util.Objects::nonNull).forEach(r -> l.add(r.verification()));
+        }
+        return anyChecked(l);
+    }
+
+    public boolean osmHotels(PlanResult.HotelSection s) {
+        List<PlanResult.PlaceVerification> l = new java.util.ArrayList<>();
+        if (s != null && s.cityStays() != null) {
+            s.cityStays().stream().filter(java.util.Objects::nonNull).forEach(c -> {
+                if (c.recommendations() != null) {
+                    c.recommendations().stream().filter(java.util.Objects::nonNull)
+                            .forEach(h -> l.add(h.verification()));
+                }
+            });
+        }
+        return anyChecked(l);
+    }
+
+    /** The place check of the itinerary item a lean item was kept from (null when unknown or generic free time). */
+    public PlanResult.PlaceVerification itemVerification(PlanResult plan, String sourceItemId) {
+        if (plan == null || plan.itinerary() == null || plan.itinerary().days() == null || sourceItemId == null) {
+            return null;
+        }
+        for (var d : plan.itinerary().days()) {
+            if (d.items() == null) {
+                continue;
+            }
+            for (var it : d.items()) {
+                if (sourceItemId.equals(it.id())) {
+                    return it.verification();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Lean list: "free" only for an item that is not a transfer or meal and has cost 0 (contract 1.7). */
+    public boolean isFreeItem(PlanResult.LeanItem i) {
+        return i != null && !Boolean.TRUE.equals(i.neutral()) && i.estimatedCost() != null
+                && i.estimatedCost().amount() != null && i.estimatedCost().amount().signum() == 0;
+    }
+
+    public boolean isNotPriced(PlanResult.LeanItem i) {
+        return i != null && Boolean.TRUE.equals(i.notPriced());
+    }
+
+    public boolean intercityAtRisk(PlanResult.BudgetSection b) {
+        return b != null && Boolean.TRUE.equals(b.intercityAtRisk());
+    }
+
     public boolean isRough(PlanResult.BudgetLine l) {
         return l != null && ("COST_TABLE".equals(l.estimateKind()) || "DISTANCE".equals(l.estimateKind()));
     }

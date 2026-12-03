@@ -162,6 +162,8 @@ async def run_enrich(
     def on_section(section, model, urls, warning):
         if events is not None:
             events.append(("section", section.value))
+            if warning is not None:
+                events.append(("warning", warning.code))
 
     res = await Enricher(ctx, sched).run(
         req, brief, sections, None, Overview("T", "S", []), [], mode_allows_llm=mode, on_section=on_section
@@ -180,19 +182,19 @@ async def test_default_order_schema_tokens_and_ai_written_warnings(settings):
     rt = FakeRuntime(good_scripts())
     events: list = []
     res, sections, originals, req, brief = await run_enrich(settings, rt, events=events)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]  # FLIGHTS_SUMMARY has no flights text here
+    assert rt.steps == ["ITINERARY", "DINING", "HOTELS", "SYNTH"]  # FLIGHTS_SUMMARY has no flights text here
     # every call asks for structured output with its own schema (SYNTH too)
     assert all(c.schema is not None for c in rt.calls)
     # design change (chunked itinerary): 8 days -> 3 calls of 3, 3 and 2 days, each with its own cap
-    assert [c.max_tokens for c in rt.calls[:3]] == [460, 460, 320] and rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]
+    assert [c.max_tokens for c in rt.calls[:3]] == [460, 460, 320] and rt.steps == ["ITINERARY", "DINING", "HOTELS", "SYNTH"]
     assert [chunk_days(c) for c in rt.calls[:3]] == [[1, 2, 3], [4, 5, 6], [7, 8]]
-    assert rt.calls[3].max_tokens == 420 and rt.calls[5].max_tokens == 175
+    assert rt.calls[3].max_tokens == 420 and rt.calls[4].max_tokens == 190  # A8: 40 + 1 city x 150; DINING, then HOTELS (SYNTH now follows HOTELS)
     # a validated tab is handed over before the next step starts
-    assert events == [
+    assert [e for e in events if e[0] != "warning"] == [
         ("call", "ITINERARY"), ("call", "ITINERARY"), ("call", "ITINERARY"), ("section", "ITINERARY"),  # published once, at the end
         ("call", "DINING"), ("section", "DINING"),
-        ("call", "SYNTH"),
         ("call", "HOTELS"), ("section", "HOTELS"),
+        ("call", "SYNTH"),  # A7: the AI overview runs after HOTELS and sees the final budget
     ]
     for sec in (Section.ITINERARY, Section.DINING, Section.HOTELS):
         assert sections[sec] is not originals[sec] and sections[sec].content_origin == ContentOrigin.AI_DRAFT
@@ -218,7 +220,7 @@ async def test_default_order_schema_tokens_and_ai_written_warnings(settings):
 async def test_flights_summary_runs_fourth_when_present(settings):
     rt = FakeRuntime(good_scripts())
     res, *_ = await run_enrich(settings, rt, flights=True)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]
+    assert rt.steps == ["ITINERARY", "DINING", "FLIGHTS_SUMMARY", "HOTELS", "SYNTH"]
     assert next(c for c in rt.calls if c.step == "FLIGHTS_SUMMARY").schema is None  # plain-text step
 
 
@@ -280,7 +282,7 @@ async def test_llm_prices_in_itinerary_fall_back(settings):
 async def test_two_invalid_outputs_in_a_row_skip_remaining_tabs_but_synth_runs(settings):
     rt = FakeRuntime({**good_scripts(), "ITINERARY": GARBAGE, "DINING": GARBAGE})
     res, sections, originals, _, _ = await run_enrich(settings, rt, flights=True)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "FLIGHTS_SUMMARY"]  # HOTELS skipped, SYNTH and FLIGHTS still run
+    assert rt.steps == ["ITINERARY", "DINING", "FLIGHTS_SUMMARY", "SYNTH"]  # HOTELS skipped, SYNTH and FLIGHTS still run
     assert res.ai_overview and res.ai_flights_summary
     c = codes(res)
     assert {"MODEL_UNRELIABLE", "ITINERARY_RULE_BASED", "DINING_RULE_BASED", "HOTELS_RULE_BASED"} <= c
@@ -291,14 +293,14 @@ async def test_two_invalid_outputs_in_a_row_skip_remaining_tabs_but_synth_runs(s
 async def test_a_valid_output_resets_the_invalid_streak(settings):
     rt = FakeRuntime({**good_scripts(), "ITINERARY": GARBAGE, "SYNTH": GARBAGE, "HOTELS": GARBAGE})
     res, *_ = await run_enrich(settings, rt)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]  # DINING was valid in between: nothing is skipped
+    assert rt.steps == ["ITINERARY", "DINING", "HOTELS", "SYNTH"]  # DINING was valid in between: nothing is skipped
     assert "MODEL_UNRELIABLE" not in codes(res)
 
 
 async def test_timeouts_do_not_count_as_invalid_outputs(settings):
     rt = FakeRuntime({**good_scripts(), "ITINERARY": TimeoutError(), "DINING": TimeoutError()})
     res, sections, originals, _, _ = await run_enrich(settings, rt)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "HOTELS"]
+    assert rt.steps == ["ITINERARY", "DINING", "HOTELS", "SYNTH"]
     assert "MODEL_UNRELIABLE" not in codes(res)
     assert sections[Section.ITINERARY] is originals[Section.ITINERARY]
     assert {"ITINERARY_RULE_BASED", "DINING_RULE_BASED", "HOTELS_AI_WRITTEN"} <= codes(res)
@@ -359,7 +361,10 @@ async def test_a_step_is_skipped_when_1_3_t_reaches_remaining_minus_75(settings,
     est = _est(settings, req, step)
     rt = FakeRuntime(good_scripts())
     res, sections, originals, _, _ = await run_enrich(settings, rt, req=req, llm_enrich_steps=step, llm_phase_cutoff_s=1e9, remaining=75 + 1.3 * est - 1)
-    assert rt.calls == [] and "LLM_STEP_SKIPPED" in codes(res) and f"{step}_RULE_BASED" in codes(res)
+    if step == "ITINERARY":  # A11.4: the refused first chunk is retried as one-day chunks, which are smaller and may fit
+        assert all(len(chunk_days(c)) == 1 for c in rt.calls)
+    else:
+        assert rt.calls == [] and "LLM_STEP_SKIPPED" in codes(res) and f"{step}_RULE_BASED" in codes(res)
     rt2 = FakeRuntime(good_scripts())
     await run_enrich(settings, rt2, req=req, llm_enrich_steps=step, llm_phase_cutoff_s=1e9, remaining=75 + 1.3 * est + 1)
     assert rt2.steps == [step]
@@ -401,7 +406,7 @@ async def test_worst_case_total_fake_time_fits_the_job_limit(settings):
     rt = FakeRuntime(scripts, clock=clock, advance_fn=advance)
     t0 = clock()
     await run_enrich(settings, rt, req=req, clock=clock, flights=True)
-    assert rt.steps == ["ITINERARY", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]  # all five fit at the worst case
+    assert rt.steps == ["ITINERARY", "DINING", "FLIGHTS_SUMMARY", "HOTELS", "SYNTH"]  # all five fit at the worst case
     assert clock() - t0 <= 900
     # 14 nights, 10 AI days -> 4 itinerary chunks (3, 3, 3, 1 days); every timed-out chunk is still tried
     assert [c.max_tokens for c in rt.calls][:5] == [460, 460, 460, 180, 600]
@@ -487,7 +492,7 @@ async def test_orchestrator_prompts_carry_no_free_text_allergies_or_accessibilit
     tab_calls = [c for c in llm.calls if "<trip_facts>" in c["messages"][-1]["content"]]
     n_itin = sum("return_days" in c["messages"][-1]["content"] for c in tab_calls)
     assert n_itin >= 1 and len(tab_calls) == n_itin + 2  # itinerary chunks + dining + hotels
-    forbidden = ["peanuts", "Child does not eat spicy food", "museums", "beaches", "First time in France", "UAE residence visa", '"LB"', '"t1"', '"t2"', "wheelchair", "step_free"]
+    forbidden = ["peanuts", "Child does not eat spicy food", "First time in France", "UAE residence visa", '"interests"', '"LB"', '"t1"', '"t2"', "wheelchair", "step_free"]
     for c in tab_calls:
         blob = c["messages"][0]["content"] + c["messages"][-1]["content"]
         for needle in forbidden:

@@ -38,7 +38,8 @@ public record FlightView(
         List<LinkView> airlines,
         String routeFacts,
         boolean routeFromWikipedia,
-        String routeAttribution) {
+        String routeAttribution,
+        String openJawSuggestion) {
 
     public static final String DISCLAIMER = "Prices come from public web pages and search snippets. They are not "
             + "live quotes and may be outdated or wrong. Confirm on the airline or booking site.";
@@ -68,7 +69,7 @@ public record FlightView(
     }
 
     public record Obs(String amountSeen, String amountConverted, String domain, LinkView link, String time,
-                      String method, String scope, String context, boolean outlier) {
+                      String method, String scope, String context, boolean outlier, boolean routeMinimum) {
     }
 
     public record Row(
@@ -115,13 +116,14 @@ public record FlightView(
         }
         List<FlightOption> options = f.options() == null ? List.of()
                 : f.options().stream().filter(Objects::nonNull).toList();
+        boolean openJaw = f.searchParams() != null && "OPEN_JAW".equals(f.searchParams().tripType());
         List<LinkView> engines = links.all(f.searchLinks());
         List<LinkView> airlines = links.all(f.airlineLinks());
         LinkView google = engines.stream().filter(FlightView::isGoogle).findFirst().orElse(null);
 
         List<Row> all = new ArrayList<>();
         for (FlightOption o : options) {
-            all.add(row(o, links, fmt, airlines, google));
+            all.add(row(o, links, fmt, airlines, google, openJaw));
         }
         List<Row> sorted = all.stream()
                 .sorted(Comparator.comparing(Row::value, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -177,7 +179,8 @@ public record FlightView(
         }
 
         return new FlightView(badge, badgeClass, researchLine(f.research()), showPicks, picks, summary, tag,
-                sorted, engines, airlines, routeText, wiki, attribution);
+                sorted, engines, airlines, routeText, wiki, attribution,
+                f.openJawSuggestion() == null || f.openJawSuggestion().isBlank() ? null : f.openJawSuggestion());
     }
 
     private static Pick pick(String key, String title, String icon, String id, List<Row> rows, String none) {
@@ -200,8 +203,8 @@ public record FlightView(
             return null;
         }
         StringBuilder sb = new StringBuilder("Checked ");
-        sb.append(r.searchesRun() == null ? "an unknown number of" : r.searchesRun()).append(" searches and ")
-                .append(r.pagesChecked() == null ? "an unknown number of" : r.pagesChecked()).append(" pages");
+        sb.append(r.searchesRun() == null ? "an unstated number of" : r.searchesRun()).append(" searches and ")
+                .append(r.pagesChecked() == null ? "an unstated number of" : r.pagesChecked()).append(" pages");
         String when = time(r.generatedAt());
         if (when != null) {
             sb.append(" · ").append(when);
@@ -233,7 +236,8 @@ public record FlightView(
         return h.startsWith("www.") ? h.substring(4) : h;
     }
 
-    private static Row row(FlightOption o, LinkHelper links, Fmt fmt, List<LinkView> airlines, LinkView sectionGoogle) {
+    private static Row row(FlightOption o, LinkHelper links, Fmt fmt, List<LinkView> airlines, LinkView sectionGoogle,
+                           boolean openJaw) {
         List<Obs> obs = new ArrayList<>();
         if (o.priceObservations() != null) {
             for (PriceObservation po : o.priceObservations()) {
@@ -246,27 +250,55 @@ public record FlightView(
                         lv == null ? null : lv.domain(), lv,
                         po.source() == null ? null : time(po.source().accessedAt()),
                         Fmt.humanize(po.extraction()), Fmt.humanize(po.scope()), po.context(),
-                        Boolean.TRUE.equals(po.outlier())));
+                        Boolean.TRUE.equals(po.outlier()), "ROUTE_MINIMUM".equals(po.dateEvidence())));
             }
         }
         List<Obs> usable = obs.stream().filter(x -> !x.outlier()).toList();
         long sources = usable.stream().map(x -> x.domain() == null ? "?" : bare(x.domain())).distinct().count();
 
         boolean quoted = "QUOTED".equals(o.priceBasis());
+        // A7.3: only any-date teaser prices were seen: shown as such, never as a typical price
+        boolean teaser = !usable.isEmpty() && usable.stream().allMatch(Obs::routeMinimum);
         Money low = o.priceLow();
         Money high = o.priceHigh();
         boolean hasRange = low != null && low.amount() != null;
-        boolean hasPrice = hasRange || (o.price() != null && o.price().amount() != null);
+        // A8.2: the one figure every surface shows (contract 1.5 priceFigure) is the headline, with its basis
+        Money figure = o.priceFigure() != null && o.priceFigure().amount() != null ? o.priceFigure() : null;
+        String figureBasis = o.figureBasis();
+        boolean hasPrice = figure != null || hasRange || (o.price() != null && o.price().amount() != null);
         String price;
         String range = null;
         if (!hasPrice) {
             price = NONE_PRICE;
+        } else if (figure != null) {
+            price = fmt.money(figure);
+            Money lowEnd = o.figureLow();
+            if ("FLOOR".equals(figureBasis) && lowEnd != null && lowEnd.amount() != null && figure.amount() != null
+                    && lowEnd.amount().compareTo(figure.amount()) < 0
+                    && java.util.Objects.equals(lowEnd.currency(), figure.currency())) {
+                // A10.8 / J1: the distance estimate is the upper end; the low end is the lowest round-trip teaser x season
+                price = (figure.currency() == null ? "" : figure.currency() + " ") + whole(lowEnd) + " to " + whole(figure);
+                range = "Low end: lowest round-trip teaser seen \u00d7 season factor; not a dated fare.";
+            }
+            // observations stay below; "typical upper" and "max seen" describe observed prices only
+            if (range == null && ("OBSERVED".equals(figureBasis) || figureBasis == null) && hasRange && o.priceHigh() != null && o.priceHigh().amount() != null
+                    && o.priceHigh().amount().compareTo(low.amount()) > 0) {
+                range = "typical upper (75th pct) " + fmt.money(o.priceHigh());
+                Money max = o.priceMaxSeen();
+                if (max != null && max.amount() != null && max.amount().compareTo(o.priceHigh().amount()) > 0) {
+                    range += ", max seen " + fmt.money(max);
+                }
+            }
         } else if (quoted) {
             price = fmt.money(o.price());
         } else if (hasRange) {
             price = "from " + fmt.money(low);
             if (high != null && high.amount() != null && high.amount().compareTo(low.amount()) > 0) {
-                range = "seen up to " + fmt.money(high);
+                range = "typical upper (75th pct) " + fmt.money(high);
+                Money max = o.priceMaxSeen();
+                if (max != null && max.amount() != null && max.amount().compareTo(high.amount()) > 0) {
+                    range += ", max seen " + fmt.money(max);
+                }
             }
         } else {
             price = "from " + fmt.money(o.price());
@@ -277,9 +309,18 @@ public record FlightView(
         if (!hasPrice) {
             basis = NONE_PRICE;
             basisClass = "text-bg-secondary";
-        } else if (quoted) {
+        } else if ("FLOOR".equals(figureBasis)) {
+            basis = "Estimate (distance-based)";
+            basisClass = "text-bg-info";
+        } else if ("OBSERVED".equals(figureBasis)) {
+            basis = "Unverified prices seen online";
+            basisClass = "text-bg-warning";
+        } else if ("QUOTED".equals(figureBasis) || quoted) {
             basis = "Quoted";
             basisClass = "text-bg-success";
+        } else if (teaser) {
+            basis = "Any-date teaser price";
+            basisClass = "text-bg-warning";
         } else if ("ESTIMATED_RANGE".equals(o.priceBasis()) && sources >= 2) {
             basis = "Range from " + sources + " sources";
             basisClass = "text-bg-info";
@@ -289,7 +330,14 @@ public record FlightView(
         }
 
         String sourceLine = null;
-        if (hasPrice && !quoted) {
+        if (hasPrice && !quoted && "FLOOR".equals(figureBasis)) {
+            // the figure is the distance estimate: it was not seen on any site, so no "Seen on" line under it
+            List<String> domains = usable.stream().map(Obs::domain).filter(d -> d != null && !d.isBlank())
+                    .map(FlightView::bare).distinct().limit(3).toList();
+            if (!domains.isEmpty()) {
+                sourceLine = "Distance estimate; teaser prices seen on " + String.join(", ", domains);
+            }
+        } else if (hasPrice && !quoted) {
             Obs first = usable.stream().filter(x -> x.domain() != null).findFirst().orElse(null);
             if (first != null) {
                 sourceLine = "Seen on " + first.domain() + (first.time() == null ? "" : ", " + first.time());
@@ -298,10 +346,15 @@ public record FlightView(
             }
         }
 
-        String stops = o.stops() == null ? "unknown" : (o.stops() == 0 ? "Non-stop" : o.stops() + (o.stops() == 1 ? " stop" : " stops"));
-        String dur = o.totalDurationMinutes() == null ? "unknown"
+        String stops = o.stops() == null ? STOPS_NOT_STATED : (o.stops() == 0 ? "Non-stop" : o.stops() + (o.stops() == 1 ? " stop" : " stops"));
+        if (openJaw && o.stops() != null && o.returnStops() == null) {
+            // the return leg (another airport) was not checked: never claim non-stop both ways
+            stops = "Outbound " + (o.stops() == 0 ? "non-stop" : o.stops() + (o.stops() == 1 ? " stop" : " stops"))
+                    + "; return not checked";
+        }
+        String dur = o.totalDurationMinutes() == null ? "Duration not stated"
                 : (Boolean.TRUE.equals(o.durationIsEstimated()) ? "est. " : "") + fmt.duration(o.totalDurationMinutes());
-        String layover = o.longestLayoverMinutes() == null ? (Integer.valueOf(0).equals(o.stops()) ? "none" : "unknown")
+        String layover = o.longestLayoverMinutes() == null ? (Integer.valueOf(0).equals(o.stops()) ? "none" : "Layover not stated")
                 : fmt.duration(o.longestLayoverMinutes());
         String overnight = yesNo(o.overnightLayover());
         String redEye = yesNo(o.redEye());
@@ -328,28 +381,42 @@ public record FlightView(
         LinkView tableLink = !booking.isEmpty() ? booking.get(0) : google;
 
         String labels = o.labels() == null || o.labels().isEmpty()
-                ? (o.label() == null ? "" : Fmt.humanize(o.label()))
-                : String.join(", ", o.labels().stream().filter(Objects::nonNull).map(Fmt::humanize).toList());
+                ? (o.label() == null ? "" : labelText(o.label()))
+                : String.join(", ", o.labels().stream().filter(Objects::nonNull).map(FlightView::labelText).toList());
 
         return new Row(o, o.id(), labels, o.carriers() == null ? "" : String.join(", ", o.carriers().stream().filter(Objects::nonNull).toList()),
                 o.viaIata() == null || o.viaIata().isEmpty() ? "" : String.join(", ", o.viaIata().stream().filter(Objects::nonNull).toList()),
                 stops, dur, layover, overnight, redEye, bags, price, range, hasPrice, hasPrice && !quoted, basis,
                 basisClass, sourceLine, o.comfortScore(),
-                o.comfortScore() == null ? "Comfort unknown" : "Comfort " + o.comfortScore() + "/100",
-                o.valueScore() == null ? "Value unknown" : "Value " + o.valueScore() + "/100", o.valueScore(),
+                o.comfortScore() == null ? "Comfort: " + NOT_SCORED : "Comfort " + o.comfortScore() + "/100",
+                o.valueScore() == null ? "Value: " + NOT_SCORED : "Value " + o.valueScore() + "/100", o.valueScore(),
                 facts, reasons, obs, airline, google, tableLink);
     }
 
+    /** Whole units with thousands separators, no currency ("342", "1,610"). */
+    private static String whole(Money m) {
+        java.text.NumberFormat nf = java.text.NumberFormat.getIntegerInstance(java.util.Locale.ENGLISH);
+        return nf.format(m.amount().setScale(0, java.math.RoundingMode.HALF_UP));
+    }
+
+    private static String labelText(String label) {
+        return "OTHER".equals(label) ? "Other carrier" : Fmt.humanize(label);
+    }
+
+    public static final String STOPS_NOT_STATED = "Stops not stated in the price source";
+    public static final String BAGS_NOT_STATED = "not stated, check the fare rules";
+    public static final String NOT_SCORED = "Not scored (missing data)";
+
     private static String yesNo(Boolean b) {
-        return b == null ? "unknown" : (b ? "Yes" : "No");
+        return b == null ? "Not stated" : (b ? "Yes" : "No");
     }
 
     private static String bags(FlightOption o) {
         if (o.checkedBagsIncluded() == null && o.cabinBagIncluded() == null) {
-            return "unknown";
+            return BAGS_NOT_STATED;
         }
-        String checked = o.checkedBagsIncluded() == null ? "checked unknown" : o.checkedBagsIncluded() + " checked";
-        String cabin = o.cabinBagIncluded() == null ? "cabin unknown" : (o.cabinBagIncluded() ? "cabin bag" : "no cabin bag");
+        String checked = o.checkedBagsIncluded() == null ? "checked bags not stated" : o.checkedBagsIncluded() + " checked";
+        String cabin = o.cabinBagIncluded() == null ? "cabin bag not stated" : (o.cabinBagIncluded() ? "cabin bag" : "no cabin bag");
         return checked + ", " + cabin;
     }
 

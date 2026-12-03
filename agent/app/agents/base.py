@@ -39,6 +39,7 @@ class AgentContext:
     amadeus: Any | None = None  # AmadeusClient
     places: PlacesClient | None = None
     places_cache: dict = field(default_factory=dict)  # per job (Google terms: no long-term caching)
+    entry_llm: Any | None = None  # EntryLlm for the entry-type research fallback (hybrid mode only)
 
 
 @dataclass

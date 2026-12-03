@@ -8,6 +8,8 @@ Per traveller (nationalities, destination, residence), returns the entry type, w
 2. a fresh curated official entry in `visa_requirements.yaml` (origin CURATED);
 3. a stale or draft curated entry, or one backed by a source the live check found CHANGED (origin CURATED,
    confidence LOW, statuses capped at VERIFY);
+3b. (A6) RESEARCHED_OFFICIAL: found this job on a government page by `tools.entry_research`; it ranks above 3, is never
+   HIGH, never sets a channel; an LLM-read value keeps `verify_cap`, a rule-extracted one does not;
 4. the bundled indicative dataset through `passport_index.resolve_entry` (origin DATASET, MEDIUM at most, never HIGH,
    never raises a document to REQUIRED on its own);
 5. nothing: UNKNOWN, "Not found, verify at the official source".
@@ -34,7 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from app.models.common import ChecklistKind, Confidence, FactOrigin, FactRef
+from app.models.common import ChecklistKind, Confidence, FactOrigin, FactRef, FactSourceKind
 from app.services.link_policy import load_official_domains, make_source, normalize_url
 from app.services.passport_index import (
     EntryResolution,
@@ -51,7 +53,13 @@ from app.services.visa_kb import KbEntry, VisaKb, effective_state, get_kb
 SCHENGEN = "SCHENGEN"
 W_NOT_ADMITTED = "ENTRY_NOT_ADMITTED"
 HEADER_UNKNOWN = "If a visa is required, prepare the following"
-LABEL_UNKNOWN = "Not found, verify at the official source"
+LABEL_UNKNOWN = "Entry rule not confirmed, check the official source"
+HEADER_RESEARCHED_LLM = (
+    "Entry type read automatically from an official page on {date}, please confirm. "
+    "If a visa is required, this is the usual document pack."
+)
+TEXT_TABLE_MISSING = "This installation does not include a passport-index table, so we searched official pages for this rule."
+TEXT_TABLE_MISSING_NO_SEARCH = "This installation does not include a passport-index table. Confirm the entry rule on the official source."
 
 CHECKLIST_KIND: dict[EntryType, ChecklistKind] = {
     EntryType.VISA_FREE: ChecklistKind.VISA_FREE_ENTRY,
@@ -64,11 +72,14 @@ CHECKLIST_KIND: dict[EntryType, ChecklistKind] = {
     EntryType.UNKNOWN: ChecklistKind.UNKNOWN,
 }
 
-_FRESH, _FETCHED, _STALE, _RULE = "fresh", "fetched", "stale", "rule"
+_FRESH, _FETCHED, _STALE, _RULE, _RESEARCHED = "fresh", "fetched", "stale", "rule", "researched"
 
 
 def checklist_kind_for(entry_type: EntryType) -> ChecklistKind:
     return CHECKLIST_KIND[entry_type]
+
+
+_CONF_RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 
 
 @dataclass(frozen=True)
@@ -165,6 +176,7 @@ def _curated_fact(entry: KbEntry, today: date, stale_days: int | None) -> tuple[
         last_checked=entry.last_checked,
         confidence=Confidence(entry.confidence.value) if fresh else Confidence.LOW,
         stale=eff.stale,
+        draft=eff.draft,
     )
     return fact, fresh
 
@@ -190,6 +202,7 @@ def classify_traveller(
     kb: VisaKb | None | Any = _AUTO,
     index: PassportIndex | None | Any = _AUTO,
     fetched: Mapping[tuple[str, str], FetchedEntry] | None = None,
+    researched: Mapping[tuple[str, str], Any] | None = None,
     residence_country: str | None = None,
     residence_status: Any = None,
     prior_visas: Iterable[Any] = (),
@@ -219,6 +232,7 @@ def classify_traveller(
         eff = effective_state(best, today=day, stale_days=stale_days) if best is not None else None
         fresh = eff is not None and not eff.draft and not eff.stale and not _is_changed(best, changed_set)
         fe = (fetched or {}).get((n, dest))
+        re_ = _official_researched((researched or {}).get((n, dest)))
         if fe is not None:
             curated[(n, dest)] = fe.value
             meta[n] = (_FETCHED, fe)
@@ -227,6 +241,9 @@ def classify_traveller(
             if value is not None:
                 curated[(n, dest)] = value
                 meta[n] = (_FRESH, best)
+        elif re_ is not None:  # A6.1 ladder: RESEARCHED_OFFICIAL beats stale/draft curated, the dataset and UNKNOWN
+            curated[(n, dest)] = re_.value
+            meta[n] = (_RESEARCHED, re_)
         elif best is not None:
             value = _entry_value(best)
             if value is not None:
@@ -237,10 +254,49 @@ def classify_traveller(
         nats, dest, index=idx, curated=curated, residence_country=residence_country, residence_status=residence_status,
         prior_visas=prior_visas, today=day, stale_months=stale_months,
     )
-    warnings = list(res.warnings)
+    warnings = [_table_text(w, researched is not None) for w in res.warnings]
     warnings.extend(_official_conflicts(nats, meta, fetched, dest, cur_map, day, stale_days))
+    warnings.extend(_researched_conflicts(nats, meta, researched, dest, cur_map, day, stale_days))
 
     return _build(res, meta, idx, warnings, day, stale_days)
+
+
+def _official_researched(entry: Any) -> Any:
+    """Only a RESEARCHED fact found on an official page is usable here (never SECONDARY)."""
+    if entry is None:
+        return None
+    fact = getattr(entry, "fact", None)
+    if fact is None or fact.origin is not FactOrigin.RESEARCHED or fact.source_kind is not FactSourceKind.OFFICIAL:
+        return None
+    return entry
+
+
+def _table_text(w: EntryWarning, searched: bool) -> EntryWarning:
+    if w.code != "ENTRY_DATA_UNAVAILABLE":
+        return w
+    return EntryWarning(w.code, w.severity, TEXT_TABLE_MISSING if searched else TEXT_TABLE_MISSING_NO_SEARCH)
+
+
+def _researched_conflicts(
+    nats: Sequence[str], meta: Mapping[str, tuple[str, Any]], researched: Mapping[tuple[str, str], Any] | None, dest: str,
+    cur_map: Mapping[str, list[KbEntry]], day: date, stale_days: int | None,
+) -> list[EntryWarning]:
+    """A researched value that disagrees with a curated entry loses (curated wins, or the stale entry is outranked): INFO."""
+    out: list[EntryWarning] = []
+    for n in nats:
+        re_ = _official_researched((researched or {}).get((n, dest)))
+        entries = cur_map.get(n)
+        if re_ is None or not entries:
+            continue
+        cur = _entry_value(_best_curated(entries, day, stale_days))
+        if cur is not None and cur.entry_type is not re_.value.entry_type:
+            winner = "our reviewed list applies" if meta.get(n, ("", None))[0] == _FRESH else "the official page found by search applies"
+            out.append(EntryWarning(
+                "VISA_DATA_CONFLICT", "INFO",
+                f"An official page found by search says {re_.value.entry_type.value}; our reviewed list says "
+                f"{cur.entry_type.value}. The conflict was kept visible and {winner}; verify on the official source.",
+            ))
+    return out
 
 
 def _official_conflicts(
@@ -313,6 +369,12 @@ def _build(
         if how == _RULE:
             origin, confidence = FactOrigin.RULE, Confidence.HIGH
             fact = FactRef(origin=FactOrigin.RULE, source_id=None, source=None, last_checked=None, confidence=Confidence.HIGH)
+        elif how == _RESEARCHED and ref is not None:
+            rfact: FactRef = ref.fact  # type: ignore[union-attr]  # a ResearchedEntry (duck-typed, see _official_researched)
+            origin, fact, confidence = FactOrigin.RESEARCHED, rfact, min(rfact.confidence, Confidence.MEDIUM, key=_CONF_RANK.__getitem__)
+            if getattr(ref, "via_llm", False):  # read by the LLM fallback: every status stays capped at VERIFY
+                verify_cap = True
+                header = HEADER_RESEARCHED_LLM.format(date=(rfact.last_checked or day).isoformat())
         elif how == _FETCHED and isinstance(ref, FetchedEntry):
             origin, fact, confidence = FactOrigin.FETCHED, ref.fact, ref.fact.confidence
         elif isinstance(ref, KbEntry):
@@ -327,7 +389,7 @@ def _build(
             notes = tuple(
                 str(d["text"])[:300] for d in (ref.data.get("residence_deltas") or []) if isinstance(d, dict) and d.get("text")
             )
-        if verify_cap:
+        if verify_cap and header is None:
             header = "Official data for this entry type is a draft, out of date or its source page changed. Verify every item on the official source."
 
     if et is EntryType.NO_ADMISSION:
@@ -364,6 +426,7 @@ def classify_party(
     kb: VisaKb | None | Any = _AUTO,
     index: PassportIndex | None | Any = _AUTO,
     fetched: Mapping[tuple[str, str], FetchedEntry] | None = None,
+    researched: Mapping[tuple[str, str], Any] | None = None,
     today: date | None = None,
     stale_days: int | None = None,
     stale_months: int | None = None,
@@ -378,7 +441,8 @@ def classify_party(
         key = (t.nationalities, t.residence_country, str(t.residence_status), tuple((str(v.country), bool(v.refused)) for v in t.prior_visas))
         if key not in memo:
             memo[key] = classify_traveller(
-                t.nationalities, destination, kb=kb_, index=idx, fetched=fetched, residence_country=t.residence_country,
+                t.nationalities, destination, kb=kb_, index=idx, fetched=fetched, researched=researched,
+                residence_country=t.residence_country,
                 residence_status=t.residence_status, prior_visas=t.prior_visas, today=today, stale_days=stale_days,
                 stale_months=stale_months, changed=changed,
             )

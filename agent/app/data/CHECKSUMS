@@ -1,9 +1,13 @@
-# SHA-256 of the bundled data files. Regenerate with: shasum -a 256 <file> for each file listed below (flight files, cost_levels.yaml and the five visa_*.yaml files are separate entries; passport_index.* lines are added only when that dataset is approved and imported)
+# SHA-256 of the bundled data files. Regenerate with: shasum -a 256 <file> for each file listed below (flight files, cost_levels.yaml, country_facts.yaml, diet_terms.yaml and the five visa_*.yaml files are separate entries; passport_index.* lines are added only when that dataset is approved and imported)
 45f117b8624d10a6c3b3da22815bc09b4ec3b7a6f85f4090c4762166f16b4693  airports.csv
-b1e3e4ac7cc913c2477ab103f7ba9b137b4c587755feb8e5de7081d5ddef1fcf  airlines.yaml
-353e383896e63fe934db0540adeab4203efc7a89d29bd940ef183e4dd6b9808a  cost_levels.yaml
-ad9631b26d1aeac5b405e5f525eba4383cc007ad7bc090149d8dd609d6129e22  visa_kb.yaml
-4ddb38e0c79b3df423edf0f625af33fc8efa407cec874667985c885efdb848e2  visa_requirements.yaml
-5cd126f33a09befc4b0f37250b1bb3efb3bf8ad73ec585c3a5126bdc6ba805ee  visa_centres.yaml
-8713356788aa7fc0131464016d42c37d85f920660b2b0b33e7aa23bfc7024e43  visa_sources.yaml
-c0f4c656d57c91807c70f603a997a791dce539c335f593f8aa1bb81061f26648  visa_guidance.yaml
+d3f3e727f6c7172e709f0e2b073add5122a3b79665d122b00f60f79d6ec5df90  airlines.yaml
+79a4c2d99264f9cb63ab7316a1b86a09e444cacd7ffa76487b573b1a0116f92a  cost_levels.yaml
+e038ea1dd344e1ceb3b7f8a4ab7199de53ed40b587dbad12062c6c017cf0028b  visa_kb.yaml
+e5d5ba166373ba6401574a945b2781d2d6d8cf99d8f4daff11225fdfbce25d25  visa_requirements.yaml
+6a9d379503e24e77e7360fcd5a3f58e315eeba114710b578efb860d4eeb8480d  visa_centres.yaml
+a4b3ff72b2e38e99b507917b0e335b07a2dfaea910799fad452428b282f3411f  visa_sources.yaml
+7675dd01168ec9f5d799c3d14a2ddaf0b3edc5d9dfd98d0e97c2058e6b0ad58f  visa_guidance.yaml
+5c071f5621bd0522985471180b70dcce5801d84217e53b3beb897f9ebd47e437  interest_tags.yaml
+873917d217a3361a8145c1994b46dd640625945f6d2f59dbb43a2353cfbffe11  country_facts.yaml
+27ec5d93f9d4babbfcded11549f2571e18fa05bb548a39b7547f8bbde3a7c1c0  diet_terms.yaml
+f02683d487548e97fdd9dc4160bebb16bf7e652b93ab8cc5498285bec520a352  seasonal_highlights.yaml

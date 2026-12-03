@@ -146,7 +146,7 @@ async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeyp
     assert {"AI_SUMMARY_UNAVAILABLE", "OVERVIEW_RULE_BASED", "FLIGHTS_SUMMARY_RULE_BASED"} <= c
     # unreachable: the first call fails, the remaining LLM step is skipped (no retry storm)
     assert len(llm.calls) == 1
-    assert result.overview.title.startswith("Trip to ")
+    assert " to " in result.overview.title and " \u00b7 " in result.overview.title  # A8.10
     assert result.flights.picks_summary and "unverified" in result.flights.picks_summary
     # agent states are not all FALLBACK: deterministic sections report SUCCEEDED
     assert all(p.status == AgentStatus.SUCCEEDED for p in job.agents.values())
@@ -181,7 +181,7 @@ async def test_hybrid_llm_ok_adds_ai_summaries_without_urls(settings, monkeypatc
     _, result = await run_job(settings, monkeypatch, req, llm, llm_enrich_steps="SYNTH,FLIGHTS_SUMMARY")  # tab steps: test_enrich_tabs.py
     assert result.status == JobStatus.SUCCEEDED
     assert len(llm.calls) == 2 and all(c["tools"] is None for c in llm.calls)
-    assert result.overview.title == "Paris and Nice adventure"
+    assert result.overview.title != "Paris and Nice adventure" and "Paris and Nice" in result.overview.title  # the AI title is ignored (A8.10)
     assert "http" not in result.overview.summary and "evil.example.com" not in result.overview.summary
     ps = result.flights.picks_summary
     assert ps.startswith("The cheapest seen option") and len(ps) <= 600
@@ -323,7 +323,16 @@ def test_deterministic_overview_includes_pick_facts(req):
     flights = _flights_with_hostile_text(req)
     flights.picks_summary = "Cheapest seen: EK around 900 USD (unverified)."
     title, summary = fallbacks.deterministic_overview(req, brief, flights=flights)
-    assert title.startswith("Trip to ") and "Cheapest seen: EK" in summary and "verify" in summary
+    assert " to " in title and " \u00b7 " in title and "Cheapest seen: EK" in summary and "verify" in summary
     hl = fallbacks.deterministic_highlights(req, brief, flights=flights)
     assert any("Cheapest seen flight" in h for h in hl)
     assert fallbacks.deterministic_checklist(req, brief).documents_to_carry
+
+
+def test_a10_deterministic_fallback_has_a_day_per_date():
+    from app.orchestration import fallbacks
+
+    from .tabs_fixtures import OFFICIAL, make_brief, make_req
+
+    req = make_req(nights=7)
+    assert len(fallbacks.itinerary_fallback(req, make_brief(req), OFFICIAL).days) == 8  # llm off: one day per date

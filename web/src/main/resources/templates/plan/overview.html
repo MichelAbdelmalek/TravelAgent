@@ -5,15 +5,18 @@
   <div th:if="${o == null}" class="alert alert-secondary ta-empty">No overview is available for this plan.</div>
 
   <th:block th:if="${o != null}">
-    <div th:each="w : ${o.warnings()}" class="alert d-flex gap-2" th:classappend="${fmt.severityClass(w.severity())}" role="alert">
-      <i class="bi flex-shrink-0" th:classappend="${fmt.severityIcon(w.severity())}" aria-hidden="true"></i>
-      <div>
-        <strong th:text="${fmt.label(w.severity())}">High</strong>:
-        <span th:text="${w.message()}">Warning</span>
-        <span th:if="${fmt.notEmpty(w.travelerRefs())}" class="small text-body-secondary"
-              th:text="'(' + ${fmt.whoList(names, w.travelerRefs())} + ')'">(t1)</span>
+    <th:block th:each="g : ${warningGroups}">
+      <div class="small fw-semibold text-body-secondary mt-2 warning-group-title" th:if="${#lists.size(warningGroups) > 1}" th:text="${g.title()}">Visa and documents</div>
+      <div th:each="w : ${g.warnings()}" class="alert d-flex gap-2" th:classappend="${fmt.severityClass(w.severity())}" role="alert">
+        <i class="bi flex-shrink-0" th:classappend="${fmt.severityIcon(w.severity())}" aria-hidden="true"></i>
+        <div>
+          <strong th:text="${fmt.label(w.severity())}">High</strong>:
+          <span th:text="${w.message()}">Warning</span>
+          <span th:if="${fmt.notEmpty(w.travelerRefs())}" class="small text-body-secondary"
+                th:text="'(' + ${fmt.whoList(names, w.travelerRefs())} + ')'">(t1)</span>
+        </div>
       </div>
-    </div>
+    </th:block>
 
     <div class="mb-4 ta-lead" th:if="${o.summary() != null}" th:utext="${md.toHtml(o.summary())}">Summary</div>
 

@@ -267,7 +267,7 @@ def test_summary_phrases_and_tips_map_one_to_one_and_are_cleaned(settings):
     )
     sec = run(raw, plan, base).section
     assert sec.diet_summary == "Lots of vegetarian choices."
-    assert len(sec.phrases) == 4
+    assert [p.language for p in sec.phrases] == ["French", "French"]  # A8.6: table rows, not the model's phrases
     assert "evil.example.com" not in sec.model_dump_json()
     assert sec.tips[:4] == ["Tip one", "Tip two", "Tip four", "Tip five"]
 
@@ -308,3 +308,100 @@ def test_diet_terms_file_is_well_formed():
     assert set(data["tags"]["VEGAN"]) == set(data["tags"]["VEGETARIAN"]) | {"dairy", "egg", "honey"}
     assert set(data["tags"]["PESCATARIAN"]) == {"meat", "poultry"}
     assert tabs.diet_violation("no meat served here", ["VEGETARIAN"]) is False
+
+
+# ----------------------------------------------------------------------------- A8.6
+
+
+def test_vegetarian_no_dairy_wording(settings):
+    _, _, plan, base = setup(settings, tags=("VEGETARIAN",), named=True)
+    raw = dining_json(
+        [idea(title="Bistro Lumiere", note="Dairy-free and vegan only kitchen."), idea(title="Chez Anna", note="Cosy rooms.")],
+        diet_summary="Many places are dairy-free. Vegetarian choices are common.",
+        tips=["Ask for no animal products.", "Book early."],
+    )
+    sec = run(raw, plan, base).section
+    blob = sec.model_dump_json().lower()
+    assert "dairy" not in blob and "animal products" not in blob and "vegan only" not in blob
+    assert sec.diet_summary == "Vegetarian choices are common." and "Book early." in sec.tips
+    assert [r.name for r in sec.restaurants if r.ai_generated] == ["Chez Anna"]
+
+
+def test_vegan_keeps_dairy_free(settings):
+    _, _, plan, base = setup(settings, tags=("VEGAN",), named=True)
+    sec = run(dining_json([idea(title="Chez Anna", note="Dairy-free desserts.")], diet_summary="Plenty of dairy-free options."), plan, base).section
+    assert "dairy-free" in sec.model_dump_json().lower()
+
+
+def test_generic_names_dropped_and_real_names_kept(settings):
+    _, _, plan, base = setup(settings, tags=("VEGETARIAN",), named=True)
+    generic = ["Vegetarian Bistro at Mitte", "Green Garden Bistro", "Bistro Alte M\u00fcnchner", "EcoBistro Bavaria"]
+    real = ["Kopps", "Tian", "Prinz Myshkin"]
+    ideas = [idea(title=t, area="Mitte") for t in [*generic, *real]]
+    plan.ideas_per_city = 10
+    sec = run(dining_json(ideas), plan, base).section
+    names = [r.name for r in sec.restaurants if r.ai_generated]
+    assert names == real
+
+
+def test_is_generic_name_uses_the_city_and_area():
+    assert tabs.is_generic_name("Paris Kitchen", "Paris") and tabs.is_generic_name("Cafe Marais", "Paris", "Marais")
+    assert not tabs.is_generic_name("Kopps", "Berlin")
+
+
+def test_phrase_from_table_de(settings):
+    phrases = tabs.diet_phrases("DE", ["VEGETARIAN"])
+    assert phrases[0].language == "German" and phrases[0].phrase == "Ich esse kein Fleisch und keinen Fisch."
+    assert phrases[0].translation == "I do not eat meat or fish."
+    assert [p.phrase for p in tabs.diet_phrases("DE", ["VEGAN"])][1] == "Ist das vegan?"
+
+
+def test_no_phrase_without_row():
+    assert tabs.diet_phrases("JP", ["VEGETARIAN"]) == []  # no language row for JP
+    assert tabs.diet_phrases("DE", ["HALAL"]) == []  # no halal rows
+    assert tabs.diet_phrases("ZZ", ["VEGETARIAN"]) == []
+
+
+def test_diet_terms_in_checksums_and_fail_closed(settings, monkeypatch):
+    import hashlib
+    from pathlib import Path
+
+    base = Path(tabs.__file__).resolve().parent.parent / "data"
+    pinned = {ln.split()[1]: ln.split()[0] for ln in (base / "CHECKSUMS").read_text().splitlines() if ln and not ln.startswith("#")}
+    assert pinned["diet_terms.yaml"] == hashlib.sha256((base / "diet_terms.yaml").read_bytes()).hexdigest()
+    _, _, plan, base_sec = setup(settings, tags=("VEGETARIAN",), named=True)
+    tabs._diet_data.cache_clear()
+    monkeypatch.setattr(hashlib, "sha256", lambda b: type("H", (), {"hexdigest": lambda self: "0" * 64})())
+    try:
+        assert run(dining_json([idea(title="Chez Anna")]), plan, base_sec).reason == tabs.R_DIET_DATA
+    finally:
+        tabs._diet_data.cache_clear()
+
+
+# ---- A10.5: web rows rank like OSM rows, before AI names (which stay, kept and flagged)
+def test_web_rows_before_ai_names():
+    from app.models.common import Confidence
+    from app.models.sections import DiningSection, PlaceVerification, Restaurant, VerifyStatus
+
+    def row(rid, ai, status, ev=()):
+        return Restaurant(id=rid, name=rid, city="Berlin", diet_confidence=Confidence.LOW, ai_generated=ai,
+                          verification=PlaceVerification(status=status, diet_evidence=list(ev)))
+
+    dining = DiningSection(restaurants=[
+        row("ai_unverified", True, VerifyStatus.NOT_FOUND),
+        row("ai_verified", True, VerifyStatus.VERIFIED),
+        row("web_r2", False, VerifyStatus.VERIFIED, ["OSM: diet:vegetarian=yes"]),
+        row("web_r1", False, VerifyStatus.VERIFIED, ["OSM: diet:vegan=only"]),
+    ])
+    assert tabs.order_restaurants(dining, ["VEGETARIAN"])
+    ids = [r.id for r in dining.restaurants]
+    assert ids[:2] == ["web_r1", "web_r2"] and ids[-1] == "ai_unverified" and "ai_unverified" in ids
+
+
+def test_generic_local_venue_words():
+    """A12.3d: local venue and diet words are generic; a real name with a distinctive word is not."""
+    assert tabs.is_generic_name("Biergarten Vegetarian", "Berlin")
+    assert tabs.is_generic_name("Biergarten Vegetarier", "Berlin")
+    assert tabs.is_generic_name("Veganes Restaurant", "Berlin")
+    assert not tabs.is_generic_name("Augustiner Biergarten", "Munich")
+    assert not tabs.is_generic_name("Kopps", "Berlin")

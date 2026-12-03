@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* One calm note for the checklist (a VisaView.ProvenanceNote or null: renders nothing). */-->
+<th:block th:fragment="note(n)">
+  <p class="small text-body-secondary mb-2 provenance-note" th:if="${n != null}" th:text="${n.text()}">14 items confirmed on official pages today.</p>
+</th:block>
+</body>
+</html>

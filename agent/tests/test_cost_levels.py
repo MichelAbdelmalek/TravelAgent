@@ -65,3 +65,12 @@ def test_missing_pin_fails_closed(tmp_path):
     (tmp_path / "CHECKSUMS").write_text("# nothing pinned\n")
     with pytest.raises(CostLevelsError):
         cl.load_cost_levels(tmp_path)
+
+
+def test_intercity_rail_rate_only_where_sourced():
+    from decimal import Decimal
+
+    assert cl.intercity_rail_rate("NL", cl.Tier.MID) == Decimal("0.18") and cl.intercity_rail_rate("NL", cl.Tier.HIGH) == Decimal("0.33")
+    assert cl.intercity_rail_rate("NL", cl.Tier.BUDGET) == Decimal("0.18")  # no saver fare: falls back to MID, the higher figure
+    for iso in ("DE", "FR", "IT", "ES", "AT", "CH", "BE", "ZZ", None):  # researched, no defensible source
+        assert cl.intercity_rail_rate(iso, cl.Tier.MID) is None

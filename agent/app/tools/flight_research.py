@@ -1,7 +1,7 @@
 """Free flight price research (PLAN_AMENDMENT_FLIGHTS A2.5). A fixed pipeline, NOT LLM-driven.
 
 * up to FLIGHT_RESEARCH_MAX_SEARCHES SearXNG queries built from city names, IATA codes and the month only;
-* only official airline domains (airlines.yaml) and en.wikipedia.org are ever fetched; OTA/metasearch
+* only official airline domains (airlines.yaml) are ever fetched (no Wikipedia, ever); OTA/metasearch
   numbers come from search snippets only;
 * every fetch: breaker check, robots.txt (fail-closed), per-host spacing, `WebToolkit.fetch_raw`
   (SSRF guard + allowlist policy on every hop), challenge detection;
@@ -23,14 +23,17 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any, Protocol
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field
 
 from app.config import Settings
 from app.models.common import Confidence, Link, LinkKind, Money
 from app.models.sections import (
+    DateEvidence,
     ExtractionMethod,
+    FigureBasis,
+    FlightLabel,
     FlightOption,
     FlightResearch,
     ObservedTripKind,
@@ -40,8 +43,10 @@ from app.models.sections import (
     PriceScope,
     RouteFacts,
 )
+from app.services import cost_levels as cl
 from app.services import flight_data as fd
 from app.services.cache import FLIGHT_RESEARCH_CACHE, ResultCache, flight_research_key
+from app.services.flight_figure import distance_floor_usd
 from app.services.flight_normalize import convert_money
 from app.services.link_policy import host_matches, host_of, make_link, make_source
 from app.services.netguard import BlockedURL, SafeResponse
@@ -58,7 +63,6 @@ from app.tools.web import FLIGHT_RESEARCH_USER_AGENT, FetchPolicy, WebToolkit
 
 logger = logging.getLogger(__name__)
 
-WIKIPEDIA_HOST = "en.wikipedia.org"
 MAX_OPTIONS = 8
 STOP_AFTER_OBSERVATIONS = 6
 MAX_OBS_PER_OPTION = 10
@@ -68,7 +72,6 @@ CHALLENGE_MARKERS = (b"cf-chl", b"captcha", b"px-captcha", b"datadome")
 CHALLENGE_SCAN_BYTES = 50_000
 FETCH_MAX_BYTES = 2_000_000
 MAX_CRAWL_DELAY_S = 10.0
-MAX_WIKI_ROWS = 3000
 
 # Never fetched, whatever a data file says: OTA, metasearch and Google domains (snippets only).
 NEVER_FETCH = frozenset(
@@ -92,6 +95,7 @@ _MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augu
 _SAFE_QUERY_RE = re.compile(r"[^\w\s.,'()&/-]", re.UNICODE)
 _WS_RE = re.compile(r"\s+")
 _NONSTOP_RE = re.compile(r"non[\s-]?stop|\bdirect\b", re.I)
+_NONSTOP_NEGATED_RE = re.compile(r"\bno\s+(?:direct|non[\s-]?stop)\b|\bnot\s+(?:direct|non[\s-]?stop)\b", re.I)
 
 
 class UrlSink(Protocol):
@@ -129,8 +133,8 @@ class FlightResearchResult(BaseModel):
 
 
 def build_flight_allowlist() -> frozenset[str]:
-    """Official airline domains from airlines.yaml plus en.wikipedia.org, minus any OTA/metasearch domain."""
-    domains: set[str] = {WIKIPEDIA_HOST}
+    """Official airline domains from airlines.yaml, minus any OTA/metasearch domain. No Wikipedia."""
+    domains: set[str] = set()
     for a in fd.load_airlines().values():
         domains.update(d.lower() for d in a.domains)
     return frozenset(d for d in domains if not any(host_matches(d, n) for n in NEVER_FETCH))
@@ -171,54 +175,28 @@ def _airline_patterns() -> tuple[tuple[str, re.Pattern[str]], ...]:
 
 
 def carriers_named(text: str) -> list[str]:
+    """Airline codes whose name appears in the text. A name that only occurs inside a longer matched name
+    ("Transavia" inside "Transavia France") is not counted on its own."""
     text = text[:2000]
-    return [code for code, pat in _airline_patterns() if pat.search(text)]
+    spans: list[tuple[str, list[tuple[int, int]]]] = []
+    for code, pat in _airline_patterns():
+        found = [m.span() for m in pat.finditer(text)]
+        if found:
+            spans.append((code, found))
+    out: list[str] = []
+    for code, found in spans:
+        inside_longer = all(
+            any(o_code != code and os_ <= a and b <= oe and (oe - os_) > (b - a)
+                for o_code, o_found in spans for os_, oe in o_found)
+            for a, b in found
+        )
+        if not inside_longer:
+            out.append(code)
+    return out
 
 
 def _city_re(city: str) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z])" + re.escape(city) + r"(?![A-Za-z])", re.IGNORECASE)
-
-
-def wiki_candidate_urls(url: str) -> list[str]:
-    """REST HTML URL first, canonical article URL as fallback (used only if robots disallows the first)."""
-    parts = urlsplit(url)
-    if (parts.hostname or "").lower() != WIKIPEDIA_HOST or not parts.path.startswith("/wiki/"):
-        return []
-    raw = unquote(parts.path[len("/wiki/"):])
-    if not raw or len(raw) > 200 or "/" in raw or ":" in raw:
-        return []
-    title = quote(raw, safe="()_,'-.~!")
-    return [f"https://{WIKIPEDIA_HOST}/api/rest_v1/page/html/{title}", f"https://{WIKIPEDIA_HOST}/wiki/{title}"]
-
-
-def parse_destination_rows(html: str, partner_city: str) -> tuple[set[str], bool]:
-    """Airline rows of a Wikipedia 'airlines and destinations' table that list `partner_city`.
-
-    Returns (carrier codes, whether any row lists the city). Linear: str.find over `<tr`, bounded rows.
-    """
-    html = html[:2_000_000]
-    low = html.lower()
-    city = _city_re(partner_city)
-    carriers: set[str] = set()
-    listed = False
-    pos = 0
-    for _ in range(MAX_WIKI_ROWS):
-        i = low.find("<tr", pos)
-        if i < 0:
-            break
-        j = low.find("</tr", i)
-        if j < 0:
-            j = min(len(low), i + 5000)
-        pos = max(j, i + 3)
-        row = html_to_text(html[i:j], limit=2000)
-        if not city.search(row):
-            continue
-        listed = True
-        first = row[:80]
-        for code, pat in _airline_patterns():
-            if pat.search(first):
-                carriers.add(code)
-    return carriers, listed
 
 
 # ----------------------------------------------------------------------------- polite fetching
@@ -241,11 +219,13 @@ class PoliteFetcher:
         *,
         timeout_s: float = 15.0,
         robots_ttl_s: float = 86400.0,
+        user_agent: str = FLIGHT_RESEARCH_USER_AGENT,
     ) -> None:
         self.web = web
         self.policy = policy
         self.state = state
         self.timeout_s = timeout_s
+        self.user_agent = user_agent
         self.robots = RobotsCache(self._robots_fetch, ttl_s=robots_ttl_s)
 
     async def _request(
@@ -258,7 +238,7 @@ class PoliteFetcher:
             resp = await self.web.fetch_raw(
                 url,
                 self.policy,
-                headers={"User-Agent": FLIGHT_RESEARCH_USER_AGENT},
+                headers={"User-Agent": self.user_agent},
                 max_bytes=max_bytes,
                 timeout=timeout,
                 allowed_content_types=content_types,
@@ -282,7 +262,15 @@ class PoliteFetcher:
             raise BlockedURL("challenge on robots.txt")
         return resp
 
-    async def fetch(self, url: str, time_left: float) -> FetchOutcome:
+    async def fetch(
+        self,
+        url: str,
+        time_left: float,
+        *,
+        content_types: frozenset[str] | None = None,
+        max_bytes: int | None = None,
+    ) -> FetchOutcome:
+        """Defaults keep the flight-research behaviour; research callers may narrow the type or the size."""
         host = host_of(url)
         if time_left <= 0:
             return FetchOutcome("deadline")
@@ -302,8 +290,8 @@ class PoliteFetcher:
                 if self.state.pacer.wait_needed(host) > time_left:
                     return FetchOutcome("deadline")
                 resp, challenged = await self._request(
-                    url, frozenset({"text/html", "text/plain", "application/xhtml+xml"}), FETCH_MAX_BYTES,
-                    min(self.timeout_s, max(1.0, time_left)),
+                    url, content_types or frozenset({"text/html", "text/plain", "application/xhtml+xml"}),
+                    max_bytes or FETCH_MAX_BYTES, min(self.timeout_s, max(1.0, time_left)),
                 )
         except TimeoutError:
             return FetchOutcome("deadline")
@@ -324,6 +312,7 @@ class _Seen:
     obs: PriceObservation
     carrier: str | None
     medium: bool = False
+    from_origin: bool | None = None  # A11.5a: the title/snippet legs say "origin to destination" (True) or the other way (False)
 
 
 @dataclass
@@ -338,6 +327,7 @@ class _Run:
     fx: Any
     o_city: str
     d_city: str
+    today: dt.date = field(default_factory=lambda: dt.datetime.now(dt.UTC).date())
     seen: list[_Seen] = field(default_factory=list)
     urls: list[str] = field(default_factory=list)
     fetched: set[str] = field(default_factory=set)
@@ -349,10 +339,15 @@ class _Run:
     deadline_hit: bool = False
     carriers_seen: Counter[str] = field(default_factory=Counter)
     nonstop: set[str] = field(default_factory=set)
+    nonstop_return: set[str] = field(default_factory=set)  # open-jaw: carriers seen nonstop on R -> O
+    o_name: str | None = None
+    d_name: str | None = None
+    r_city: str | None = None
+    r_name: str | None = None
     missing: set[str] = field(default_factory=set)
     stats: Counter[str] = field(default_factory=Counter)
     rates: dict[tuple[str, str], Decimal | None] = field(default_factory=dict)
-    wiki_listed_origin: bool = False
+    floor: dict[str, Decimal] = field(default_factory=dict)  # currency -> per-person round-trip distance floor x season
 
     def remaining(self) -> float:
         return self.deadline - self.clock()
@@ -387,7 +382,14 @@ async def _rate(run: _Run, a: str, b: str) -> Decimal | None:
 
 
 async def _add_observations(
-    run: _Run, observations: list[PriceObservation], carrier: str | None, *, medium: bool, missing: list[str]
+    run: _Run,
+    observations: list[PriceObservation],
+    carrier: str | None,
+    *,
+    medium: bool,
+    missing: list[str],
+    evidence: DateEvidence = DateEvidence.DATED,
+    from_origin: bool | None = None,
 ) -> None:
     run.missing.update(missing)
     known = {(s.obs.amount.amount, s.obs.amount.currency, s.obs.trip_kind, s.obs.source.url) for s in run.seen}
@@ -396,6 +398,7 @@ async def _add_observations(
         if key in known:
             continue
         known.add(key)
+        o = o.model_copy(update={"date_evidence": evidence})
         target = run.req.target_currency.upper()
         converted: Money | None = None
         if o.amount.currency == target:
@@ -404,7 +407,9 @@ async def _add_observations(
             converted = convert_money(o.amount, target, await _rate(run, o.amount.currency, target))
         if converted is not None:
             o = o.model_copy(update={"amount_converted": converted})
-        run.seen.append(_Seen(o, carrier, medium and o.extraction in (ExtractionMethod.JSON_LD, ExtractionMethod.MICRODATA)))
+        run.seen.append(
+            _Seen(o, carrier, medium and o.extraction in (ExtractionMethod.JSON_LD, ExtractionMethod.MICRODATA), from_origin)
+        )
     await _flag(run)
 
 
@@ -430,20 +435,119 @@ async def _flag(run: _Run) -> None:
 # ----------------------------------------------------------------------------- pipeline steps
 
 
+def _mentions(low: str, iata: str, city: str) -> bool:
+    return iata.lower() in low or city.lower() in low
+
+
 def _text_mentions_route(text: str, run: _Run) -> bool:
     low = text.lower()
-    o = run.req.origin_iata.lower(), run.o_city.lower()
-    d = run.req.dest_iata.lower(), run.d_city.lower()
-    return any(x in low for x in o) and any(x in low for x in d)
+    o_ok = _mentions(low, run.req.origin_iata, run.o_city)
+    if o_ok and _mentions(low, run.req.dest_iata, run.d_city):
+        return True
+    # open-jaw: a page about the return leg (return origin and origin) is on route too
+    return bool(
+        run.req.return_origin_iata and run.r_city and o_ok and _mentions(low, run.req.return_origin_iata, run.r_city)
+    )
+
+
+# A bare "a" is not a separator ("Berlin a Beirut"); it is accepted only inside "de X a Y" (see _leg).
+_SEP = (
+    r"\s*(?:\bto\b|\bnach\b|\bnaar\b|\bvers\b|\b\u00e0\b|\u0625\u0644\u0649|-|\u2013|\u2014|\u2192|->|>)\s*"
+)
+_STALE_RE = re.compile(r"next month|this week|this weekend|tomorrow|today only", re.I)
+
+
+def _endpoint_re(city: str, iata: str, airport_short: str | None = None) -> str:
+    """One endpoint: the airport short name, the city (plus up to 2 capitalised words, e.g. 'Berlin Brandenburg',
+    optionally with '(XXX)') or the bare IATA code."""
+    parts = []
+    if airport_short:
+        parts.append(re.escape(airport_short))
+    parts.append(rf"{re.escape(city)}(?:\s+(?-i:[A-Z])[\w-]*){{0,2}}(?:\s*\([A-Za-z]{{3}}\))?")
+    parts.append(rf"\b{re.escape(iata)}\b")
+    return "(?:" + "|".join(parts) + ")"
+
+
+def _leg(text: str, x: str, y: str) -> bool:
+    """Does the text say 'X to Y' (any supported language or separator)? Both endpoints are required."""
+    pats = (
+        x + _SEP + y,
+        rf"\bvon\s+{x}\s+nach\s+{y}",
+        rf"\bfrom\s+{x}\s+to\s+{y}",
+        rf"\bde\s+{x}\s+(?:a|\u00e0)\s+{y}",
+        rf"\bvan\s+{x}\s+naar\s+{y}",
+    )
+    return any(re.search(p, text, re.I) for p in pats)
+
+
+def _eps(run: _Run) -> tuple[str, str, str | None]:
+    o = _endpoint_re(run.o_city, run.req.origin_iata, run.o_name)
+    d = _endpoint_re(run.d_city, run.req.dest_iata, run.d_name)
+    r = (
+        _endpoint_re(run.r_city, run.req.return_origin_iata, run.r_name)
+        if run.req.return_origin_iata and run.r_city
+        else None
+    )
+    return o, d, r
+
+
+def _directions(text: str, run: _Run) -> tuple[bool, bool]:
+    """(forward, reverse): does the text say 'origin to destination' and/or 'destination to origin'?"""
+    o, d, _ = _eps(run)
+    return _leg(text, o, d), _leg(text, d, o)
+
+
+def _direction_ok(text: str, run: _Run, trip_kind: ObservedTripKind) -> bool:
+    """Reject a price whose title or snippet puts the destination before the origin ("X to Y" order), unless it is a
+    round trip and both directions appear. Open-jaw (A8.2c): only O->D (outbound) and R->O (return) are accepted;
+    D->O and O->R are rejected and the round-trip exception does not apply."""
+    o, d, r = _eps(run)
+    fwd, rev = _leg(text, o, d), _leg(text, d, o)
+    if r is not None:
+        wrong = _leg(text, o, r)
+        if rev or wrong:
+            run.stats["wrong_leg_skipped"] += 1
+            return False
+        return True
+    if not rev:
+        return True
+    return fwd and trip_kind == ObservedTripKind.ROUND_TRIP
+
+
+def _stale_phrase(text: str, run: _Run) -> bool:
+    """'next month', 'this week' ... only describe the trip month when it is close enough."""
+    if not _STALE_RE.search(text):
+        return False
+    y, m = (int(x) for x in run.req.month.split("-"))
+    return (dt.date(y, m, 1) - run.today).days > run.settings.flight_stale_phrase_days
+
+
+def _date_evidence(text: str, run: _Run) -> DateEvidence:
+    """DATED only when the text names the travel month together with the year, or gives an explicit date inside the
+    trip month. Anything else is an any-date teaser (ROUTE_MINIMUM)."""
+    y, m = (int(x) for x in run.req.month.split("-"))
+    full = _MONTHS[m - 1]
+    names = rf"(?:{full}|{full[:3]}\.?)"
+    day = r"(?:\d{1,2}(?:st|nd|rd|th)?)"
+    pats = (
+        rf"\b{names}\b[\s,.-]*(?:{day}[\s,.-]*)?(?:of\s+)?{y}\b",
+        rf"\b{day}\s+(?:of\s+)?{names}\b[\s,.-]*{y}\b",
+        rf"\b{y}-{m:02d}-\d{{2}}\b",
+        rf"\b(?:0?{m}[/.-]\d{{1,2}}|\d{{1,2}}[/.-]0?{m})[/.-]{y}\b",
+    )
+    return DateEvidence.DATED if any(re.search(p, text, re.I) for p in pats) else DateEvidence.ROUTE_MINIMUM
+
+
+def _page_evidence(text: str, run: _Run) -> DateEvidence | None:
+    """None when the page is not about the route. Otherwise DATED (month and year or an explicit date) or
+    ROUTE_MINIMUM. The bare word "from" no longer counts as date evidence."""
+    if not _text_mentions_route(text, run):
+        return None
+    return _date_evidence(text, run)
 
 
 def _page_supports(text: str, run: _Run) -> bool:
-    """Both endpoints and the travel month (or 'from' pricing) appear on the page."""
-    if not _text_mentions_route(text, run):
-        return False
-    low = text.lower()
-    mname = _MONTHS[int(run.req.month.split("-")[1]) - 1].lower()
-    return mname in low or "from" in low
+    return _page_evidence(text, run) is not None
 
 
 async def _search(run: _Run, query: str, site: str | None = None) -> list[dict] | None:
@@ -475,7 +579,6 @@ async def _search(run: _Run, query: str, site: str | None = None) -> list[dict] 
 
 
 async def _process_results(run: _Run, results: list[dict]) -> None:
-    o_re, d_re = _city_re(run.o_city), _city_re(run.d_city)
     for r in results:
         url, title, snippet = str(r.get("url", "")), str(r.get("title", "")), str(r.get("snippet", ""))
         src = make_source(url, title)
@@ -487,19 +590,35 @@ async def _process_results(run: _Run, results: list[dict]) -> None:
         for c in {*named, *([host_carrier] if host_carrier else [])}:
             run.carriers_seen[c] += 1
         route_text = f"{title} {snippet}"
-        if (
-            _NONSTOP_RE.search(route_text)
-            and 0 < len(named) <= 2
-            and (o_re.search(route_text) or d_re.search(route_text))
-        ):
-            run.nonstop.update(named)
+        if _NONSTOP_RE.search(route_text) and not _NONSTOP_NEGATED_RE.search(route_text) and len(named) <= 2 and (named or host_carrier):
+            # A8.2d: both endpoints of one leg must be in the same title+snippet (either order).
+            # A9.10d: credit the carrier whose own domain it is, else the single named carrier; two named carriers on
+            # an aggregator host credit nobody.
+            credited = {host_carrier} if host_carrier else set(named) if len(named) == 1 else set()
+            eo, ed, er = _eps(run)
+            if _leg(route_text, eo, ed) or _leg(route_text, ed, eo):
+                run.nonstop.update(credited)
+            elif er is not None and (_leg(route_text, er, eo) or _leg(route_text, eo, er)):
+                run.nonstop_return.update(credited)
         carrier = host_carrier or (named[0] if len(named) == 1 else None)
+        if _stale_phrase(route_text, run):
+            run.stats["stale_phrase_skipped"] += 1
+            continue
+        evidence = _date_evidence(route_text, run)
+        eo, ed, er = _eps(run)
+        fwd = _leg(route_text, eo, ed)
+        other = _leg(route_text, ed, eo) or (er is not None and (_leg(route_text, er, eo) or _leg(route_text, er, ed)))
+        from_origin = True if fwd else (False if other else None)
         for text in (snippet, title):
             res: ExtractionResult = extract_from_snippet(text, src)
-            await _add_observations(run, res.observations, carrier, medium=False, missing=res.missing)
+            kept = [ob for ob in res.observations if _direction_ok(route_text, run, ob.trip_kind)]
+            run.stats["reverse_direction_skipped"] += len(res.observations) - len(kept)
+            await _add_observations(
+                run, kept, carrier, medium=False, missing=res.missing, evidence=evidence, from_origin=from_origin
+            )
 
 
-def _first_allowlisted(results: list[dict], run: _Run, *, wiki: bool) -> str | None:
+def _first_allowlisted(results: list[dict], run: _Run) -> str | None:
     allow = run.fetcher.policy.extra_domains
     for r in results:
         norm = make_source(str(r.get("url", "")), "")
@@ -508,13 +627,12 @@ def _first_allowlisted(results: list[dict], run: _Run, *, wiki: bool) -> str | N
         host = host_of(norm.url)
         if norm.url in run.fetched or not any(host_matches(host, d) for d in allow):
             continue
-        if (host == WIKIPEDIA_HOST) == wiki:
-            return norm.url
+        return norm.url
     return None
 
 
 async def _fetch_and_parse(run: _Run, urls: list[str], *, kind: str, partner_city: str = "") -> bool:
-    """Fetch the first candidate URL that robots permits. `kind`: 'wiki' or 'airline'. True if a page was read."""
+    """Fetch the first candidate URL that robots permits. `kind`: 'airline'. True if a page was read."""
     for url in urls:
         if run.fetches_started >= run.settings.flight_research_max_fetches or run.stop:
             return False
@@ -557,26 +675,17 @@ async def _fetch_and_parse(run: _Run, urls: list[str], *, kind: str, partner_cit
 
 
 async def _parse_page(run: _Run, html: str, final_url: str, kind: str, partner_city: str) -> None:
-    if kind == "wiki":
-        carriers, listed = await asyncio.to_thread(parse_destination_rows, html, partner_city)
-        run.nonstop.update(carriers)
-        for c in carriers:
-            run.carriers_seen[c] += 1
-        if listed and partner_city == run.o_city:
-            run.wiki_listed_origin = True
-        elif not listed:
-            run.stats["wiki_no_match"] += 1
-        return
     src = make_source(final_url, "Airline page")
     if src is None:
         return
     text = await asyncio.to_thread(html_to_text, html)
-    if not _page_supports(text, run):
+    evidence = _page_evidence(text, run)
+    if evidence is None:
         run.stats["page_off_route"] += 1
         return
     carrier = _carrier_for_host(host_of(src.url))
     res: ExtractionResult = await asyncio.to_thread(extract_from_html, html, src)
-    await _add_observations(run, res.observations, carrier, medium=True, missing=res.missing)
+    await _add_observations(run, res.observations, carrier, medium=True, missing=res.missing, evidence=evidence)
 
 
 def _top_carriers(run: _Run, n: int = 2) -> list[str]:
@@ -607,15 +716,25 @@ def _q2(v: Decimal) -> Decimal:
     return v.quantize(Decimal("0.01"))
 
 
-def _price_stats(items: list[_Seen], req: ResearchRequest) -> tuple[Money | None, Money | None, Money | None, bool]:
-    """(price, low, high, trip_kind_unknown_used) from non-outlier items in the most common currency."""
-    usable = [s for s in items if not s.obs.outlier]
-    if not usable:
-        return None, None, None, False
-    cur = Counter((s.obs.amount_converted or s.obs.amount).currency for s in usable).most_common(1)[0][0]
+@dataclass(frozen=True)
+class _Stats:
+    price: Money | None  # median of DATED observations
+    low: Money | None
+    high: Money | None  # 75th percentile of DATED observations
+    max_seen: Money | None  # largest non-outlier DATED amount
+    unknown_kind: bool
+    route_min_only: bool  # no DATED observation; only any-date teasers
+    route_p75: Money | None  # 75th percentile of the teasers (route_min_only only)
+
+
+def _normalised(items: list[_Seen], req: ResearchRequest) -> tuple[list[Decimal], str | None, bool]:
+    """Comparable round-trip-equivalent values in the most common currency of `items`."""
+    if not items:
+        return [], None, False
+    cur = Counter((s.obs.amount_converted or s.obs.amount).currency for s in items).most_common(1)[0][0]
     vals: list[Decimal] = []
     unknown = False
-    for s in usable:
+    for s in items:
         m = s.obs.amount_converted or s.obs.amount
         if m.currency != cur:
             continue
@@ -628,17 +747,98 @@ def _price_stats(items: list[_Seen], req: ResearchRequest) -> tuple[Money | None
         elif kind == ObservedTripKind.UNKNOWN:
             unknown = True
         vals.append(v)
-    if not vals:
-        return None, None, None, False
-    if len(vals) == 1:
-        return Money(amount=_q2(vals[0]), currency=cur), None, None, unknown
-    low, mid, high = min(vals), _quantile(vals, Decimal("0.5")), _quantile(vals, Decimal("0.75"))
-    return (
-        Money(amount=_q2(mid), currency=cur),
-        Money(amount=_q2(low), currency=cur),
-        Money(amount=_q2(high), currency=cur),
-        unknown,
-    )
+    return vals, cur, unknown
+
+
+def _price_stats(items: list[_Seen], req: ResearchRequest) -> _Stats:
+    """Statistics from DATED non-outlier observations. With none, the any-date teasers (ROUTE_MINIMUM) only give a
+    lowest figure and a p75 used for the budget floor; they never give a typical price or a maximum."""
+    usable = [s for s in items if not s.obs.outlier]
+    dated = [s for s in usable if s.obs.date_evidence == DateEvidence.DATED]
+    teasers = [s for s in usable if s.obs.date_evidence == DateEvidence.ROUTE_MINIMUM]
+    if dated:
+        vals, cur, unknown = _normalised(dated, req)
+        if vals and cur:
+            mx = Money(amount=_q2(max(vals)), currency=cur)
+            if len(vals) == 1:
+                return _Stats(Money(amount=_q2(vals[0]), currency=cur), None, None, mx, unknown, False, None)
+            return _Stats(
+                Money(amount=_q2(_quantile(vals, Decimal("0.5"))), currency=cur),
+                Money(amount=_q2(min(vals)), currency=cur),
+                Money(amount=_q2(_quantile(vals, Decimal("0.75"))), currency=cur),
+                mx, unknown, False, None,
+            )
+    if teasers:
+        vals, cur, unknown = _normalised(teasers, req)
+        if vals and cur:
+            return _Stats(
+                None, Money(amount=_q2(min(vals)), currency=cur), None, None, unknown, True,
+                Money(amount=_q2(_quantile(vals, Decimal("0.75"))), currency=cur),
+            )
+    return _Stats(None, None, None, None, False, False, None)
+
+
+def _figure(run: _Run, st: _Stats) -> tuple[Money, FigureBasis] | None:
+    """The one price every surface shows (A7.3f) and where it comes from (A8.2a). DATED evidence: its 75th percentile
+    (or the single price), basis OBSERVED. Teasers only: max(teaser p75, distance estimate x season); basis FLOOR when
+    the floor won, else OBSERVED. Research never produces QUOTED."""
+    if st.route_min_only and st.route_p75 is not None:
+        floor = run.floor.get(st.route_p75.currency)
+        if floor is not None and floor >= st.route_p75.amount:
+            return Money(amount=_q2(floor), currency=st.route_p75.currency), FigureBasis.FLOOR
+        return Money(amount=_q2(st.route_p75.amount), currency=st.route_p75.currency), FigureBasis.OBSERVED
+    fig = st.high if st.high is not None else st.price
+    return (fig, FigureBasis.OBSERVED) if fig is not None else None
+
+
+LOW_END_MIN_RATIO = Decimal("0.4")
+
+
+LOW_END_CTX = "Used for the low end"
+
+
+def _figure_low(
+    run: _Run, items: list[_Seen], fig: tuple[Money, FigureBasis] | None
+) -> tuple[Money | None, list[_Seen], Decimal]:
+    """A10.8b / A12.5 (also returns the `_Seen` items behind the median and the season factor). Beside a FLOOR figure only: median of the non-outlier ROUND_TRIP teasers (per person, in the figure's
+    currency) x the season factor, when that is below the figure. A teaser is an any-date price, so this is a low end
+    for the lean plan and a range end, never a dated fare."""
+    none: tuple[Money | None, list[_Seen], Decimal] = (None, [], Decimal(1))
+    if fig is None or fig[1] is not FigureBasis.FLOOR:
+        return none
+    rt = [
+        s for s in items
+        if not s.obs.outlier and s.obs.date_evidence == DateEvidence.ROUTE_MINIMUM and s.obs.trip_kind == ObservedTripKind.ROUND_TRIP
+        and (s.from_origin is True if run.req.return_origin_iata else s.from_origin is not False)  # A11.5a
+    ]
+    vals, cur, _unknown = _normalised(rt, run.req)
+    if not vals or cur != fig[0].currency:
+        return none
+    factor = season_factor(run)
+    low = _q2(_quantile(vals, Decimal("0.5")) * factor)
+    if low < LOW_END_MIN_RATIO * fig[0].amount:  # A11.5a: too far below the figure to be the same trip
+        return none
+    if low >= fig[0].amount:
+        return none
+    used = [s for s in rt if (s.obs.amount_converted or s.obs.amount).currency == cur]
+    return Money(amount=low, currency=cur), used, factor
+
+
+def _comparable_value(s: _Seen, req: ResearchRequest) -> Decimal:
+    """The per-person round-trip-equivalent amount of one observation (the same rule as `_normalised`)."""
+    v = (s.obs.amount_converted or s.obs.amount).amount
+    if s.obs.trip_kind == ObservedTripKind.ONE_WAY and req.round_trip:
+        v *= 2
+    elif s.obs.trip_kind == ObservedTripKind.ROUND_TRIP and not req.round_trip:
+        v /= 2
+    return _q2(v)
+
+
+def guard_low_end(opt: FlightOption) -> FlightOption:
+    """A12.5, fail closed: a low end whose teaser is not among the listed observations is dropped."""
+    if opt.figure_low is not None and not any(o.context.startswith(LOW_END_CTX) for o in opt.price_observations):
+        return opt.model_copy(update={"figure_low": None})
+    return opt
 
 
 def _links(run: _Run, carrier: str | None, label_extra: str) -> list[Link]:
@@ -670,12 +870,15 @@ def _build_option(
     duration: int | None,
     now: dt.datetime,
 ) -> tuple[FlightOption, Confidence]:
-    price, low, high, unknown_kind = _price_stats(items, run.req)
+    st = _price_stats(items, run.req)
+    price, low, high, unknown_kind = st.price, st.low, st.high, st.unknown_kind
     good = [s for s in items if not s.obs.outlier]
     basis = PriceBasis.ESTIMATED_RANGE if low is not None else PriceBasis.OBSERVED_UNVERIFIED
     missing: list[str] = []
     if price is None:
         missing.append("price")
+    if st.route_min_only:
+        missing.append("dated_price")
     if unknown_kind:
         missing.append("trip_kind_unknown")
     if stops == 1:
@@ -689,6 +892,28 @@ def _build_option(
     conf = Confidence.MEDIUM if good and all(s.medium for s in good) else Confidence.LOW
     airline = fd.get_airline(carrier)
     name = airline.name if airline else ""
+    fig = _figure(run, st)
+    figure_low, used, factor = _figure_low(run, items, fig)
+    ordered: list[_Seen] = list(used) + [s for s in items if not any(s is u for u in used)]
+    observations = []
+    for s in ordered:
+        obs = s.obs
+        if figure_low is not None and any(s is u for u in used):
+            n = len(used)
+            ctx = (
+                f"{LOW_END_CTX}: {_comparable_value(s, run.req)} {figure_low.currency} × season factor {factor.normalize()} = "
+                f"{figure_low.amount} {figure_low.currency} (median of {n} round-trip teaser{'s' if n > 1 else ''}); not a dated fare."
+            )
+            if obs.context:
+                ctx += f" · {obs.context}"
+            obs = obs.model_copy(update={"context": ctx})
+        observations.append(obs)
+    if not run.req.return_origin_iata:
+        return_stops = stops  # round trip: the same carrier and routing both ways
+    elif carrier is not None and carrier in run.nonstop_return:
+        return_stops = 0  # open-jaw with nonstop evidence on the return leg
+    else:
+        return_stops = None  # open-jaw: the return leg was not checked
     opt = FlightOption(
         id=f"R{idx}",
         kind=OfferKind.ROUTE_STRATEGY,
@@ -696,6 +921,12 @@ def _build_option(
         price_scope=PriceScope.PER_PERSON,
         price_low=low,
         price_high=high,
+        price_max_seen=st.max_seen,
+        price_figure=fig[0] if fig else None,
+        figure_basis=fig[1] if fig else None,
+        figure_low=figure_low,
+        label=FlightLabel.OTHER,
+        return_stops=return_stops,
         price_basis=basis,
         total_duration_minutes=duration,
         duration_is_estimated=True,
@@ -705,10 +936,10 @@ def _build_option(
         booking_links=_links(run, carrier, " nonstop" if stops == 0 else ""),
         notes=(note if not name else f"{name}. {note}")[:600],
         price_is_indicative=True,
-        price_observations=[s.obs for s in items[:MAX_OBS_PER_OPTION]],
+        price_observations=observations[:MAX_OBS_PER_OPTION],
         missing=missing,
     )
-    return opt, conf
+    return guard_low_end(opt), conf
 
 
 def _build_options(run: _Run, now: dt.datetime) -> tuple[list[FlightOption], dict[str, Confidence]]:
@@ -760,6 +991,29 @@ def _build_options(run: _Run, now: dt.datetime) -> tuple[list[FlightOption], dic
     return options, conf
 
 
+def season_factor(run: _Run) -> Decimal:
+    """LEAN_PEAK_FACTOR when the travel month is a peak month for the destination country, else 1."""
+    d = fd.get_airport(run.req.dest_iata)
+    rates = cl.lookup(d.country, cl.Tier.MID) if d is not None else None
+    month = int(run.req.month.split("-")[1])
+    if rates is not None and month in rates.peak_months:
+        return Decimal(str(run.settings.lean_peak_factor))
+    return Decimal(1)
+
+
+async def _compute_floor(run: _Run) -> None:
+    """Per-person round-trip distance estimate x season, in each currency the observations use (A7.3d)."""
+    dist = fd.route_facts(run.req.origin_iata, run.req.dest_iata).distance_km
+    if not dist:
+        return
+    usd = distance_floor_usd(dist, run.req.cabin) * season_factor(run)
+    currencies = {(s.obs.amount_converted or s.obs.amount).currency for s in run.seen}
+    for cur in currencies:
+        rate = Decimal(1) if cur == "USD" else await _rate(run, "USD", cur)
+        if rate is not None:
+            run.floor[cur] = _q2(usd * rate)
+
+
 # ----------------------------------------------------------------------------- entry point
 
 
@@ -805,7 +1059,12 @@ async def research_flights(
         req=req, web=web, settings=settings, fetcher=fetcher, clock=clock,
         deadline=clock() + settings.flight_research_deadline_s, trace=trace, fx=fx,
         o_city=o.city, d_city=d.city,
+        o_name=fd.airport_short_name(req.origin_iata), d_name=fd.airport_short_name(req.dest_iata),
     )
+    if req.return_origin_iata:
+        ra = fd.get_airport(req.return_origin_iata)
+        if ra is not None:
+            run.r_city, run.r_name = ra.city, fd.airport_short_name(req.return_origin_iata)
     ml = month_label(req.month)
     ocode, dcode = req.origin_iata.upper(), req.dest_iata.upper()
 
@@ -813,7 +1072,7 @@ async def research_flights(
         results = await _search(run, query, site)
         if results is None:
             return None
-        url = _first_allowlisted(results, run, wiki=False)
+        url = _first_allowlisted(results, run)
         if url is not None and not run.stop:
             await _fetch_and_parse(run, [url], kind="airline")
         return results
@@ -827,23 +1086,13 @@ async def research_flights(
     # 2-3. snippet-oriented queries
     await search_and_fetch(f"cheap flights {ocode} to {dcode}")
     await search_and_fetch(f"nonstop flights {ocode} {dcode} airlines")
-    # 4. Wikipedia airport pages (destination first, origin if the destination table does not list the origin)
-    for airport, partner in ((d, o), (o, d)):
-        if airport is o and run.wiki_listed_origin:
-            break
-        results = await _search(run, f"{airport.name} airlines and destinations", WIKIPEDIA_HOST)
-        if results:
-            wurl = _first_allowlisted(results, run, wiki=True)
-            if wurl:
-                await _fetch_and_parse(run, wiki_candidate_urls(wurl), kind="wiki", partner_city=partner.city)
-        if airport is d and run.wiki_listed_origin:
-            break
-    # 5-6. top carriers' own sites
+    # 4-5. top carriers' own sites
     for code in _top_carriers(run):
         a = fd.get_airline(code)
         if a is not None and a.domains:
             await search_and_fetch(f"{o.city} {d.city}", a.domains[0])
 
+    await _compute_floor(run)
     options, conf = _build_options(run, now)
     good = run.good_count()
     notes: list[str] = []

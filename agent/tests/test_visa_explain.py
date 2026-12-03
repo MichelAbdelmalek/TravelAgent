@@ -23,7 +23,8 @@ from .visa_v8_helpers import OFFICIAL, brief_for, kb_with_fresh_requirement, rea
 from .visa_v8_helpers import make_req as visa_req
 
 REPO = Path(__file__).resolve().parents[2]
-EXPECTED_ORDER = ["ITINERARY", "VISA_EXPLAIN", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]
+EXPECTED_ORDER = ["ITINERARY", "VISA_EXPLAIN", "DINING", "FLIGHTS_SUMMARY", "HOTELS", "SYNTH"]  # steps that call the LLM in these tests
+FULL_ORDER = [*EXPECTED_ORDER, "MENU_READ", "REVIEW_SUMMARY"]  # configured default (A6; A8 removed LEAN_TEXT)
 
 
 def visa_section(req=None) -> tuple[VisaSection, object]:
@@ -69,7 +70,7 @@ def test_facts_hold_no_urls_names_codes_or_free_text():
         assert secret not in text, secret
     assert len(f.doc_ids) <= visa_explain.MAX_FACT_DOCS and estimate_tokens(text) <= 700
     assert f.payload["travellers"] == {"age_6_11": 1, "age_26_plus": 1}
-    assert f.payload["requirement"] == ["VISA_REQUIRED"] and f.payload["dates"]["travel"] == "2027-05-01"
+    assert f.payload["requirement"] == ["VISA_REQUIRED"] and f.payload["dates"]["travel_start_date"] == "2027-05-01"
     assert all(len(d) == 3 for d in f.payload["documents"])  # [id, name, status] only
     order = ["REQUIRED", "LIKELY", "OPTIONAL", "VERIFY"]
     assert [d[2] for d in f.payload["documents"]] == sorted((d[2] for d in f.payload["documents"]), key=order.index)
@@ -179,6 +180,7 @@ async def test_valid_output_sets_the_ai_explanation_label_and_publishes_the_sect
     f = facts_for(section, req)
     rt = FakeRuntime({"VISA_EXPLAIN": good_text(f)})
     res, sections, published, original = await run_visa(settings, rt, req=req, **only_visa(settings))
+    published = [p for p in published if p[0] is Section.VISA]  # the transfer item (A8.8) publishes the itinerary too
     new = sections[Section.VISA]
     assert new is not original and new.content_origin is ContentOrigin.AI_DRAFT and new.explanation.startswith("Prepare your passport")
     assert res.ai_visa_explain and [(p[0], p[2].code) for p in published] == [(Section.VISA, "VISA_EXPLAIN_AI_WRITTEN")]
@@ -195,7 +197,7 @@ async def test_invalid_output_keeps_the_rule_text_and_adds_the_info_warning(sett
     rt = FakeRuntime({"VISA_EXPLAIN": bad})
     res, sections, published, original = await run_visa(settings, rt, **only_visa(settings))
     assert sections[Section.VISA] is original and original.content_origin is ContentOrigin.RULES
-    assert original.explanation and "document pack" in original.explanation and published == []
+    assert original.explanation and "document pack" in original.explanation and [p for p in published if p[0] is Section.VISA] == []
     w = next(x for x in res.warnings if x.code == "VISA_EXPLAIN_RULE_BASED")
     assert w.severity.value == "INFO" and not res.ai_visa_explain
 
@@ -242,11 +244,11 @@ async def test_step_is_not_in_the_list_means_no_call_and_no_warning(settings):
 
 
 def test_default_order_is_in_config_compose_and_env_example(settings):
-    assert settings.enrich_steps == EXPECTED_ORDER
-    want = ",".join(EXPECTED_ORDER)
+    assert settings.enrich_steps == FULL_ORDER
+    want = ",".join(FULL_ORDER)
     assert f"LLM_ENRICH_STEPS: ${{LLM_ENRICH_STEPS:-{want}}}" in (REPO / "docker-compose.yml").read_text()
     assert re.search(rf"^LLM_ENRICH_STEPS={want}\b", (REPO / ".env.example").read_text(), re.M)
-    assert enrich.KNOWN_STEPS == tuple(EXPECTED_ORDER[:1] + EXPECTED_ORDER[1:2] + EXPECTED_ORDER[2:])
+    assert enrich.KNOWN_STEPS == (*FULL_ORDER, "LEAN_TEXT")  # still known, not a default step (A8)
     assert "VISA_EXPLAIN_MAX_TOKENS" in (REPO / ".env.example").read_text() and settings.visa_explain_max_tokens == 300
 
 
@@ -386,3 +388,158 @@ async def test_job_with_an_invalid_ai_explanation_keeps_the_rule_text(settings, 
     _, result = await _job(settings, monkeypatch, llm, llm_enrich_steps="VISA_EXPLAIN")
     assert result.visa.content_origin is ContentOrigin.RULES and "document pack" in result.visa.explanation
     assert "VISA_EXPLAIN_RULE_BASED" in {w.code for w in result.overview.warnings}
+
+
+# ------------------------------------------------------------------ A9.10 role-bound dates
+
+
+def _dated_facts() -> visa_explain.ExplainFacts:
+    payload = {
+        "documents": [["schengen.passport", "Passport", "REQUIRED"]],
+        "dates": {"earliest_application_date": "2026-12-14", "recommended_book_appointment_by": "2027-04-02",
+                  "latest_application_date": "2027-05-10", "travel_start_date": "2027-06-14"},
+        "book_by_passed": False,
+    }
+    return visa_explain.ExplainFacts(payload, json.dumps(payload), frozenset({"schengen.passport"}), "passport", {"schengen.passport": "Passport"})
+
+
+def _check(summary):
+    return visa_explain.validate(json.dumps({"summary": summary, "priority_ids": []}), _dated_facts(), kb=None)
+
+
+def test_visa_dates_role_keys():
+    section, req = visa_section()
+    f = facts_for(section, req)
+    allowed = {"earliest_application_date", "recommended_book_appointment_by", "latest_application_date", "travel_start_date"}
+    assert set(f.payload["dates"]) <= allowed and "travel_start_date" in f.payload["dates"]
+    assert "book_appointment" not in f.payload["dates"] and isinstance(f.payload["book_by_passed"], bool)
+
+
+def test_bookable_from_book_date_rejected():
+    r = _check("The visa appointment is bookable from 2027-04-02, with the earliest date being 2026-12-14. Bring your passport.")
+    assert not r.ok and r.reason == "DATE_ROLE"
+
+
+def test_book_by_date_accepted():
+    r = _check("Book your appointment by 2027-04-02; you can apply from 2026-12-14. Bring your passport.")
+    assert r.ok, r.reason
+
+
+def test_earliest_date_after_by_rejected():
+    assert _check("Apply by 2026-12-14 at the latest and bring your passport to the appointment.").reason == "DATE_ROLE"
+
+
+def test_written_month_date_rejected():
+    assert _check("Book your appointment by 2 April 2027 and bring your passport along.").reason == "DATE_ROLE"
+    assert _check("Book your appointment by Apr 2, 2027 and bring your passport along.").reason == "DATE_ROLE"
+
+
+# ------------------------------------------------------------------ A10.3 outcome classes
+
+
+def _one_day_itin(call) -> str:
+    """Valid JSON, but only day 1 of the asked days has items: the 70% rule rejects the step (content, not parse)."""
+    return json.dumps({"days": [{"day": 1, "theme": "t", "items": [
+        {"time": "MORNING", "title": "Walk one", "place": "Place 1-1", "note": "A visit."},
+        {"time": "AFTERNOON", "title": "Walk two", "place": "Place 1-2", "note": "A visit."}]}], "transport_tips": []})
+
+
+async def test_visa_reject_then_itinerary_reject_dining_runs(settings, caplog):
+    bad_visa = json.dumps({"summary": "Visit https://evil.test now for all the details of the pack.", "priority_ids": []})
+    rt = FakeRuntime({"ITINERARY": _one_day_itin, "VISA_EXPLAIN": bad_visa, "DINING": good_scripts()["DINING"]})
+    res, *_ = await run_visa(settings, rt, llm_enrich_steps="ITINERARY,VISA_EXPLAIN,DINING", llm_phase_cutoff_s=1e9)
+    assert "DINING" in rt.steps and "DINING" in res.steps_run
+    assert res.model_unreliable is False
+
+
+async def test_two_invalid_json_unreliable_and_logged_with_reason(settings, caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING)
+    rt = FakeRuntime({"ITINERARY": "garbage", "VISA_EXPLAIN": "garbage", "DINING": "garbage"})
+    res, *_ = await run_visa(settings, rt, llm_enrich_steps="ITINERARY,VISA_EXPLAIN,DINING", llm_phase_cutoff_s=1e9)
+    assert res.model_unreliable
+    rec = next(r for r in caplog.records if r.getMessage() == "model_unreliable")
+    assert rec.step == "VISA_EXPLAIN" and rec.reason == "NOT_JSON"
+
+
+async def test_reject_does_not_reset_streak(settings):
+    bad_visa = json.dumps({"summary": "Visit https://evil.test now for all the details of the pack.", "priority_ids": []})
+    rt = FakeRuntime({"ITINERARY": "garbage", "VISA_EXPLAIN": bad_visa, "DINING": "garbage", "HOTELS": good_scripts()["HOTELS"]})
+    res, *_ = await run_visa(settings, rt, llm_enrich_steps="ITINERARY,VISA_EXPLAIN,DINING,HOTELS", llm_phase_cutoff_s=1e9)
+    assert res.model_unreliable and "HOTELS" not in rt.steps  # INVALID, REJECTED, INVALID
+
+
+# ------------------------------------------------------------------ A12.1: no internal document id in the text
+
+
+def _hand_facts() -> visa_explain.ExplainFacts:
+    id_names = {
+        "de.form": "Schengen visa application form (Germany)",
+        "de.passport_rules": "Passport conditions (Germany)",
+        "schengen.fee_under6": "Visa fee for children under 6",
+        "nl.form": "Completed and signed application form",
+    }
+    payload = {
+        "document_count": 4,
+        "documents": [[i, n[:45], "REQUIRED"] for i, n in id_names.items()],
+    }
+    return visa_explain.ExplainFacts(
+        payload, json.dumps(payload), frozenset(id_names), visa_explain.fold(" ".join(id_names.values())), id_names
+    )
+
+
+def _v(summary: str, facts=None):
+    return visa_explain.validate(json.dumps({"summary": summary, "priority_ids": []}), facts or _hand_facts(), kb=None)
+
+
+def test_two_letter_ids_replaced():
+    r = _v("Prepare de.form and de.passport_rules before you book the appointment.")
+    assert r.ok, r.reason
+    assert "Schengen visa application form (Germany)" in r.summary and "Passport conditions (Germany)" in r.summary
+    assert visa_explain._ID_RE.search(r.summary) is None
+
+
+def test_underscore_stripped_id_replaced():
+    r = _v("Bring de.passportrules and the form to the centre.")
+    assert r.ok, r.reason
+    assert "Passport conditions (Germany)" in r.summary
+
+
+def test_markdown_wrapped_id_replaced():
+    r = _v("Bring **de.passport_rules** first, then the form.")
+    assert r.ok, r.reason
+    assert "Passport conditions (Germany)" in r.summary
+
+
+def test_digit_id_replaced():
+    r = _v("Children need schengen.fee_under6 paid at the centre.")
+    assert r.ok, r.reason
+    assert "Visa fee for children under 6" in r.summary
+
+
+def test_capitalised_id_replaced():
+    r = _v("De.form must be signed by hand before the appointment.")
+    assert r.ok, r.reason
+    assert "Schengen visa application form (Germany)" in r.summary
+
+
+def test_unknown_two_letter_id_rejected():
+    r = _v("Bring xx.made_up and the passport to the centre.")
+    assert not r.ok and r.reason == "DOC_ID"
+
+
+def test_name_then_id_not_doubled():
+    r = _v("Fill in the application form (de.form) and sign it by hand.")
+    assert r.ok, r.reason
+    assert "the Schengen visa application form (Germany) and sign" in r.summary
+    assert "form (Schengen" not in r.summary
+    r2 = _v("Bring the application form (nl.form) to the centre.")
+    assert r2.ok, r2.reason
+    assert "Bring the Completed and signed application form to the centre." in r2.summary
+
+
+def test_collapse_echo_leaves_unrelated_parentheses():
+    name = "Passport conditions (Germany)"
+    text = "Check the fee table (Passport conditions (Germany)) today."
+    assert visa_explain._collapse_echo(text, name) == text

@@ -14,7 +14,7 @@ Items that need user approval before implementation are marked **[APPROVAL]** an
 1. A job on Docker CPU finishes in **6 minutes or less at p50 and 15 minutes at most**, and always returns a useful plan: every section filled and every link valid.
 2. Flights tab shows three picks (**Cheapest**, **Best value**, **Most comfortable**), a comparison table, links to all 7 engines and to the airlines' official sites.
 3. Comfort and value are scored **deterministically** from stops, layover length, overnight layovers, red-eyes, total duration, bags and price. The weights can be set through env.
-4. Free price research: SearXNG snippets, plus robots-allowed official airline pages and Wikipedia route tables. Every price carries its source URL, a timestamp and an "unverified" label.
+4. Free price research: SearXNG snippets, plus robots-allowed official airline pages (Wikipedia is NOT used; user decision 2026-12-02). Every price carries its source URL, a timestamp and an "unverified" label.
 
 **Non-goals**
 - No scraping of OTAs or metasearch sites (Skyscanner, Kayak, Momondo, Cheapflights, Expedia, Kiwi, Google Flights). They get deep links only, never fetched.
@@ -252,17 +252,17 @@ In order, stopping early when there are at least 6 non-outlier observations:
 1. `"{origin_city} to {dest_city} flights {Month YYYY}"`
 2. `"cheap flights {ORIG} to {DEST}"`
 3. `"nonstop flights {ORIG} {DEST} airlines"`
-4. `"{dest_airport_name} airlines and destinations"` with `site=en.wikipedia.org`. Also run it for the origin airport if the destination table does not list the origin.
-5-6. For the top 2 carriers found in steps 3-4: `"{origin_city} {dest_city}"` with `site={airline_domain}`.
+4. (Removed 2026-12-02: the Wikipedia airport-page step. Wikipedia is not used.)
+5-6. For the top 2 carriers found in steps 2-3: `"{origin_city} {dest_city}"` with `site={airline_domain}`.
 For open-jaw, step 1 is repeated for the return leg (it counts toward the cap).
 
 Queries contain only city names, IATA codes and the month. They never contain traveler counts, ages, names or nationality.
 
 ### A2.5.4 What may be fetched (new `FetchPolicy(mode="allowlist")`) **[APPROVAL]**
-- **Allowed:** official airline domains from `airlines.yaml`, and `en.wikipedia.org` (REST `/api/rest_v1/page/html/{title}`).
+- **Allowed:** official airline domains from `airlines.yaml`, and nothing else (Wikipedia is NOT used).
 - **Never fetched:** OTA, metasearch or Google domains. Their numbers come only from the search-engine snippets SearXNG already returns.
 - **robots.txt is respected:** fetched through `safe_request`, parsed with `urllib.robotparser`, and cached for 24 h per host. If robots.txt is disallowed or missing with an error status, skip the host.
-- **Honest identification:** `User-Agent: TravelAgent/1.1 (self-hosted research bot; +robots-compliant)`, the same for all fetches, with no browser impersonation. **[APPROVAL]** (Wikipedia asks for contact info, but the privacy rules say to keep it generic. See Open questions.)
+- **Honest identification:** `User-Agent: TravelAgent/1.1 (self-hosted research bot; +robots-compliant)`, the same for all fetches, with no browser impersonation. **[APPROVAL]** (Generic UA, no contact info.)
 - **Bot challenge or block:** on HTTP 403/429/503, a `Retry-After`, or a body containing a challenge marker (`cf-chl`, `captcha`, `px-captcha`, `datadome`), stop for that host for 1 h (an in-memory circuit breaker). Never retry around it.
 - Caps: `FLIGHT_RESEARCH_MAX_FETCHES=4` per job, 1 concurrent request per host, at least 2 s between requests to the same host, a 15 s timeout per fetch, and a **45 s overall research deadline**.
 - Every fetch goes through `netguard.safe_request` with the same SSRF protections (public IP only, pinned IP, redirects re-validated, 2 MB cap, content-type allowlist). A new internal `WebToolkit.fetch_raw(url, policy)` returns the bytes and final URL. It is not exposed to any LLM.
@@ -275,7 +275,7 @@ Queries contain only city names, IATA codes and the month. They never contain tr
 5. **Sanity filter** (`outlier=true`, kept for transparency, never picked): converted per-person economy round-trip outside `[0.02, 1.2] USD/km × distance × 2`. Cabin multipliers are PE ×1.8, J ×4, F ×6. Also flagged: values more than 3× the median of the job's observations.
 
 ### A2.5.6 Building candidate options (at most 8)
-- One NONSTOP strategy per carrier with nonstop evidence (a Wikipedia destination table or a "nonstop" snippet naming the carrier): `stops=0`, duration = `nonstop_estimate` (estimated).
+- One NONSTOP strategy per carrier with nonstop evidence (a "nonstop" snippet naming the carrier (no Wikipedia table)): `stops=0`, duration = `nonstop_estimate` (estimated).
 - One ONE_STOP strategy per hub carrier seen in the results whose hub is neither endpoint (for example QR via DOH, TK via IST): `stops=1`, duration = estimate(origin→hub) + estimate(hub→dest) + 120 min, estimated, with layover and red-eye unknown.
 - Plus "Any airline (lowest seen)" if there are unattributed observations.
 - Prices: 1 observation gives `OBSERVED_UNVERIFIED`. Two or more give `ESTIMATED_RANGE` (low = min, high = p75, price = median).
@@ -309,7 +309,7 @@ Queries contain only city names, IATA codes and the month. They never contain tr
 6. **"Compare on all engines"** grid: all 7 engines from `search_links` (Google Flights, Skyscanner, Kayak, Momondo, Cheapflights, Expedia, Kiwi.com).
 7. **"Check airlines directly"**: `airline_links`, labelled "Official site, check fare and bag rules".
 8. **Disclaimer** (fixed text): "Prices come from public web pages and search snippets. They are not live quotes and may be outdated or wrong. Confirm on the airline or booking site."
-9. **Route facts footer:** distance, estimated non-stop time, and "Route info: Wikipedia (CC BY-SA 4.0)" when it was used.
+9. **Route facts footer:** distance, estimated non-stop time, (no Wikipedia attribution: Wikipedia is not used).
 10. `MarkdownExporter`: the picks, the table, and an unverified marker on every price.
 
 ---
@@ -342,8 +342,8 @@ Queries contain only city names, IATA codes and the month. They never contain tr
 | Sev | Risk | Mitigation |
 |---|---|---|
 | HIGH | **Fake or SEO-spam low prices** mislead users or the budget | Always "Unverified" with source and time; outlier filter; MEDIUM confidence at most, and only on official airline domains; never `QUOTED`; budget basis `ESTIMATED`; disclaimer. |
-| HIGH | **ToS or legal exposure from scraping** | No OTA or metasearch fetches; robots.txt honoured; honest UA; circuit breaker on 403/429/challenges; low caps and per-host spacing; no bot-detection bypass. Wikipedia content is attributed (CC BY-SA). |
-| HIGH | **SSRF via new fetch paths** (robots.txt, `fetch_raw`, Wikipedia) | All go through `netguard.safe_request` with the existing guard, IP pinning, redirect re-validation and size and type caps. The allowlist is enforced in `url_check` on every hop. URLs are never chosen by the LLM. |
+| HIGH | **ToS or legal exposure from scraping** | No OTA or metasearch fetches; robots.txt honoured; honest UA; circuit breaker on 403/429/challenges; low caps and per-host spacing; no bot-detection bypass. Wikipedia is not used. |
+| HIGH | **SSRF via new fetch paths** (robots.txt, `fetch_raw`) | All go through `netguard.safe_request` with the existing guard, IP pinning, redirect re-validation and size and type caps. The allowlist is enforced in `url_check` on every hop. URLs are never chosen by the LLM. |
 | MEDIUM | **Parser DoS** (huge JSON-LD, nested JSON, regex backtracking) | 2 MB body cap; 100 KB per block, at most 20 blocks, depth ≤20; linear regexes on bounded input; `asyncio.to_thread` with the 45 s deadline. |
 | MEDIUM | **Stored XSS via `context`, carrier names or titles** | All plain-text fields go through `th:text`; carrier codes are regex-validated; URLs only through `LinkHelper`; malicious contract example plus a Java test. |
 | MEDIUM | **Prompt injection into FLIGHTS_SUMMARY or SYNTH** through page text | The LLM never sees fetched page text in hybrid mode, only numbers, codes and server-generated reason strings. Its output is length-capped, URLs are stripped by provenance, and it is rendered escaped. |
@@ -352,13 +352,13 @@ Queries contain only city names, IATA codes and the month. They never contain tr
 | LOW | **Resource exhaustion on the CPU host** | `MAX_CONCURRENT_JOBS=1`, `OLLAMA_MEM_LIMIT=6g`, deadline scheduler, job timeout 900 s. |
 | INFO | **Model supply chain** | Pin Ollama model tags (and digests where possible) in `.env`; `make pull-models` checks they exist. |
 
-The HMAC, visa allowlist, provenance (agent and web), PII rules and port exposure are unchanged. The agent's egress gains airline domains and Wikipedia through the existing `egress` network. No new container, port or network.
+The HMAC, visa allowlist, provenance (agent and web), PII rules and port exposure are unchanged. The agent's egress gains airline domains (no Wikipedia) through the existing `egress` network. No new container, port or network.
 
 ### Decisions needing user approval
 1. **`PIPELINE_MODE=hybrid` as the default.** On CPU, specialists stop being LLM agents and the LLM writes only the summary texts. A1's agentic flow stays available.
 2. **Job status semantics.** In hybrid mode, deterministic sections are `OK` and a job without the AI summary can be `SUCCEEDED`, not `PARTIAL`.
 3. **Default model `qwen3:4b`** (or `qwen3:1.7b` if the T1 bench says so), `OLLAMA_CONTEXT_LENGTH=4096`, `OLLAMA_MEM_LIMIT=6g`, `MAX_CONCURRENT_JOBS=1`, `JOB_TIMEOUT_SECONDS=900`.
-4. **New outbound fetch scope.** Official airline domains and `en.wikipedia.org` (robots-compliant, allowlist-enforced). Until now `web_fetch` was used for visa sources and open fetches by the LLM.
+4. **New outbound fetch scope.** Official airline domains only, no Wikipedia (robots-compliant, allowlist-enforced). Until now `web_fetch` was used for visa sources and open fetches by the LLM.
 5. **The User-Agent string**, which identifies the bot honestly without personal contact info.
 6. **Showing unverified prices at all.** The alternative is showing only ranges, or only links.
 7. **The budget uses unverified research prices** as `ESTIMATED`.
@@ -399,7 +399,7 @@ Each task ends with `make test-py` (and `make test-java` for Java tasks) green, 
 ## A2.10 Open questions
 1. Can Docker Desktop be given more CPUs (all 8 M2 cores) and about 10-12 GiB RAM? Speed scales almost linearly with cores. The defaults above assume the current 9.7 GiB.
 2. Is `qwen3:1.7b` summary quality acceptable if `qwen3:4b` misses the 240 s budget, or should SYNTH be dropped on CPU entirely (`LLM_ENRICH_STEPS=`)?
-3. Wikipedia's API etiquette asks for a contact address in the User-Agent. Should a generic project URL be used, or should Wikipedia be skipped and only the "nonstop" snippets relied on?
+3. (Resolved 2026-12-02: Wikipedia is skipped; only "nonstop" snippets are relied on.)
 4. Should unverified prices be shown as single figures, or always as ranges ("from X")?
 5. Which ~60 carriers belong in `airlines.yaml` first? Suggestion: the top carriers on the user's typical routes (Middle East, Europe). Who verifies the domains?
 6. Delete or keep the disabled Amadeus code?

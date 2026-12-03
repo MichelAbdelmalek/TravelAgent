@@ -89,6 +89,9 @@ async def test_already_over_stays_over_when_incomplete():
 
 async def test_partial_multi_city_marks_category_not_estimated():
     req = make_req(amount=Decimal(9000))
+    # a 3-star preference pins the MID tier (a budget this large would otherwise derive HIGH, A7.1)
+    acc = req.preferences.accommodation.model_copy(update={"min_stars": 3, "max_stars": 3})
+    req = req.model_copy(update={"preferences": req.preferences.model_copy(update={"accommodation": acc})})
     brief = make_brief(req, cities=("Paris", "Nowhere"))
     brief = brief.model_copy(update={"city_plan": [brief.city_plan[0], brief.city_plan[1].model_copy(update={"country": "ZZ"})]})
     b = await BudgetCalculator(FakeFx()).compute(req, brief, flights=priced_flights())
@@ -130,7 +133,7 @@ async def test_out_of_scope_categories_are_not_required():
 
 
 async def test_conversion_applies_to_table_lines_and_currency_mix_wins():
-    req = make_req(amount=Decimal(5000), currency="EUR")
+    req = make_req(amount=Decimal(8000), currency="EUR")  # A8: MID only when the ground budget fits a MID day
     b = await BudgetCalculator(FakeFx(0.5)).compute(req, make_brief(req), flights=None)
     assert next(ln for ln in b.lines if ln.category == BudgetItem.ACCOMMODATION).amount == Money(amount=Decimal("800.00"), currency="EUR")
     b2 = await BudgetCalculator(FakeFx(None)).compute(req, make_brief(req), flights=None)

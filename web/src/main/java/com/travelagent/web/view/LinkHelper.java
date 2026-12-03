@@ -31,7 +31,31 @@ public class LinkHelper {
     public List<LinkView> verify(List<Link> links) {
         return policy.toViews(links, false).stream()
                 .map(v -> new LinkView(v.url(), AiLabels.verifyLabel(v.kind(), v.label()), v.domain(), v.trust(),
-                        v.kind(), v.official(), v.warning(), v.unverified()))
+                        v.kind(), v.official(), v.warning(), v.unverified(), v.checkLabel()))
+                .toList();
+    }
+
+    /** The OpenStreetMap page of a verified place, labelled by us (the agent's label is not used). */
+    public LinkView osm(PlanResult.PlaceVerification v) {
+        if (v == null || v.osmLink() == null) {
+            return null;
+        }
+        Link l = v.osmLink();
+        return policy.toView(new Link(l.url(), "View on OpenStreetMap", "INFO", l.domain(), l.trust(), l.fromTool(),
+                l.verified(), l.checkStatus()), false).orElse(null);
+    }
+
+    /** Fixed attribution link shown next to "(c) OpenStreetMap contributors (ODbL)". */
+    public LinkView osmCopyright() {
+        return policy.toView(new Link("https://www.openstreetmap.org/copyright", "OpenStreetMap copyright", "INFO",
+                "www.openstreetmap.org", "UNKNOWN", true, true), false).orElse(null);
+    }
+
+    /** "Read reviews on example.com": label built from the validated host, never from agent text. */
+    public List<LinkView> reviewLinks(List<Link> links) {
+        return policy.toViews(links, false).stream()
+                .map(v -> new LinkView(v.url(), "Read reviews on " + v.domain(), v.domain(), v.trust(), v.kind(),
+                        v.official(), v.warning(), v.unverified(), v.checkLabel()))
                 .toList();
     }
 

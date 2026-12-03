@@ -58,7 +58,7 @@ def _walk(node: Any, defs: dict[str, Any], stack: tuple[str, ...], in_properties
                 out["required"] = [r for r in out["required"] if r not in hidden]
     if not in_properties:
         props = out.get("properties")
-        if isinstance(props, dict) and "url" in props and ({"trust", "from_tool", "verified"} & props.keys()
+        if isinstance(props, dict) and "url" in props and ({"trust", "from_tool", "verified", "check_status"} & props.keys()
                                                             or "accessed_at" in props):
             for f in SERVER_ONLY_LINK_FIELDS:
                 props.pop(f, None)

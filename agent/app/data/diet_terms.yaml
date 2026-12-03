@@ -87,3 +87,97 @@ tags:
 
 # Tags with no (or only a partial) machine check. They get the fixed note "Not checked automatically; confirm with the restaurant."
 unchecked_tags: [KOSHER, DIABETIC, LOW_SODIUM, OTHER]
+
+# ---------------------------------------------------------------------------------------------------------------------
+# A8.6 (cycle 2), 2026-12-02. This file is now pinned in CHECKSUMS; a mismatch rejects the whole AI dining tab (fail closed).
+#
+# over_restriction: wording that claims MORE than a vegetarian diet (dairy-free, no animal products, vegan only ...). It is
+# dropped from AI text when VEGETARIAN is chosen and neither VEGAN nor LACTOSE_FREE is. Multi-token match on folded text.
+# curated: AI (Claude), 2026-12-02, NOT reviewed by a person. Source: the cycle 2 review's failing sentences.
+over_restriction:
+  VEGETARIAN:
+    - dairy-free
+    - dairy free
+    - no animal products
+    - free of animal products
+    - without dairy
+    - vegan only
+    - vegan-only
+    - plant-based only
+    - no eggs
+
+# phrases: short diet phrases per destination language and diet tag, [phrase, English translation]. They replace the model's
+# own phrases (the model is never asked for them). A language or tag without rows shows nothing.
+# curated: AI (Claude), 2026-12-02, NOT reviewed by a person and NOT checked against an official language resource:
+# a native speaker should confirm each row before it is relied on. The UI still tells people to ask the restaurant.
+language_names: {de: German, fr: French, es: Spanish, it: Italian, nl: Dutch, pt: Portuguese, ar: Arabic, tr: Turkish}
+phrases:
+  de:
+    VEGETARIAN:
+      - ["Ich esse kein Fleisch und keinen Fisch.", "I do not eat meat or fish."]
+      - ["Ist da Fleisch oder Speck drin?", "Is there meat or bacon in it?"]
+    VEGAN:
+      - ["Ich esse keine tierischen Produkte, auch keine Milch und keine Eier.", "I do not eat animal products, including milk and eggs."]
+      - ["Ist das vegan?", "Is this vegan?"]
+  fr:
+    VEGETARIAN:
+      - ["Je suis végétarien(ne) : ni viande ni poisson.", "I am vegetarian: no meat or fish."]
+      - ["Y a-t-il de la viande ou du lard dedans ?", "Is there meat or bacon in it?"]
+    VEGAN:
+      - ["Je suis végétalien(ne) : aucun produit d'origine animale.", "I am vegan: no animal products."]
+      - ["Est-ce que c'est végétalien ?", "Is this vegan?"]
+  es:
+    VEGETARIAN:
+      - ["No como carne ni pescado.", "I do not eat meat or fish."]
+      - ["¿Lleva carne o jamón?", "Does it contain meat or ham?"]
+    VEGAN:
+      - ["No como productos de origen animal, ni leche ni huevos.", "I do not eat animal products, nor milk or eggs."]
+      - ["¿Es vegano?", "Is it vegan?"]
+  it:
+    VEGETARIAN:
+      - ["Non mangio carne né pesce.", "I do not eat meat or fish."]
+      - ["C'è carne o pancetta?", "Is there meat or pancetta in it?"]
+    VEGAN:
+      - ["Non mangio prodotti di origine animale, né latte né uova.", "I do not eat animal products, nor milk or eggs."]
+      - ["È vegano?", "Is it vegan?"]
+  nl:
+    VEGETARIAN:
+      - ["Ik eet geen vlees en geen vis.", "I do not eat meat or fish."]
+      - ["Zit er vlees of spek in?", "Is there meat or bacon in it?"]
+    VEGAN:
+      - ["Ik eet geen dierlijke producten, ook geen melk of eieren.", "I do not eat animal products, including milk or eggs."]
+      - ["Is dit veganistisch?", "Is this vegan?"]
+  pt:
+    VEGETARIAN:
+      - ["Não como carne nem peixe.", "I do not eat meat or fish."]
+      - ["Tem carne ou presunto?", "Does it have meat or ham?"]
+    VEGAN:
+      - ["Não como produtos de origem animal, nem leite nem ovos.", "I do not eat animal products, nor milk or eggs."]
+      - ["É vegano?", "Is it vegan?"]
+  ar:
+    VEGETARIAN:
+      - ["أنا نباتي ولا آكل اللحم أو السمك.", "I am vegetarian and do not eat meat or fish."]
+      - ["هل يحتوي على لحم؟", "Does it contain meat?"]
+    VEGAN:
+      - ["أنا نباتي صرف ولا آكل أي منتجات حيوانية.", "I am vegan and eat no animal products."]
+      - ["هل هذا الطبق نباتي بالكامل؟", "Is this dish fully plant-based?"]
+  tr:
+    VEGETARIAN:
+      - ["Et ve balık yemiyorum.", "I do not eat meat or fish."]
+      - ["İçinde et var mı?", "Is there meat in it?"]
+    VEGAN:
+      - ["Hayvansal ürün yemiyorum; süt ve yumurta da yemiyorum.", "I do not eat animal products; no milk or eggs either."]
+      - ["Bu vegan mı?", "Is this vegan?"]
+
+# generic_name_words: an AI restaurant name made ONLY of these words (plus its own city and area, after splitting CamelCase)
+# is a generic invention ("Vegetarian Bistro at Mitte", "Green Garden Bistro") and is dropped. Real names keep a distinctive word.
+# curated: AI (Claude), 2026-12-03, NOT reviewed by a person.
+generic_name_words:
+  [bistro, cafe, restaurant, kitchen, garden, green, eco, veggie, vegetarian, vegan, organic, house, corner, place, bar,
+   grill, deli, the, at, in, of, and, und, et, y, e, en, la, le, el, il, der, die, das, alte, alter, altes, old, new, neue,
+   fresh, natural, pure, plant, plants, based, food, foods, eatery, tavern, pub, stube, haus, garten, kuche, cucina,
+   berliner, munchner, wiener, parisien, parisian, hamburger, kolner, roman, romano, milanese, madrileno, barcelones,
+   amsterdamse, dutch, german, french, italian, spanish, bavarian, bavaria, bayern, central, city, town, market, street,
+   mitte, center, centre, downtown, old-town, altstadt, station, bahnhof, vegetarisch, vegetarien, vegano, vegetariano,
+   biergarten, bierhalle, bierkeller, wirtshaus, gasthaus, gasthof, brauhaus, kneipe, imbiss, beer, brewery, hall, vegane,
+   veganer, vegetarische, vegetarischer, vegetarier, veganistisch, eetcafe]

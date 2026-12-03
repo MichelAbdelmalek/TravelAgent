@@ -52,7 +52,8 @@ class Settings(BaseSettings):
     pipeline_mode: PipelineMode = PipelineMode.HYBRID
     # Ordered, comma separated. Tab steps (ITINERARY, DINING, HOTELS) are written by the LLM in hybrid mode (A2.11).
     # VISA_EXPLAIN (A3.5, on by default by user decision) writes the short 'your document pack' text of the visa tab.
-    llm_enrich_steps: str = "ITINERARY,VISA_EXPLAIN,DINING,SYNTH,FLIGHTS_SUMMARY,HOTELS"
+    # SYNTH runs after HOTELS (A7 decision) so the AI overview sees the final budget. LEAN_TEXT (A7) is known but NOT a default step since A8 (user decision: the lean intro is a fixed template).
+    llm_enrich_steps: str = "ITINERARY,VISA_EXPLAIN,DINING,FLIGHTS_SUMMARY,HOTELS,SYNTH,MENU_READ,REVIEW_SUMMARY"
     synth_max_tokens: int = 450
     visa_explain_max_tokens: int = Field(default=300, ge=40, le=400)
     flights_summary_max_tokens: int = 160
@@ -131,7 +132,7 @@ class Settings(BaseSettings):
     flight_pen_unknown_redeye: float = 2.0
     flight_pen_unknown_bags: float = 2.5
 
-    # ---- flight price research (A2.5). Official airline domains + en.wikipedia.org only, robots.txt honoured.
+    # ---- flight price research (A2.5). Official airline domains only (no Wikipedia), robots.txt honoured.
     flight_research_enabled: bool = True
     flight_research_max_searches: int = Field(default=6, ge=0, le=10)
     flight_research_max_fetches: int = Field(default=4, ge=0, le=8)
@@ -151,6 +152,110 @@ class Settings(BaseSettings):
     visa_source_cache_ttl: int = Field(default=0, ge=0)  # 0 = live on every request (no cross-job cache); >0 caches extracted items only
     visa_provider_fetch: bool = False  # VFS/TLScontact/BLS pages are never fetched unless a maintainer enables this
     visa_research_deadline_s: float = Field(default=30.0, ge=1.0, le=90.0)  # overall visa research deadline
+
+    # ---- entry-type research (PLAN_AMENDMENT_RESEARCH A6.2; Wikipedia/Wikivoyage NOT used, A6.D).
+    # Official-domain search + rule extraction + an optional LLM fallback that reads short windows of fetched text.
+    entry_research_enabled: bool = True
+    entry_research_llm: bool = True  # false -> deterministic extraction only (no fetched text reaches a prompt)
+    entry_research_max_pairs: int = Field(default=3, ge=0, le=6)
+    entry_research_max_searches: int = Field(default=3, ge=0, le=6)
+    entry_research_max_fetches: int = Field(default=3, ge=0, le=4)
+    entry_research_deadline_s: float = Field(default=20.0, ge=1.0, le=60.0)
+    entry_research_llm_timeout_s: float = Field(default=25.0, ge=5.0, le=60.0)
+    entry_research_cache_ttl: int = Field(default=604800, ge=0)
+    visa_draft_confirm_enabled: bool = True
+
+    # ---- place verification (A6.5): public Nominatim + Overpass (OpenStreetMap), own websites. No LLM.
+    place_verify_enabled: bool = True
+    place_verify_deadline_s: float = Field(default=40.0, ge=5.0, le=120.0)
+    place_verify_max_places: int = Field(default=30, ge=0, le=60)
+    place_verify_max_nominatim: int = Field(default=12, ge=0, le=40)
+    place_verify_max_site_fetches: int = Field(default=6, ge=0, le=20)
+    place_verify_cache_ttl: int = Field(default=2592000, ge=0)
+    place_verify_nominatim_url: str = "https://nominatim.openstreetmap.org"
+    place_verify_overpass_url: str = "https://overpass-api.de/api/interpreter"
+    # Comma separated hostnames of a self-hosted Nominatim/Overpass (explicit opt-in; nothing else is accepted
+    # besides the hosts listed under secondary_sources in official_domains.yaml).
+    place_verify_self_hosts: str = ""
+    place_verify_user_agent: str = "TravelAgentBot/1.0 (+self-hosted trip planner)"
+
+    # ---- dining depth (A6.5b): menu from the restaurant's own site, sourced review points, meal slots.
+    dining_deep_enabled: bool = True
+    dining_deep_max_restaurants: int = Field(default=6, ge=0, le=12)
+    dining_deep_deadline_s: float = Field(default=90.0, ge=10.0, le=240.0)
+    dining_deep_per_restaurant_s: float = Field(default=25.0, ge=5.0, le=60.0)
+    dining_deep_llm_max_calls: int = Field(default=4, ge=0, le=12)  # 0 = deterministic only
+    dining_menu_max_bytes: int = Field(default=600_000, ge=10_000, le=1_000_000)
+    dining_review_max_searches: int = Field(default=2, ge=0, le=3)
+    dining_review_max_page_fetches: int = Field(default=2, ge=0, le=3)
+    dining_max_walk_min: int = Field(default=20, ge=5, le=45)
+    dining_walk_kmh: float = Field(default=4.8, ge=2.0, le=7.0)
+    dining_detour_factor: float = Field(default=1.3, ge=1.0, le=2.5)
+
+    # ---- lean plan (A7.2). A rebuilt low-cost variant of the whole trip; deterministic, dates never change.
+    lean_plan_enabled: bool = True
+    # OVER = only when the budget does not fit; OVER_OR_WITHIN = also when spend is above 90% of the budget (user decision).
+    lean_plan_trigger: Literal["OVER", "OVER_OR_WITHIN"] = "OVER_OR_WITHIN"
+    lean_max_paid_per_day: int = Field(default=1, ge=0, le=3)
+    lean_max_daytrip_days: int = Field(default=2, ge=0, le=5)
+    lean_cluster_km: int = Field(default=10, ge=2, le=50)
+    lean_min_nights: int = Field(default=2, ge=1, le=7)
+    lean_activity_factor: float = Field(default=0.5, ge=0.0, le=1.0)
+    lean_peak_factor: float = Field(default=1.15, ge=1.0, le=1.6)
+    lean_text_max_tokens: int = Field(default=90, ge=40, le=160)
+
+    # ---- nearby day-trip candidates (A7.5). Effective only when PLACE_VERIFY_ENABLED=true (same OSM approval).
+    nearby_candidates_enabled: bool = True
+    nearby_radius_km: int = Field(default=40, ge=5, le=80)
+    nearby_max_candidates: int = Field(default=8, ge=0, le=12)
+    nearby_deadline_s: float = Field(default=15.0, ge=3.0, le=40.0)
+
+    # ---- visa deadlines (A7.7) and flight evidence (A7.3)
+    visa_appointment_lead_days: int = Field(default=21, ge=0, le=90)
+    flight_stale_phrase_days: int = Field(default=45, ge=7, le=120)
+
+    # ---- cycle 2 (A8)
+    budget_tier_mid_min_ratio: float = Field(default=1.0, ge=0.6, le=1.3)  # ground budget / MID ground cost; below = LOW
+    hotels_tokens_per_city: int = Field(default=150, ge=90, le=220)
+    place_verify_elsewhere_check: bool = True  # name-only Nominatim query: a hotel/restaurant only found elsewhere is dropped
+    nearby_min_km: int = Field(default=12, ge=5, le=40)
+    nearby_daytrip_min_nights: int = Field(default=3, ge=2, le=14)
+    rail_detour_factor: float = Field(default=1.25, ge=1.0, le=1.6)
+    rail_max_km: int = Field(default=900, ge=300, le=1500)
+    intercity_enabled: bool = True
+    lean_free_osm_classes: str = (
+        "leisure=park,leisure=garden,historic=memorial,historic=monument,tourism=viewpoint,place=square,highway=pedestrian"
+    )
+    # Map-based vegetarian/vegan restaurant list (OpenStreetMap via Overpass; same approval as PLACE_VERIFY_ENABLED).
+    veg_osm_enabled: bool = True
+    veg_osm_max_per_city: int = Field(default=8, ge=0, le=15)
+    veg_osm_radius_km: int = Field(default=4, ge=1, le=15)
+    veg_osm_deadline_s: float = Field(default=15.0, ge=3.0, le=40.0)
+
+    # ---- cycle 3 (A9). OSM transient handling, per-section place-check time, hotel mode, nearby notability filter.
+    osm_breaker_transient_s: float = Field(default=120.0, ge=30.0, le=600.0)  # breaker TTL for 502/504 (429/503 keep 900 s)
+    osm_retry_backoff_s: float = Field(default=8.0, ge=5.0, le=30.0)
+    osm_retry_after_max_s: float = Field(default=30.0, ge=10.0, le=60.0)
+    place_verify_itinerary_s: float = Field(default=20.0, ge=5.0, le=60.0)
+    place_verify_dining_s: float = Field(default=10.0, ge=3.0, le=40.0)
+    place_verify_hotels_s: float = Field(default=10.0, ge=3.0, le=40.0)
+    hotels_named: bool = False  # named hotels need this AND llm_allow_named_places
+    nearby_require_wikidata: bool = True
+
+    # ---- cycle 4 (A10). Visa channel lookup, OSM outage memo, web vegetarian rows, curated seasonal file.
+    visa_channel_fetch_enabled: bool = True
+    visa_channel_fetch_timeout_s: float = Field(default=12.0, ge=3.0, le=20.0)
+    visa_channel_cache_ttl: int = Field(default=604800, ge=0, le=2592000)  # 0 = no cache
+    osm_outage_trips: int = Field(default=2, ge=2, le=5)
+    osm_outage_window_s: float = Field(default=1800.0, ge=600.0, le=3600.0)
+    osm_outage_memo_s: float = Field(default=900.0, ge=300.0, le=1800.0)
+    place_verify_hit_cache_ttl: int = Field(default=2592000, ge=0, le=2592000)
+    veg_web_enabled: bool = True  # effective only with PLACE_VERIFY_ENABLED=true
+    veg_web_max_queries_per_city: int = Field(default=2, ge=1, le=2)
+    veg_web_max_per_city: int = Field(default=6, ge=0, le=8)
+    veg_web_deadline_s: float = Field(default=15.0, ge=5.0, le=30.0)
+    seasonal_highlights_enabled: bool = True
+    seasonal_max_lookups: int = Field(default=4, ge=0, le=8)
 
     # ---- ops
     log_level: str = "INFO"
@@ -198,6 +303,57 @@ class Settings(BaseSettings):
         ws = (self.flight_w_price, self.flight_w_comfort, self.flight_w_duration)
         if min(ws) < 0 or sum(ws) <= 0:
             raise ValueError("FLIGHT_W_* weights must be >= 0 and sum to more than 0")
+        return self
+
+    @model_validator(mode="after")
+    def _cycle2_bounds(self) -> Settings:
+        import re
+
+        if self.nearby_min_km >= self.nearby_radius_km:
+            raise ValueError("NEARBY_MIN_KM must be smaller than NEARBY_RADIUS_KM")
+        parts = [x.strip() for x in self.lean_free_osm_classes.split(",") if x.strip()]
+        if len(parts) > 12 or not all(re.fullmatch(r"[a-z_]+=[a-z_]+", x) for x in parts):
+            raise ValueError("LEAN_FREE_OSM_CLASSES must be at most 12 key=value pairs (lower case letters and _)")
+        return self
+
+    @model_validator(mode="after")
+    def _cycle3_bounds(self) -> Settings:
+        if self.osm_breaker_transient_s >= 900:
+            raise ValueError("OSM_BREAKER_TRANSIENT_S must be below the 900 s throttle breaker")
+        if self.osm_retry_after_max_s < self.osm_retry_backoff_s:
+            raise ValueError("OSM_RETRY_AFTER_MAX_S must be at least OSM_RETRY_BACKOFF_S")
+        return self
+
+    @model_validator(mode="after")
+    def _cycle4_bounds(self) -> Settings:
+        if self.osm_outage_memo_s <= self.osm_breaker_transient_s:
+            raise ValueError("OSM_OUTAGE_MEMO_S must be greater than OSM_BREAKER_TRANSIENT_S")
+        return self
+
+    @property
+    def lean_free_classes(self) -> frozenset[str]:
+        return frozenset(x.strip() for x in self.lean_free_osm_classes.split(",") if x.strip())
+
+    @model_validator(mode="after")
+    def _place_verify_hosts(self) -> Settings:
+        """Nominatim/Overpass must be https hosts from secondary_sources, or an explicitly listed self-host."""
+        from urllib.parse import urlsplit
+
+        from app.services.link_policy import host_matches, load_official_domains
+
+        allowed = set(load_official_domains().secondary) | {
+            h.strip().lower() for h in self.place_verify_self_hosts.split(",") if h.strip()
+        }
+        for name, url in (
+            ("PLACE_VERIFY_NOMINATIM_URL", self.place_verify_nominatim_url),
+            ("PLACE_VERIFY_OVERPASS_URL", self.place_verify_overpass_url),
+        ):
+            parts = urlsplit(url)
+            host = (parts.hostname or "").lower()
+            if parts.scheme != "https" or not host or parts.username or parts.password:
+                raise ValueError(f"{name} must be an https URL without credentials")
+            if not any(host_matches(host, a) for a in allowed):
+                raise ValueError(f"{name} host is not in secondary_sources nor PLACE_VERIFY_SELF_HOSTS")
         return self
 
     @property

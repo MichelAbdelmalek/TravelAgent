@@ -26,6 +26,10 @@ class CircuitBreaker:
         self._clock = clock
         self._open_until: dict[str, float] = {}
 
+    def now(self) -> float:
+        """The breaker's own clock (injectable in tests); used to time outage memos on the same scale as the TTLs."""
+        return self._clock()
+
     def is_open(self, host: str) -> bool:
         host = host.lower()
         until = self._open_until.get(host)
@@ -36,9 +40,10 @@ class CircuitBreaker:
             return False
         return True
 
-    def trip(self, host: str, reason: str) -> None:
+    def trip(self, host: str, reason: str, ttl_s: float | None = None) -> None:
+        """Open the breaker for `host`; `ttl_s` overrides the instance TTL for this trip only."""
         host = host.lower()
-        self._open_until[host] = self._clock() + self.ttl_s
+        self._open_until[host] = self._clock() + (self.ttl_s if ttl_s is None else ttl_s)
         logger.warning("flight research breaker opened host=%s reason=%s", host, reason)  # domain only
 
     def open_hosts(self) -> list[str]:

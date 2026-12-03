@@ -29,7 +29,20 @@
               <th:block th:replace="~{fragments/link :: ext(${e.officialSource()})}"></th:block>
               <span th:if="${e.dateText() != ''}" th:text="'Checked ' + ${e.dateText()}">Checked 10 Nov 2026</span>
             </th:block>
-            <span class="text-body-secondary" th:if="${e.originKind() == 'OTHER' or e.originKind() == 'NONE'}" th:text="${e.originText()}">Not determined, verify at the official source</span>
+            <th:block th:if="${e.originKind() == 'RESEARCHED_OFFICIAL' or e.originKind() == 'RESEARCHED_SECONDARY'}">
+              <span class="badge" th:classappend="${e.originCss()}" th:text="${e.originText()}">Found on official page</span>
+              <th:block th:replace="~{fragments/link :: ext(${e.officialSource()})}"></th:block>
+            </th:block>
+            <span class="text-body-secondary" th:if="${e.originKind() == 'OTHER'}" th:text="${e.originText()}">Source not listed</span>
+            <span class="entry-unknown-note" th:if="${e.originKind() == 'NONE'}">
+              <span th:text="${e.unknownLead()}">We could not confirm the entry rule.</span>
+              <th:block th:if="${e.portal() != null}">
+                Check it here: <th:block th:replace="~{fragments/link :: ext(${e.portal()})}"></th:block>, or ask <span th:text="${e.unknownEmbassy()}">the France embassy in Lebanon</span>.
+              </th:block>
+              <th:block th:if="${e.portal() == null}">
+                Ask <span th:text="${e.unknownEmbassy()}">the France embassy in Lebanon</span>.
+              </th:block>
+            </span>
           </div>
 
           <th:block th:unless="${compact}">

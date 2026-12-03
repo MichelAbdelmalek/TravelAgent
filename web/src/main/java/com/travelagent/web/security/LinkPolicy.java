@@ -183,7 +183,11 @@ public class LinkPolicy {
         Trust trust = classify(host);
         boolean official = isOfficial(trust);
         String kind = link.kind();
-        boolean unverified = Boolean.FALSE.equals(link.verified()) || Boolean.FALSE.equals(link.fromTool());
+        String cs = link.checkStatus();
+        // Contract 1.4/1.6: FAILED (legacy), UNREACHABLE, BROKEN and BLOCKED mark a link. Older payloads (no check_status)
+        // keep the old rule.
+        boolean unverified = "FAILED".equals(cs)
+                || (cs == null && Boolean.FALSE.equals(link.verified()) && Boolean.FALSE.equals(link.fromTool()));
 
         String warning = null;
         if (visaContext && !official && !"MAP".equals(kind) && !"DIRECTIONS".equals(kind)) {
@@ -191,8 +195,16 @@ public class LinkPolicy {
         } else if (Boolean.FALSE.equals(link.fromTool())) {
             warning = "UNVERIFIED";
         }
+        String checkLabel = null;
+        if (unverified || "UNREACHABLE".equals(cs)) {
+            checkLabel = LinkView.LABEL_UNREACHABLE;
+        } else if ("BROKEN".equals(cs)) {
+            checkLabel = LinkView.LABEL_BROKEN;
+        } else if ("BLOCKED".equals(cs) && trust != Trust.AUTHORIZED_PROVIDER) {
+            checkLabel = LinkView.LABEL_BLOCKED; // an authorized provider is link-only: no badge for it
+        }
         return Optional.of(new LinkView(uri.toASCIIString(), cleanLabel(link.label(), host), host,
-                trust.name(), kind, official, warning, unverified));
+                trust.name(), kind, official, warning, "UNREACHABLE".equals(cs) || unverified, checkLabel));
     }
 
     static String cleanLabel(String label, String fallback) {

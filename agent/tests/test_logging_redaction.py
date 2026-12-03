@@ -41,3 +41,19 @@ def test_job_with_secret_notes_leaves_no_trace_in_logs(api, plan_request_json, c
         assert bad.status_code == 400
     assert "SECRET_NOTE_123" not in caplog.text
     assert all("SECRET_NOTE_123" not in rec.getMessage() for rec in caplog.records)
+
+
+
+async def test_ai_fallback_line_has_no_names(settings, caplog):
+    """A12.6: the ai_fallback lines carry step, code and a closed detail only (no city, restaurant or model text)."""
+    import logging as _logging
+
+    from .test_enrich_tabs import FakeRuntime, good_scripts, run_enrich
+
+    caplog.set_level(_logging.DEBUG)
+    rt = FakeRuntime({**good_scripts(), "ITINERARY": TimeoutError("Berlin Munich Amsterdam Kopps"), "DINING": RuntimeError("Kopps")})
+    await run_enrich(settings, rt)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ai_fallback ")]
+    assert lines
+    for ln in lines:
+        assert not any(n in ln for n in ("Berlin", "Munich", "Amsterdam", "Kopps", "Paris"))

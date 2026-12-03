@@ -38,6 +38,16 @@ def frozen_time():
 
 
 @pytest.fixture(autouse=True)
+def no_live_channel_fetch(monkeypatch):
+    """A10.2: the one-page visa channel fetch is off in tests by default (it would pace real seconds per host). Tests of
+    the lookup switch it on with `settings.model_copy(update={"visa_channel_fetch_enabled": True})`."""
+    monkeypatch.setenv("VISA_CHANNEL_FETCH_ENABLED", "false")
+    # A10.5 / A10.7: the web vegetarian rows and the curated seasonal rows are opt-in per test for the same reason
+    monkeypatch.setenv("VEG_WEB_ENABLED", "false")
+    monkeypatch.setenv("SEASONAL_HIGHLIGHTS_ENABLED", "false")
+
+
+@pytest.fixture(autouse=True)
 def no_live_visa_research(monkeypatch):
     """The visa builder checks official pages live on every request; tests never touch the network, so the live
     research is replaced by an empty result unless a test patches `hybrid.research_visa_sources` itself."""
@@ -50,6 +60,36 @@ def no_live_visa_research(monkeypatch):
     monkeypatch.setattr(hybrid, "research_visa_sources", _stub)
 
 
+@pytest.fixture(autouse=True)
+def no_live_research(monkeypatch, request):
+    """Tests never touch the network: place verification, entry research and the dining research are replaced by empty
+    results unless a test patches them itself (they live in app.tools.* and are imported by name)."""
+    from app.orchestration import enrich, hybrid
+    from app.tools import entry_research as er
+
+    if request.module.__name__.rsplit(".", 1)[-1] in {"test_place_verify", "test_restaurant_research", "test_entry_research", "test_visa_draft_confirm",
+                                                              "test_place_verify_a10", "test_veg_candidates"}:
+        return  # these modules test the real implementations with fake web objects
+
+    async def _no_places(self, queries, other_cities=None):  # noqa: ARG001
+        return {}
+
+    async def _no_entries(pairs, **kwargs):  # noqa: ARG001
+        return er.EntryResearchResult()
+
+    async def _no_gather(targets, **kwargs):  # noqa: ARG001
+        return {}
+
+    async def _no_confirm(*args, **kwargs):  # noqa: ARG001
+        return {}, []
+
+    if not request.module.__name__.rsplit(".", 1)[-1].startswith(("test_plan_snapshot_cycle3", "test_plan_snapshot_cycle4", "test_plan_snapshot_cycle6")):  # A9/A10: these snapshots run the real place check
+        monkeypatch.setattr(enrich.PlaceVerifier, "verify", _no_places)
+    monkeypatch.setattr(hybrid, "research_entries", _no_entries, raising=False)
+    monkeypatch.setattr(hybrid, "confirm_drafts", _no_confirm, raising=False)
+    monkeypatch.setattr(enrich.rr, "gather", _no_gather)
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
@@ -60,6 +100,9 @@ def settings() -> Settings:
         llm_timeout_s=5,
         link_check_enabled=False,
         max_tool_iterations=4,
+        nearby_candidates_enabled=False,  # tests that need the OSM nearby lookup switch it on themselves (no real pacing)
+        veg_osm_enabled=False,  # same for the map-based vegetarian list (A8)
+        hotels_named=True,  # A9.5 made area mode the default; the named-hotel tests opt in here, the default has its own tests
     )
 
 

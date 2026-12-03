@@ -210,6 +210,11 @@ def _cached(data_dir: str | None) -> PassportIndex | None:
         return None
 
 
+def entry_table_status(data_dir: Path | None = None) -> str:
+    """ok when the verified offline entry-type table loaded, else missing (reported by /healthz, A7.9)."""
+    return "ok" if get_passport_index(data_dir) is not None else "missing"
+
+
 def get_passport_index(data_dir: Path | None = None) -> PassportIndex | None:
     """The verified dataset, or None when it is disabled (absent, unpinned, mismatching or invalid)."""
     return _cached(str(data_dir) if data_dir else None)
@@ -341,7 +346,7 @@ def resolve_entry(
             results.append(NationalityResult(n, EntryType.UNKNOWN, None, "NONE"))
 
     if index is None:
-        warnings.append(EntryWarning(W_UNAVAILABLE, "INFO", "Entry-type data is not available. Not determined, verify at the official source."))
+        warnings.append(EntryWarning(W_UNAVAILABLE, "INFO", "This installation does not include a passport-index table. Confirm the entry rule on the official source."))
     stale = False
     data_date = index.meta.data_date if index is not None else None
     if used_dataset and index is not None and is_stale(index.meta.data_date, today, stale_months):

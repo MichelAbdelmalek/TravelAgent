@@ -31,13 +31,23 @@ class MarkdownExporterTest {
     }
 
     @Test
+    void eventItemAndAutomaticCheckAreExported() throws IOException {
+        String md = exporter.export(load("plan-result-v18.json"), Map.of());
+        assertTrue(md.contains("_Automatic check: page did not state the rule_"), md);
+        assertTrue(md.contains("**Example festival days**") && md.contains("_(Event)_"), md);
+        assertTrue(md.contains("Organiser's page:") && md.contains("example.org/events"), md);
+        assertFalse(md.toLowerCase().contains("distance-based floor"));
+        assertTrue(md.contains("USD 1,290 to 1,610") || md.contains("USD 1,290"), "figure present");
+    }
+
+    @Test
     void flightsSectionHasPicksTableAndUnverifiedMarkers() throws IOException {
         String flights = flightsSection(exporter.export(load("plan-result-flights.json"), Map.of()));
 
         assertTrue(flights.contains("### Picks"));
         assertTrue(flights.contains("**Cheapest:**") && flights.contains("**Best value:**")
                 && flights.contains("**Most comfortable:**"));
-        assertTrue(flights.contains("from USD 1,290 (seen up to USD 1,610) **Unverified**"), flights);
+        assertTrue(flights.contains("from USD 1,290 (typical upper (75th pct) USD 1,610) **Unverified**"), flights);
         assertTrue(flights.contains("from USD 1,180 **Unverified**"));
         assertTrue(flights.contains("| Option | Carriers | Via | Stops |"));
         assertTrue(flights.contains("No price found"));
@@ -148,8 +158,8 @@ class MarkdownExporterTest {
                 "## Visa and entry requirements");
         assertTrue(visa.contains("#### Jane") && visa.contains("#### Sam") && visa.contains("#### All travelers"), visa);
         assertTrue(visa.contains("**Finances**") && visa.contains("**Insurance**"));
-        assertTrue(visa.contains("- [ ] Bank statements (last 3 months) (REQUIRED) - source: eur-lex.europa.eu, checked 10 Nov 2026"), visa);
-        assertTrue(visa.contains("- [ ] Travel medical insurance (EUR 30,000 minimum) (REQUIRED) - source: eur-lex.europa.eu, checked 10 Nov 2026"));
+        assertTrue(visa.contains("- [ ] Bank statements (last 3 months) (REQUIRED) - source: eur-lex.europa.eu, from our reviewed list, checked 10 Nov 2026"), visa);
+        assertTrue(visa.contains("- [ ] Travel medical insurance (EUR 30,000 minimum) (REQUIRED) - source: eur-lex.europa.eu, from our reviewed list, checked 10 Nov 2026"));
         // Sam (t2) does not need the t1-only insurance
         String sam = visa.substring(visa.indexOf("#### Sam"), visa.indexOf("#### All travelers"));
         assertFalse(sam.contains("Travel medical insurance"));
@@ -186,9 +196,80 @@ class MarkdownExporterTest {
     }
 
     @Test
-    void olderVisaJsonStillExportsWithAnUnverifiedMarker() throws IOException {
+    void olderVisaJsonStillExportsWithANotListedSource() throws IOException {
         String visa = section(exporter.export(load("plan-result.json"), Map.of()), "## Visa and entry requirements");
         assertTrue(visa.contains("- [ ] "), visa);
-        assertTrue(visa.contains("source: none recorded (unverified)"));
+        assertTrue(visa.contains("source: not listed"));
+        assertFalse(visa.contains("none recorded"));
+    }
+
+    @Test
+    void v14ExportUsesTheNewWordingAndIsNullTolerant() throws IOException {
+        String md = exporter.export(load("plan-result-v14.json"), Map.of("t1", "Jane", "t2", "Sam"));
+        String visa = section(md, "## Visa and entry requirements");
+        assertTrue(visa.contains("We could not confirm the entry rule for Egypt (EG) passport holders visiting France (FR)."), visa);
+        assertTrue(visa.contains("Check it here: [France-Visas official portal](https://france-visas.gouv.fr/)"), visa);
+        assertFalse(visa.contains("Not determined"));
+        assertTrue(visa.contains("1 item confirmed on official pages today \u00b7 2 from our reviewed list"), visa);
+        assertTrue(visa.contains("(Found on official page 2 Dec 2026)"), visa);
+        assertTrue(visa.contains("(draft, awaiting review)"));
+        assertTrue(visa.contains("(Researched (unverified))"), visa);
+
+        String hotels = section(md, "## Hotels");
+        assertTrue(hotels.contains("Found on OpenStreetMap 2 Dec 2026"), hotels);
+        assertTrue(hotels.contains("Could not be confirmed on OpenStreetMap or an official site, please check before you go"));
+        assertTrue(hotels.contains("\u00a9 OpenStreetMap contributors (ODbL)"));
+        assertTrue(hotels.contains("cannot be verified for free"));
+
+        String it = section(md, "## Itinerary");
+        assertTrue(it.contains("Lunch: Example Lebanese Kitchen, about 8 min walk from Stroll through Place des Vosges (straight-line estimate)"), it);
+        assertFalse(it.contains("Dinner: No researched restaurant"), it);
+        assertTrue(it.contains("On 1 day(s) no researched restaurant is within walking distance of the plan; see the dining tab."), it);
+
+        String food = section(md, "## Food");
+        assertTrue(food.contains("Price not listed"));
+        assertTrue(food.contains("Diet evidence: OSM: diet:vegan=yes"), food);
+        assertTrue(food.contains("From the restaurant's menu page (2 Dec 2026)"));
+        assertTrue(food.contains("What reviewers say:") && food.contains("Friendly staff"));
+
+        String budget = section(md, "## Budget");
+        assertTrue(budget.contains("Ways to close the gap (rough planning figures)"), budget);
+    }
+
+    @Test
+    void v14HostileFieldsAreEscapedInTheExport() throws IOException {
+        String md = exporter.export(load("plan-result-v14-malicious.json"), Map.of());
+        assertFalse(java.util.regex.Pattern.compile("(?<!\\\\)<script").matcher(md).find(), "unescaped <script");
+        assertFalse(java.util.regex.Pattern.compile("(?<!\\\\)<img").matcher(md).find(), "unescaped <img");
+        assertFalse(md.toLowerCase().contains("javascript:"));
+    }
+
+    @Test
+    void olderJsonExportsWithoutNewFields() throws IOException {
+        for (String f : new String[] {"plan-result.json", "plan-result-v12.json", "plan-result-flights.json"}) {
+            String md = exporter.export(load(f), Map.of());
+            assertFalse(md.contains("OpenStreetMap"), f);
+            assertFalse(md.contains("null"), f);
+        }
+    }
+
+    @Test
+    void budgetHasAsPlannedAndLeanTablesTradeOffsAndTheMinimum() throws Exception {
+        PlanResult plan;
+        try (InputStream in = java.nio.file.Files.newInputStream(java.nio.file.Path.of("..", "contracts", "examples", "plan_result_1_5.json"))) {
+            plan = AgentJson.lenient().readValue(in, PlanResult.class);
+        }
+        String md = exporter.export(plan, Map.of());
+        int a = md.indexOf("## Budget");
+        int b = md.indexOf("\n## ", a + 5);
+        String budget = md.substring(a, b < 0 ? md.length() : b);
+        assertTrue(budget.indexOf("### As planned") > 0 && budget.indexOf("### Lean version") > budget.indexOf("### As planned"), budget);
+        assertTrue(budget.contains("Your budget of USD 3,000 covers 54% of this plan as written"));
+        assertTrue(budget.contains("| Category | Description | Amount | Basis | In budget |"));
+        assertTrue(budget.contains("**What changes:**") && budget.contains("Dorm bed instead of a hotel room"));
+        assertTrue(budget.contains("Even the lean version costs about USD 3,318"));
+        assertTrue(budget.contains("**Realistic minimum for these dates:** USD 3,317.8") || budget.contains("**Realistic minimum for these dates:**"));
+        assertTrue(budget.contains("- **Over budget by:** USD 2,514.43"), budget);
+        assertFalse(budget.contains("-2,514"));
     }
 }

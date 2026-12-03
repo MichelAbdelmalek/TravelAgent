@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* A7: budget lines table (used for "As planned" and "Lean version"), the lean column and the realistic minimum.
+       No inline script or style: bars carry data-pct, the day list is a details element (opened in the print page). */-->
+<th:block th:fragment="lines(lines, totalEstimated)">
+    <div class="table-responsive mb-4">
+      <table class="table table-sm align-middle ta-breakdown">
+        <thead><tr>
+          <th scope="col">Category</th><th scope="col">Details</th><th scope="col" class="text-end">Amount</th>
+          <th scope="col">Basis</th><th scope="col">In your budget</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="l : ${lines}" th:classappend="${l.inScope() != null and !l.inScope()} ? 'text-body-secondary'">
+            <td class="fw-semibold" th:text="${fmt.label(l.category())}">Flights</td>
+            <td>
+              <span th:text="${l.description()}">Best-value option</span>
+              <span class="badge text-bg-warning rough-badge" th:if="${ai.isRough(l)}">Rough estimate</span>
+              <span class="badge text-bg-light border intercity-badge" th:if="${l.lineKind() == 'INTERCITY'}">Between cities</span>
+              <span class="badge text-bg-light border tier-badge" th:if="${l.tier() != null}" th:text="${fmt.label(l.tier())} + ' level'">Budget level</span>
+              <div class="small text-body-secondary unit-note" th:if="${l.unitNote() != null and l.unitNote() != ''}" th:text="${l.unitNote()}">dorm bed, per bed per night (rough planning figure)</div>
+              <div class="progress ta-rowbar" aria-hidden="true" th:if="${l.amount() != null and totalEstimated != null}"><div class="progress-bar" th:attr="data-pct=${fmt.percent(l.amount(), totalEstimated)}"></div></div>
+            </td>
+            <td class="text-end text-nowrap ta-amount" th:text="${fmt.money(l.amount())}">USD 1,420</td>
+            <td><span class="badge" th:if="${l.basis() != null}" th:classappend="${fmt.badge(l.basis())}" th:text="${fmt.label(l.basis())}">Quoted</span></td>
+            <td>
+              <i class="bi" th:classappend="${l.inScope() == null or l.inScope()} ? 'bi-check-circle-fill text-success' : 'bi-dash-circle text-secondary'" aria-hidden="true"></i>
+              <span class="visually-hidden" th:text="${l.inScope() == null or l.inScope()} ? 'Yes' : 'No'">Yes</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+</th:block>
+
+<th:block th:fragment="lean(b, lean)">
+  <h3 class="h5 ta-lean-heading">Lean version</h3>
+  <p class="small text-body-secondary ta-lean-note">The whole trip rebuilt at the cheapest sensible level, with your dates unchanged. Rough planning figures, not quotes.</p>
+  <div class="card section-card mb-3 ta-budget ta-lean">
+    <div class="card-body">
+      <div class="small text-body-secondary">Estimated (in your budget scope)</div>
+      <div class="ta-figure-xl" th:text="${fmt.money(lean.totalInScope())}">USD 805</div>
+      <div class="mb-2">
+        <span class="badge status-badge" th:if="${lean.status() != null}" th:classappend="${fmt.badge(lean.status())}" th:text="${fmt.label(lean.status())}">Within</span>
+        <span class="badge text-bg-success lean-fits" th:if="${lean.fits() != null and lean.fits()}">Fits your budget</span>
+      </div>
+      <div class="ta-budget-bar" th:if="${lean.totalInScope() != null and b.budgetTotal() != null}">
+        <div class="d-flex justify-content-between small ta-budget-bar-label">
+          <span>Share of budget used</span>
+          <span class="ta-pct" th:text="${lean.shareOfBudgetPct() != null ? lean.shareOfBudgetPct() : fmt.percentUncapped(lean.totalInScope(), b.budgetTotal())} + '%'">161%</span>
+        </div>
+        <div class="progress pct-bar" role="progressbar" aria-label="Share of budget used by the lean version" aria-valuemin="0" aria-valuemax="100"
+             th:attr="aria-valuenow=${fmt.percent(lean.totalInScope(), b.budgetTotal())}">
+          <div class="progress-bar" th:classappend="${lean.fits() != null and lean.fits()} ? 'bg-success' : 'bg-danger'"
+               th:attr="data-pct=${fmt.percent(lean.totalInScope(), b.budgetTotal())}"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <th:block th:replace="~{fragments/lean-plan :: lines(${lean.lines()}, ${lean.totalEstimated()})}"></th:block>
+
+  <div class="mb-3 lean-tradeoffs" th:if="${fmt.notEmpty(lean.tradeOffs())}">
+    <h4 class="h6">What changes</h4>
+    <ul class="small mb-0">
+      <li th:each="t : ${lean.tradeOffs()}"><span th:text="${t.text()}">Dorm bed instead of a hotel room.</span>
+        <span class="text-body-secondary" th:if="${t.saving() != null}" th:text="'(about ' + ${fmt.money(t.saving())} + ' less)'">(about USD 100 less)</span></li>
+    </ul>
+  </div>
+
+  <div class="alert alert-warning ta-true-minimum" role="note" th:if="${lean.trueMinimumStatement() != null and lean.trueMinimumStatement() != ''}">
+    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span th:text="${lean.trueMinimumStatement()}">Even the lean version costs about USD 1,100.</span>
+  </div>
+
+  <div class="alert alert-info ta-shorter-trip" role="note" th:if="${lean.shorterTrip() != null}">
+    <strong>A shorter trip could fit:</strong>
+    <span th:text="${lean.shorterTrip().newNights()} + ' nights, ending ' + ${fmt.date(lean.shorterTrip().suggestedEndDate())} + ' (about ' + ${fmt.money(lean.shorterTrip().totalInScope())} + ')'">5 nights</span>.
+    <div class="small mt-1" th:text="${lean.shorterTrip().note()}">A suggestion only: your dates are unchanged. The flight price for a different return date was not checked.</div>
+  </div>
+
+  <details class="mb-3 lean-days" th:if="${fmt.notEmpty(lean.days())}" th:open="${print != null and print}">
+    <summary class="fw-semibold">Lean day list</summary>
+    <div class="mt-2" th:each="d : ${lean.days()}">
+      <div class="fw-semibold small" th:text="'Day ' + ${d.dayNumber()} + ' (' + ${fmt.date(d.date())} + '), ' + ${d.city()}">Day 1</div>
+      <ul class="small mb-2">
+        <li th:each="i : ${d.items()}">
+          <span th:text="${i.title()}">Item</span>
+          <span class="badge text-bg-light border" th:if="${i.dayTrip() != null and i.dayTrip()}" th:text="'Day trip' + (${i.distanceKm() != null} ? ', about ' + ${i.distanceKm()} + ' km' : '')">Day trip</span>
+          <span class="badge text-bg-light border" th:if="${i.ruleBased() != null and i.ruleBased()}">Rule-based</span>
+          <span class="badge text-bg-light border cost-unknown" th:if="${i.costUnknown() != null and i.costUnknown()}">cost unknown</span>
+          <span class="text-body-secondary" th:if="${ai.isFreeItem(i)}">free</span>
+          <span class="badge text-bg-light border not-priced" th:if="${ai.isNotPriced(i)}">not priced</span>
+          <th:block th:with="v=${ai.itemVerification(plan, i.sourceItemId())}"><th:block th:replace="~{fragments/ai-label :: place(${v})}"></th:block></th:block>
+        </li>
+      </ul>
+      <div class="small text-body-secondary mb-2" th:if="${fmt.notEmpty(d.droppedItemIds())}" th:text="${d.droppedItemIds().size()} + ' item(s) left out of this day'">1 dropped</div>
+    </div>
+  </details>
+</th:block>
+
+<th:block th:fragment="minimum(b, lean)">
+  <div class="card section-card mb-4 ta-minimum">
+    <div class="card-body">
+      <div class="fw-semibold" th:if="${b.minimumEstimate() != null}"><span th:text="${b.minimumNote() != null and b.minimumNote().startsWith('Lowest plausible')} ? 'Lowest plausible for these dates:' : 'Realistic minimum for these dates:'">Realistic minimum for these dates:</span> <span class="ta-figure" th:text="${fmt.money(b.minimumEstimate())}">USD 805</span></div>
+      <div class="small text-body-secondary" th:if="${b.minimumNote() != null}" th:text="${b.minimumNote()}">Realistic minimum for these dates, at the cheapest sensible level (rough planning figures).</div>
+      <div class="mt-2 lean-intro" th:if="${lean.introText() != null and lean.introText() != ''}">
+        <span class="badge text-bg-warning ai-badge" th:if="${lean.introAiGenerated() != null and lean.introAiGenerated()}"><i class="bi bi-pen" aria-hidden="true"></i> <span>AI-written, verify</span></span>
+        <p class="mb-0 mt-1" th:text="${lean.introText()}">Intro</p>
+      </div>
+    </div>
+  </div>
+</th:block>
+</body>
+</html>

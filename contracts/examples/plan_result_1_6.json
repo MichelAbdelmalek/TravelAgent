@@ -1,0 +1,2180 @@
+{
+  "contract_version": "1.6",
+  "job_id": "3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55",
+  "generated_at": "2026-11-30T10:21:40Z",
+  "status": "SUCCEEDED",
+  "section_status": {
+    "VISA": "OK",
+    "FLIGHTS": "OK",
+    "HOTELS": "OK",
+    "ITINERARY": "OK",
+    "DINING": "OK",
+    "BUDGET": "OK",
+    "ESSENTIALS": "OK",
+    "CHECKLIST": "OK"
+  },
+  "data_sources": {
+    "flights": "AMADEUS",
+    "hotels": "AMADEUS",
+    "places": "WEB_SEARCH"
+  },
+  "disclaimer": "This plan is informational only and is not legal or immigration advice. Visa rules, fees, prices and availability change frequently; always verify on the official sites linked. Prices are indicative.",
+  "usage": {
+    "input_tokens": 182000,
+    "output_tokens": 24000,
+    "web_searches": 21,
+    "web_fetches": 9,
+    "estimated_cost_usd": null
+  },
+  "overview": {
+    "title": "10 days in Paris and Nice",
+    "summary": "A balanced family trip from Dubai to France: six nights in Paris for museums and food, then four nights on the Riviera for beaches and markets. The Lebanese adult needs a Schengen visa applied for in the UAE; the child can travel on a Canadian passport and needs no visa. All prices are indicative.",
+    "resolved_dates": {
+      "start_date": "2027-05-12",
+      "end_date": "2027-05-22",
+      "nights": 10,
+      "rationale": "Mid-May has mild weather and is before the peak summer fares.",
+      "alternatives": [
+        {
+          "start_date": "2027-05-05",
+          "end_date": "2027-05-15",
+          "note": "Cheaper flights"
+        }
+      ]
+    },
+    "city_plan": [
+      {
+        "city": "Paris",
+        "country": "FR",
+        "check_in": "2027-05-12",
+        "check_out": "2027-05-18",
+        "nights": 6
+      },
+      {
+        "city": "Nice",
+        "country": "FR",
+        "check_in": "2027-05-18",
+        "check_out": "2027-05-22",
+        "nights": 4
+      }
+    ],
+    "highlights": [
+      "Louvre and Musee d'Orsay with a child-friendly route",
+      "Halal-friendly dining in the Marais",
+      "Promenade des Anglais and Cours Saleya market in Nice"
+    ],
+    "warnings": [
+      {
+        "severity": "MEDIUM",
+        "code": "PASSPORT_VALIDITY",
+        "message": "Passport expires within 6 months after the trip ends. Some countries and airlines require 6 months of validity; Schengen requires 3 months beyond departure.",
+        "traveler_refs": [
+          "t2"
+        ]
+      },
+      {
+        "severity": "MEDIUM",
+        "code": "BUDGET_INCOMPLETE",
+        "message": "Some costs could not be estimated: LOCAL_TRANSPORT. The total is lower than the real cost."
+      }
+    ]
+  },
+  "visa": {
+    "destination_country": "FR",
+    "residence_country": "AE",
+    "summary": "t1 needs a Schengen short-stay visa (type C) lodged in the UAE. t2 holds a Canadian passport and can enter visa-free for stays up to 90 days.",
+    "per_traveler": [
+      {
+        "traveler_ref": "t1",
+        "requirement": "VISA_REQUIRED",
+        "visa_type": "Schengen short-stay visa (type C)",
+        "max_stay": "90 days in any 180-day period",
+        "basis": "Lebanese nationality; legal resident of the UAE",
+        "passport_validity_rule": "Valid at least 3 months beyond intended departure from the Schengen area; issued within the last 10 years",
+        "passport_validity_ok": true,
+        "notes": "Prior Schengen C visa (2024) can support the application history.",
+        "confidence": "HIGH",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "req.lb.schengen",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        },
+        "by_nationality": [
+          {
+            "nationality": "LB",
+            "requirement": "VISA_REQUIRED",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "CURATED",
+              "source_id": "req.lb.schengen",
+              "source": {
+                "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+                "title": "Visa Code (Regulation 810/2009)",
+                "domain": "eur-lex.europa.eu",
+                "trust": "GOVERNMENT",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-10",
+              "confidence": "HIGH",
+              "stale": false
+            }
+          }
+        ],
+        "best_nationality": "LB",
+        "max_stay_days": 90,
+        "checklist_kind": "CONSULAR_VISA",
+        "checker_link": {
+          "url": "https://www.passportindex.org/travel-visa-checker/",
+          "label": "Check on Passport Index visa checker (indicative, not official)",
+          "kind": "INFO",
+          "domain": "www.passportindex.org",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": true
+        }
+      },
+      {
+        "traveler_ref": "t2",
+        "requirement": "VISA_FREE",
+        "visa_type": null,
+        "max_stay": "90 days in any 180-day period",
+        "basis": "Canadian nationality; travel on the Canadian passport",
+        "passport_validity_rule": "Valid at least 3 months beyond intended departure from the Schengen area",
+        "passport_validity_ok": true,
+        "notes": "ETIAS may become mandatory once in operation; check before travel. A parental consent letter is advised for a minor travelling with one parent.",
+        "confidence": "MEDIUM",
+        "fact": {
+          "origin": "DATASET",
+          "source_id": "dataset.passport_index",
+          "source": {
+            "url": "https://github.com/ilyankou/passport-index-dataset",
+            "title": "passport-index-dataset",
+            "domain": "github.com",
+            "trust": "COMMERCIAL",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-01",
+          "confidence": "LOW",
+          "stale": false
+        },
+        "by_nationality": [
+          {
+            "nationality": "LB",
+            "requirement": "VISA_REQUIRED",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "DATASET",
+              "source_id": "dataset.passport_index",
+              "source": {
+                "url": "https://github.com/ilyankou/passport-index-dataset",
+                "title": "passport-index-dataset",
+                "domain": "github.com",
+                "trust": "COMMERCIAL",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-01",
+              "confidence": "LOW",
+              "stale": false
+            }
+          },
+          {
+            "nationality": "CA",
+            "requirement": "VISA_FREE",
+            "max_stay_days": 90,
+            "fact": {
+              "origin": "DATASET",
+              "source_id": "dataset.passport_index",
+              "source": {
+                "url": "https://github.com/ilyankou/passport-index-dataset",
+                "title": "passport-index-dataset",
+                "domain": "github.com",
+                "trust": "COMMERCIAL",
+                "accessed_at": "2026-11-30T10:16:00Z"
+              },
+              "last_checked": "2026-11-01",
+              "confidence": "LOW",
+              "stale": false
+            }
+          }
+        ],
+        "best_nationality": "CA",
+        "max_stay_days": 90,
+        "checklist_kind": "VISA_FREE_ENTRY",
+        "checker_link": {
+          "url": "https://www.passportindex.org/travel-visa-checker/",
+          "label": "Check on Passport Index visa checker (indicative, not official)",
+          "kind": "INFO",
+          "domain": "www.passportindex.org",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": true
+        }
+      }
+    ],
+    "application": {
+      "channel": "TLSCONTACT",
+      "provider_name": "TLScontact",
+      "jurisdiction_note": "Apply in the country of legal residence (UAE); France is the main destination.",
+      "official_info_link": {
+        "url": "https://france-visas.gouv.fr/",
+        "label": "France-Visas official portal",
+        "kind": "OFFICIAL",
+        "domain": "france-visas.gouv.fr",
+        "trust": "GOVERNMENT",
+        "from_tool": true,
+        "verified": true
+      },
+      "application_form_link": {
+        "url": "https://france-visas.gouv.fr/",
+        "label": "Start the online application",
+        "kind": "APPLICATION_FORM",
+        "domain": "france-visas.gouv.fr",
+        "trust": "GOVERNMENT",
+        "from_tool": true,
+        "verified": true
+      },
+      "appointment_link": {
+        "url": "https://ae-fr.tlscontact.com/",
+        "label": "Book a TLScontact appointment (UAE)",
+        "kind": "APPOINTMENT",
+        "domain": "ae-fr.tlscontact.com",
+        "trust": "AUTHORIZED_PROVIDER",
+        "from_tool": true,
+        "verified": false
+      },
+      "centers": [
+        {
+          "city": "Dubai",
+          "address": "See the TLScontact page for the current address",
+          "link": {
+            "url": "https://ae-fr.tlscontact.com/",
+            "label": "TLScontact Dubai",
+            "kind": "INFO",
+            "domain": "ae-fr.tlscontact.com",
+            "trust": "AUTHORIZED_PROVIDER",
+            "from_tool": true,
+            "verified": false
+          }
+        }
+      ],
+      "candidates": [
+        {
+          "url": "https://visa.vfsglobal.com/",
+          "label": "VFS Global (candidate, France-Visas confirms which applies)",
+          "kind": "INFO",
+          "domain": "visa.vfsglobal.com",
+          "trust": "AUTHORIZED_PROVIDER",
+          "from_tool": true,
+          "verified": false
+        },
+        {
+          "url": "https://ae-fr.tlscontact.com/",
+          "label": "TLScontact UAE (candidate)",
+          "kind": "INFO",
+          "domain": "ae-fr.tlscontact.com",
+          "trust": "AUTHORIZED_PROVIDER",
+          "from_tool": true,
+          "verified": false
+        }
+      ],
+      "channel_confirmed": false,
+      "channel_origin": "OFFICIAL_PAGE",
+      "channel_quote": "Applications are handled by the TLScontact application centre in Dubai.",
+      "channel_checked_on": "2026-12-02"
+    },
+    "steps": [
+      {
+        "order": 1,
+        "title": "Create an account on France-Visas",
+        "detail": "Fill in the online form and print the summary.",
+        "link": {
+          "url": "https://france-visas.gouv.fr/",
+          "label": "France-Visas",
+          "kind": "OFFICIAL",
+          "domain": "france-visas.gouv.fr",
+          "trust": "GOVERNMENT",
+          "from_tool": true,
+          "verified": true
+        },
+        "kind": "FORM",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.form",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      },
+      {
+        "order": 2,
+        "title": "Book the biometrics appointment",
+        "detail": "Book at the TLScontact center in Dubai as early as the earliest application window allows.",
+        "link": null,
+        "kind": "APPOINTMENT",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.appointment",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      },
+      {
+        "order": 3,
+        "title": "Attend the appointment and pay fees",
+        "detail": "Bring the printed form, passport, photo, and supporting documents.",
+        "link": null,
+        "kind": "BIOMETRICS",
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "step.fr.biometrics",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "processing_time": {
+      "typical_days_min": 15,
+      "typical_days_max": 45,
+      "apply_earliest_days_before": 180,
+      "apply_latest_days_before": 15,
+      "note": "Processing can be longer in peak season.",
+      "fact": {
+        "origin": "CURATED",
+        "source_id": "proc.schengen",
+        "source": {
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+          "title": "Visa Code (Regulation 810/2009)",
+          "domain": "eur-lex.europa.eu",
+          "trust": "GOVERNMENT",
+          "accessed_at": "2026-11-30T10:16:00Z"
+        },
+        "last_checked": "2026-11-10",
+        "confidence": "HIGH",
+        "stale": false
+      }
+    },
+    "fees": [
+      {
+        "label": "Schengen visa fee (adult)",
+        "fee": {
+          "amount": 90,
+          "currency": "EUR"
+        },
+        "per": "PERSON",
+        "applies_to": [
+          "t1"
+        ],
+        "note": "Provider service fee is charged separately.",
+        "source": {
+          "url": "https://france-visas.gouv.fr/",
+          "title": "France-Visas",
+          "domain": "france-visas.gouv.fr",
+          "trust": "GOVERNMENT",
+          "accessed_at": "2026-11-30T10:16:00Z"
+        },
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "fee.schengen.adult",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        },
+        "amount_kind": "OFFICIAL"
+      },
+      {
+        "label": "Provider service fee",
+        "fee": null,
+        "per": "PERSON",
+        "applies_to": [
+          "ALL"
+        ],
+        "note": "See the provider page for the current amount.",
+        "source": null,
+        "fact": {
+          "origin": "RULE",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "LOW",
+          "stale": false
+        },
+        "amount_kind": "PROVIDER_SEE_LINK"
+      }
+    ],
+    "documents": [
+      {
+        "name": "Bank statements (last 3 months)",
+        "required": true,
+        "applies_to": [
+          "ALL"
+        ],
+        "detail": "Showing regular income and sufficient funds.",
+        "tips": "Request stamped statements from the bank.",
+        "id": "schengen.bank_statements",
+        "group": "FINANCES",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Statements under your own name",
+          "Stamped by the bank"
+        ],
+        "fact": {
+          "origin": "RESEARCHED",
+          "source": {
+            "url": "https://www.government.example/visa",
+            "title": "Entry rules",
+            "domain": "government.example",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-12-02T10:00:00Z"
+          },
+          "last_checked": "2026-12-02",
+          "confidence": "MEDIUM",
+          "stale": false,
+          "source_kind": "OFFICIAL",
+          "method": "TEXT_RULE",
+          "quote": "Applicants must submit a valid passport.",
+          "draft": true
+        }
+      },
+      {
+        "name": "Travel medical insurance (EUR 30,000 minimum)",
+        "required": true,
+        "applies_to": [
+          "t1"
+        ],
+        "detail": "Valid for the whole Schengen area.",
+        "tips": null,
+        "id": "schengen.insurance",
+        "group": "INSURANCE",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Covers every day in the Schengen area"
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.insurance",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "name": "Passport (valid 3 months beyond departure)",
+        "required": true,
+        "applies_to": [
+          "ALL"
+        ],
+        "detail": "Two blank pages; issued within the last 10 years.",
+        "tips": null,
+        "id": "schengen.passport",
+        "group": "IDENTITY",
+        "status": "REQUIRED",
+        "prepare_tips": [
+          "Bring the old passports with previous visas"
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.passport",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "name": "Proof of ties to your country of residence",
+        "required": false,
+        "applies_to": [
+          "t1"
+        ],
+        "detail": "Employment letter or similar.",
+        "tips": null,
+        "id": "schengen.ties",
+        "group": "TIES",
+        "status": "LIKELY",
+        "prepare_tips": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.ties",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-05-01",
+          "confidence": "MEDIUM",
+          "stale": true
+        }
+      },
+      {
+        "name": "Parental consent and birth certificate",
+        "required": false,
+        "applies_to": [
+          "t2"
+        ],
+        "detail": "Needed when a minor travels with one parent.",
+        "tips": null,
+        "id": "schengen.minors",
+        "group": "MINORS",
+        "status": "VERIFY",
+        "prepare_tips": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "schengen.minors",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "sources": [
+      {
+        "url": "https://france-visas.gouv.fr/",
+        "title": "France-Visas",
+        "domain": "france-visas.gouv.fr",
+        "trust": "GOVERNMENT",
+        "accessed_at": "2026-11-30T10:16:00Z"
+      }
+    ],
+    "confidence": "HIGH",
+    "disclaimer": "Not legal or immigration advice. Requirements change; verify on the official sites linked before applying.",
+    "entry_data": {
+      "source_label": "passport-index-dataset (derived from Passport Index)",
+      "licence": "MIT",
+      "data_date": "2026-11-01",
+      "stale": false,
+      "upstream_terms_verified": false,
+      "attribution_link": {
+        "url": "https://github.com/ilyankou/passport-index-dataset",
+        "label": "passport-index-dataset on GitHub",
+        "kind": "INFO",
+        "domain": "github.com",
+        "trust": "COMMERCIAL",
+        "from_tool": true,
+        "verified": true
+      }
+    },
+    "timeline": [
+      {
+        "id": "visa.earliest",
+        "date": "2026-11-12",
+        "label": "Earliest date you can apply",
+        "kind": "EARLIEST",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": "rule.schengen.earliest",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.book",
+        "date": "2027-03-13",
+        "label": "Recommended appointment booking (planning margin, slots can be scarce)",
+        "kind": "BOOK_APPOINTMENT",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.latest",
+        "date": "2027-04-27",
+        "label": "Latest safe application date (apply earlier: decisions can take up to 45 days)",
+        "kind": "LATEST",
+        "overdue": false,
+        "fact": {
+          "origin": "RULE",
+          "source_id": "rule.schengen.latest",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "visa.travel",
+        "date": "2027-05-12",
+        "label": "Travel starts",
+        "kind": "TRAVEL",
+        "overdue": false,
+        "fact": {
+          "origin": "PLAN",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "HIGH",
+          "stale": false
+        }
+      }
+    ],
+    "tips": [
+      {
+        "id": "g.consistency",
+        "title": "Keep names, dates and cities consistent",
+        "text": "Use the same names, dates and cities on the form, bookings, insurance and invitation.",
+        "traveler_refs": [],
+        "links": [
+          {
+            "url": "https://france-visas.gouv.fr/",
+            "label": "France-Visas",
+            "kind": "OFFICIAL",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "from_tool": true,
+            "verified": true
+          }
+        ],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "g.consistency",
+          "source": {
+            "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02009R0810-20200202",
+            "title": "Visa Code (Regulation 810/2009)",
+            "domain": "eur-lex.europa.eu",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "g.plan_dates",
+        "title": "Bookings should match your plan",
+        "text": "Your bookings should cover 10 nights, 12 to 22 May 2027, in Paris and Nice.",
+        "traveler_refs": [
+          "t1"
+        ],
+        "links": [],
+        "fact": {
+          "origin": "PLAN",
+          "source_id": null,
+          "source": null,
+          "last_checked": null,
+          "confidence": "HIGH",
+          "stale": false
+        }
+      },
+      {
+        "id": "g.refundable",
+        "title": "Use refundable bookings first",
+        "text": "Use reservations or refundable bookings until the visa is issued.",
+        "traveler_refs": [
+          "t1"
+        ],
+        "links": [],
+        "fact": {
+          "origin": "CURATED",
+          "source_id": "g.refundable",
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-10",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "funds_check": {
+      "plan_budget": {
+        "amount": 6000,
+        "currency": "EUR"
+      },
+      "per_person_per_day": {
+        "amount": 300,
+        "currency": "EUR"
+      },
+      "plan_estimate": {
+        "amount": 5400,
+        "currency": "EUR"
+      },
+      "reference": null,
+      "status": "VERIFY",
+      "fact": {
+        "origin": "PLAN",
+        "source_id": null,
+        "source": null,
+        "last_checked": null,
+        "confidence": "MEDIUM",
+        "stale": false
+      },
+      "daily_rule": {
+        "amount": {
+          "amount": 65,
+          "currency": "EUR"
+        },
+        "per": "PERSON_DAY",
+        "source": {
+          "url": "https://france-visas.gouv.fr/",
+          "title": "Funds rule (example)",
+          "domain": "france-visas.gouv.fr",
+          "trust": "GOVERNMENT"
+        },
+        "last_checked": "2026-12-02"
+      }
+    },
+    "extra_official_items": [
+      {
+        "text": "Hotel reservation covering the whole stay",
+        "fact": {
+          "origin": "FETCHED",
+          "source_id": null,
+          "source": {
+            "url": "https://france-visas.gouv.fr/",
+            "title": "France-Visas",
+            "domain": "france-visas.gouv.fr",
+            "trust": "GOVERNMENT",
+            "accessed_at": "2026-11-30T10:16:00Z"
+          },
+          "last_checked": "2026-11-30",
+          "confidence": "MEDIUM",
+          "stale": false
+        }
+      }
+    ],
+    "explanation": "Your pack is the form, passport, photo, insurance, bank statements and proof of ties. Start with the insurance and statements.",
+    "content_origin": "AI_DRAFT",
+    "kb_version": "2026.12.1",
+    "provenance_summary": {
+      "official_today": 1,
+      "curated": 2,
+      "researched_official": 1,
+      "researched_secondary": 0,
+      "draft": 1
+    },
+    "entry_research": [
+      {
+        "nationality": "EG",
+        "destination": "NL",
+        "outcome": "FOUND_OFFICIAL"
+      }
+    ]
+  },
+  "flights": {
+    "data_source": "WEB_SEARCH",
+    "search_params": {
+      "origin_iata": "DXB",
+      "destination_iata": "CDG",
+      "return_origin_iata": "NCE",
+      "depart_date": "2027-05-12",
+      "return_date": "2027-05-22",
+      "adults": 1,
+      "children": 1,
+      "infants": 0,
+      "cabin_class": "ECONOMY",
+      "trip_type": "OPEN_JAW"
+    },
+    "options": [
+      {
+        "label": "OTHER",
+        "price": {
+          "amount": 1420,
+          "currency": "USD"
+        },
+        "price_scope": "TOTAL_ALL_TRAVELERS",
+        "total_duration_minutes": 435,
+        "stops": 0,
+        "outbound": [],
+        "inbound": [],
+        "booking_links": [
+          {
+            "url": "https://www.google.com/travel/flights?q=Flights%20from%20DXB%20to%20CDG%20on%202027-05-12%20and%20from%20NCE%20to%20DXB%20on%202027-05-22&curr=USD&hl=en",
+            "label": "Compare on Google Flights",
+            "kind": "SEARCH",
+            "domain": "www.google.com",
+            "trust": "COMMERCIAL",
+            "from_tool": true,
+            "verified": false
+          }
+        ],
+        "notes": "Route strategy, not a quote. Fare rules unknown.",
+        "price_is_indicative": true,
+        "kind": "ROUTE_STRATEGY",
+        "carriers": [
+          "EK"
+        ],
+        "via_iata": [],
+        "duration_is_estimated": true,
+        "longest_layover_minutes": null,
+        "overnight_layover": null,
+        "red_eye": null,
+        "self_transfer": null,
+        "airport_change": null,
+        "checked_bags_included": null,
+        "cabin_bag_included": null,
+        "labels": [
+          "BEST_VALUE",
+          "MOST_COMFORTABLE"
+        ],
+        "price_basis": "ESTIMATED_RANGE",
+        "price_low": {
+          "amount": 1290,
+          "currency": "USD"
+        },
+        "price_high": {
+          "amount": 1610,
+          "currency": "USD"
+        },
+        "price_observations": [
+          {
+            "amount": {
+              "amount": 1290,
+              "currency": "USD"
+            },
+            "amount_converted": {
+              "amount": 1290,
+              "currency": "USD"
+            },
+            "trip_kind": "ROUND_TRIP",
+            "scope": "PER_PERSON",
+            "source": {
+              "url": "https://www.emirates.com/fares/dxb-cdg",
+              "title": "Fare page",
+              "domain": "www.emirates.com",
+              "trust": "COMMERCIAL",
+              "accessed_at": "2027-01-15T10:00:00Z"
+            },
+            "extraction": "SNIPPET_REGEX",
+            "context": "Return from USD 1,290 per person",
+            "outlier": false,
+            "date_evidence": "DATED"
+          },
+          {
+            "amount": {
+              "amount": 1610,
+              "currency": "USD"
+            },
+            "amount_converted": {
+              "amount": 1610,
+              "currency": "USD"
+            },
+            "trip_kind": "ROUND_TRIP",
+            "scope": "PER_PERSON",
+            "source": {
+              "url": "https://www.skyscanner.net/routes/dxb/cdg",
+              "title": "Fare page",
+              "domain": "www.skyscanner.net",
+              "trust": "COMMERCIAL",
+              "accessed_at": "2027-01-15T10:00:00Z"
+            },
+            "extraction": "SNIPPET_REGEX",
+            "context": "DXB to CDG from USD 1,610 round trip",
+            "outlier": false,
+            "date_evidence": "DATED"
+          },
+          {
+            "amount": {
+              "amount": 990,
+              "currency": "USD"
+            },
+            "amount_converted": {
+              "amount": 990,
+              "currency": "USD"
+            },
+            "trip_kind": "ROUND_TRIP",
+            "scope": "PER_PERSON",
+            "source": {
+              "url": "https://www.emirates.com/fares/dxb-cdg",
+              "title": "Fare page",
+              "domain": "www.emirates.com",
+              "trust": "COMMERCIAL",
+              "accessed_at": "2027-01-15T10:00:00Z"
+            },
+            "extraction": "SNIPPET_REGEX",
+            "context": "DXB to CDG from USD 990 any date",
+            "outlier": false,
+            "date_evidence": "ROUTE_MINIMUM"
+          }
+        ],
+        "price_score": 72,
+        "duration_score": 100,
+        "comfort_score": 88,
+        "value_score": 84,
+        "comfort_confidence": "MEDIUM",
+        "reasons": [
+          "Non-stop",
+          "Price seen on emirates.com, unverified"
+        ],
+        "missing": [
+          "bags"
+        ],
+        "violates_prefs": [],
+        "id": "f1",
+        "price_max_seen": {
+          "amount": 1610,
+          "currency": "USD"
+        },
+        "price_figure": {
+          "amount": 1610,
+          "currency": "USD"
+        },
+        "figure_basis": "FLOOR",
+        "return_stops": null
+      },
+      {
+        "label": "CHEAPEST",
+        "price": {
+          "amount": 1180,
+          "currency": "USD"
+        },
+        "price_scope": "TOTAL_ALL_TRAVELERS",
+        "total_duration_minutes": 620,
+        "stops": 1,
+        "outbound": [],
+        "inbound": [],
+        "booking_links": [],
+        "notes": "1 stop via IST.",
+        "price_is_indicative": true,
+        "kind": "ROUTE_STRATEGY",
+        "carriers": [
+          "TK"
+        ],
+        "via_iata": [
+          "IST"
+        ],
+        "duration_is_estimated": true,
+        "longest_layover_minutes": 135,
+        "overnight_layover": false,
+        "red_eye": false,
+        "self_transfer": false,
+        "airport_change": null,
+        "checked_bags_included": null,
+        "cabin_bag_included": null,
+        "labels": [
+          "CHEAPEST"
+        ],
+        "price_basis": "OBSERVED_UNVERIFIED",
+        "price_low": null,
+        "price_high": null,
+        "price_observations": [
+          {
+            "amount": {
+              "amount": 1180,
+              "currency": "USD"
+            },
+            "amount_converted": {
+              "amount": 1180,
+              "currency": "USD"
+            },
+            "trip_kind": "ROUND_TRIP",
+            "scope": "PER_PERSON",
+            "source": {
+              "url": "https://www.turkishairlines.com/en-int/flights/dxb-cdg",
+              "title": "Fare page",
+              "domain": "www.turkishairlines.com",
+              "trust": "COMMERCIAL",
+              "accessed_at": "2027-01-15T10:00:00Z"
+            },
+            "extraction": "JSON_LD",
+            "context": "From USD 1,180 per person",
+            "outlier": false
+          }
+        ],
+        "price_score": 100,
+        "duration_score": 40,
+        "comfort_score": 61,
+        "value_score": 70,
+        "comfort_confidence": "LOW",
+        "reasons": [
+          "1 stop via IST (2h 15m layover)",
+          "Price seen on turkishairlines.com, unverified"
+        ],
+        "missing": [
+          "bags"
+        ],
+        "violates_prefs": [],
+        "id": "f2"
+      },
+      {
+        "label": "FASTEST",
+        "price": null,
+        "price_scope": "TOTAL_ALL_TRAVELERS",
+        "total_duration_minutes": 440,
+        "stops": 0,
+        "outbound": [],
+        "inbound": [],
+        "booking_links": [],
+        "notes": "Non-stop on AF. No price found.",
+        "price_is_indicative": true,
+        "kind": "ROUTE_STRATEGY",
+        "carriers": [
+          "AF"
+        ],
+        "via_iata": [],
+        "duration_is_estimated": true,
+        "longest_layover_minutes": null,
+        "overnight_layover": null,
+        "red_eye": null,
+        "self_transfer": null,
+        "airport_change": null,
+        "checked_bags_included": null,
+        "cabin_bag_included": null,
+        "labels": [
+          "FASTEST"
+        ],
+        "price_basis": "OBSERVED_UNVERIFIED",
+        "price_low": null,
+        "price_high": null,
+        "price_observations": [],
+        "price_score": null,
+        "duration_score": 99,
+        "comfort_score": 80,
+        "value_score": null,
+        "comfort_confidence": "LOW",
+        "reasons": [
+          "Non-stop"
+        ],
+        "missing": [
+          "price",
+          "bags"
+        ],
+        "violates_prefs": [],
+        "id": "f3"
+      }
+    ],
+    "search_links": [
+      {
+        "url": "https://www.kayak.com/flights/DXB-CDG/2027-05-12/1adults/children-7",
+        "label": "Kayak outbound",
+        "kind": "SEARCH",
+        "domain": "www.kayak.com",
+        "trust": "COMMERCIAL",
+        "from_tool": true,
+        "verified": false
+      }
+    ],
+    "tips": [
+      "Book 6-8 weeks ahead for the best fares.",
+      "Open-jaw (Paris in, Nice out) avoids backtracking."
+    ],
+    "picks": {
+      "cheapest_id": "f2",
+      "best_value_id": "f1",
+      "most_comfortable_id": "f1"
+    },
+    "picks_summary": "Emirates non-stop looks like the best balance; Turkish via Istanbul seems cheapest. All prices are unverified.",
+    "airline_links": [
+      {
+        "url": "https://www.emirates.com/",
+        "label": "Emirates",
+        "kind": "OFFICIAL",
+        "domain": "www.emirates.com",
+        "trust": "COMMERCIAL",
+        "from_tool": true,
+        "verified": false
+      }
+    ],
+    "research": {
+      "searches_run": 4,
+      "pages_checked": 3,
+      "observations": 3,
+      "generated_at": "2027-01-15T10:00:00Z",
+      "note": "Prices seen on public pages; not quotes."
+    },
+    "scoring": {
+      "version": "fs-1",
+      "w_price": 0.4,
+      "w_comfort": 0.4,
+      "w_duration": 0.2
+    },
+    "route_facts": {
+      "distance_km": 5250,
+      "nonstop_estimate_minutes": 445,
+      "nonstop_carriers": [
+        "EK",
+        "AF"
+      ],
+      "attribution": "Nonstop carriers from public route pages"
+    },
+    "open_jaw_suggestion": "Suggestion: an open-jaw ticket (into Nice, home from Paris) avoids going back to Nice. Not priced or checked."
+  },
+  "hotels": {
+    "data_source": "AMADEUS",
+    "city_stays": [
+      {
+        "city": "Paris",
+        "check_in": "2027-05-12",
+        "check_out": "2027-05-18",
+        "nights": 6,
+        "recommendations": [
+          {
+            "id": "h1",
+            "name": "Hotel Example Marais",
+            "stars": 4,
+            "type": "HOTEL",
+            "neighborhood": "Le Marais",
+            "price_per_night": {
+              "amount": 210,
+              "currency": "EUR"
+            },
+            "total_price": {
+              "amount": 1260,
+              "currency": "EUR"
+            },
+            "price_is_indicative": true,
+            "rating": 8.7,
+            "why": "Walkable to museums, family rooms available.",
+            "amenities": [
+              "WIFI",
+              "FAMILY_ROOM"
+            ],
+            "within_budget": true,
+            "links": [
+              {
+                "url": "https://www.booking.com/searchresults.html?ss=Hotel%20Example%20Marais%2C%20Paris&checkin=2027-05-12&checkout=2027-05-18",
+                "label": "Search on Booking.com",
+                "kind": "BOOKING",
+                "domain": "www.booking.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            ],
+            "map_link": {
+              "url": "https://www.google.com/maps/search/?api=1&query=Hotel%20Example%20Marais%20Paris",
+              "label": "Map",
+              "kind": "MAP",
+              "domain": "www.google.com",
+              "trust": "COMMERCIAL",
+              "from_tool": true,
+              "verified": false
+            }
+          },
+          {
+            "id": "ai_h1",
+            "name": "Hotel Example Bastille (AI-suggested)",
+            "stars": null,
+            "type": null,
+            "neighborhood": "Bastille",
+            "price_per_night": null,
+            "total_price": null,
+            "price_is_indicative": true,
+            "rating": null,
+            "why": "Lively area with metro access. Good for: first-time visitors.",
+            "amenities": [],
+            "within_budget": null,
+            "links": [
+              {
+                "url": "https://www.booking.com/searchresults.html?ss=Hotel%20Example%20Bastille%2C%20Paris&checkin=2027-05-12&checkout=2027-05-18",
+                "label": "Search on Booking.com",
+                "kind": "BOOKING",
+                "domain": "www.booking.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            ],
+            "map_link": {
+              "url": "https://www.google.com/maps/search/?api=1&query=Hotel%20Example%20Bastille%20Paris",
+              "label": "Map",
+              "kind": "MAP",
+              "domain": "www.google.com",
+              "trust": "COMMERCIAL",
+              "from_tool": true,
+              "verified": false
+            },
+            "ai_generated": true,
+            "verify_links": [
+              {
+                "url": "https://www.google.com/maps/search/?api=1&query=Hotel%20Example%20Bastille%20Paris",
+                "label": "Verify on map",
+                "kind": "MAP",
+                "domain": "www.google.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              },
+              {
+                "url": "https://www.google.com/search?q=Hotel%20Example%20Bastille%20Paris",
+                "label": "Search the web",
+                "kind": "SEARCH",
+                "domain": "www.google.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            ]
+          }
+        ],
+        "search_links": [],
+        "coverage_note": "No AI suggestions for this city this time. Use the areas and search links below."
+      },
+      {
+        "city": "Nice",
+        "check_in": "2027-05-18",
+        "check_out": "2027-05-22",
+        "nights": 4,
+        "recommendations": [
+          {
+            "id": "h2",
+            "name": "Hotel Example Promenade",
+            "stars": 3,
+            "type": "HOTEL",
+            "neighborhood": "Promenade des Anglais",
+            "price_per_night": {
+              "amount": 200,
+              "currency": "EUR"
+            },
+            "total_price": {
+              "amount": 800,
+              "currency": "EUR"
+            },
+            "price_is_indicative": true,
+            "rating": 8.4,
+            "why": "Steps from the beach and the old town.",
+            "amenities": [
+              "WIFI",
+              "AIR_CONDITIONING"
+            ],
+            "within_budget": true,
+            "links": [],
+            "map_link": null
+          }
+        ],
+        "search_links": []
+      }
+    ],
+    "content_origin": "AI_DRAFT"
+  },
+  "itinerary": {
+    "days": [
+      {
+        "day_number": 1,
+        "date": "2027-05-12",
+        "city": "Paris",
+        "theme": "Arrival and Marais stroll",
+        "items": [
+          {
+            "id": "d1i1",
+            "time_of_day": "AFTERNOON",
+            "start_time": "15:30",
+            "title": "Stroll through Place des Vosges",
+            "description": "Gentle first walk after check-in, with a park for the child.",
+            "place": {
+              "name": "Place des Vosges",
+              "address": "Place des Vosges, 75004 Paris",
+              "place_id": null,
+              "map_link": {
+                "url": "https://www.google.com/maps/search/?api=1&query=Place%20des%20Vosges%20Paris",
+                "label": "Map",
+                "kind": "MAP",
+                "domain": "www.google.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            },
+            "opening_hours_hint": "Mo-Su 09:00-18:00 (per OpenStreetMap, 2026-12-02)",
+            "duration_minutes": 60,
+            "estimated_cost": {
+              "amount": 0,
+              "currency": "EUR"
+            },
+            "booking_link": null,
+            "accessibility_note": null,
+            "transport_to_next": {
+              "mode": "WALK",
+              "duration_minutes": 12,
+              "note": "Short walk to the hotel area",
+              "directions_link": null
+            },
+            "verification": {
+              "status": "VERIFIED",
+              "checked_on": "2026-12-02",
+              "sources": [
+                {
+                  "url": "https://www.openstreetmap.org/node/1",
+                  "title": "OpenStreetMap",
+                  "domain": "openstreetmap.org",
+                  "trust": "UNKNOWN",
+                  "accessed_at": "2026-12-02T10:00:00Z"
+                }
+              ],
+              "osm_link": {
+                "url": "https://www.openstreetmap.org/node/1",
+                "label": "OpenStreetMap",
+                "kind": "MAP",
+                "check_status": "BLOCKED"
+              },
+              "matched_name": "Cafe Example",
+              "diet_evidence": [],
+              "lat": 52.37,
+              "lon": 4.89
+            },
+            "day_trip": false,
+            "distance_km": null,
+            "item_kind": "TRANSFER"
+          },
+          {
+            "id": "d1i2",
+            "time_of_day": "EVENING",
+            "start_time": null,
+            "title": "Evening walk along the Seine",
+            "description": "Relaxed stroll after dinner.",
+            "place": {
+              "name": "Quais de Seine",
+              "address": null,
+              "place_id": null,
+              "map_link": {
+                "url": "https://www.google.com/maps/search/?api=1&query=Seine%20Paris",
+                "label": "Map",
+                "kind": "MAP",
+                "domain": "www.google.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            },
+            "opening_hours_hint": null,
+            "duration_minutes": null,
+            "estimated_cost": null,
+            "booking_link": null,
+            "accessibility_note": null,
+            "transport_to_next": null,
+            "ai_generated": true,
+            "verify_links": []
+          }
+        ],
+        "restaurant_ids": [
+          "r3"
+        ],
+        "meals": [
+          {
+            "slot": "LUNCH",
+            "restaurant_id": "r3",
+            "walk_minutes": 8,
+            "near_item_id": null
+          }
+        ]
+      },
+      {
+        "day_number": 2,
+        "date": "2027-05-13",
+        "city": "Paris",
+        "theme": "Louvre morning, Tuileries afternoon",
+        "items": [
+          {
+            "id": "d2i1",
+            "time_of_day": "MORNING",
+            "start_time": "09:30",
+            "title": "Louvre Museum highlights",
+            "description": "Pre-book timed tickets; focus on a 2-hour family route.",
+            "place": {
+              "name": "Louvre Museum",
+              "address": "Rue de Rivoli, 75001 Paris",
+              "place_id": null,
+              "map_link": null
+            },
+            "opening_hours_hint": "Closed Tuesdays - verify",
+            "duration_minutes": 150,
+            "estimated_cost": {
+              "amount": 22,
+              "currency": "EUR"
+            },
+            "booking_link": null,
+            "accessibility_note": "Step-free access via the Pyramid entrance",
+            "transport_to_next": {
+              "mode": "WALK",
+              "duration_minutes": 10,
+              "note": null,
+              "directions_link": null
+            }
+          }
+        ],
+        "restaurant_ids": []
+      },
+      {
+        "day_number": 8,
+        "date": "2027-05-19",
+        "city": "Nice",
+        "theme": "Old town and beach",
+        "items": [
+          {
+            "id": "d8i1",
+            "time_of_day": "MORNING",
+            "start_time": "10:00",
+            "title": "Cours Saleya market",
+            "description": "Browse the flower and food market.",
+            "place": {
+              "name": "Cours Saleya",
+              "address": "Cours Saleya, 06300 Nice",
+              "place_id": null,
+              "map_link": null
+            },
+            "opening_hours_hint": "Market closed Mondays - verify",
+            "duration_minutes": 90,
+            "estimated_cost": {
+              "amount": 10,
+              "currency": "EUR"
+            },
+            "booking_link": null,
+            "accessibility_note": null,
+            "transport_to_next": null
+          }
+        ],
+        "restaurant_ids": []
+      }
+    ],
+    "local_transport_daily_estimate": {
+      "amount": 15,
+      "currency": "EUR"
+    },
+    "local_transport_tips": [
+      "A Navigo Easy card works on Paris metro and buses.",
+      "Nice has an efficient tram line from the airport."
+    ],
+    "attribution": null,
+    "content_origin": "AI_DRAFT",
+    "interest_tags": [
+      "museums",
+      "markets"
+    ]
+  },
+  "dining": {
+    "diet_summary": "Halal and gluten-free options are available; confirm allergens (peanuts) with staff at every meal.",
+    "restaurants": [
+      {
+        "id": "r3",
+        "name": "Example Lebanese Kitchen",
+        "city": "Paris",
+        "neighborhood": "Le Marais",
+        "cuisine": "Lebanese",
+        "diet_tags": [
+          "HALAL"
+        ],
+        "diet_confidence": "MEDIUM",
+        "price_level": "MODERATE",
+        "rating": 4.5,
+        "address": "Rue des Rosiers, 75004 Paris",
+        "map_link": {
+          "url": "https://www.google.com/maps/search/?api=1&query=Example%20Lebanese%20Kitchen%20Paris",
+          "label": "Map",
+          "kind": "MAP",
+          "domain": "www.google.com",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": false
+        },
+        "website": null,
+        "source": "WEB_SEARCH",
+        "notes": "Ask about gluten-free bread",
+        "verification": {
+          "status": "VERIFIED",
+          "checked_on": "2026-12-02",
+          "sources": [
+            {
+              "url": "https://www.openstreetmap.org/node/1",
+              "title": "OpenStreetMap",
+              "domain": "openstreetmap.org",
+              "trust": "UNKNOWN",
+              "accessed_at": "2026-12-02T10:00:00Z"
+            }
+          ],
+          "osm_link": {
+            "url": "https://www.openstreetmap.org/node/1",
+            "label": "OpenStreetMap",
+            "kind": "MAP",
+            "check_status": "NOT_CHECKED"
+          },
+          "matched_name": "Cafe Example",
+          "diet_evidence": [
+            "OSM: diet:vegan=yes"
+          ],
+          "lat": 52.37,
+          "lon": 4.89
+        },
+        "menu": {
+          "source": {
+            "url": "https://cafe.example/menu",
+            "title": "Menu",
+            "accessed_at": "2026-12-02T10:00:00Z"
+          },
+          "dishes": [
+            {
+              "name": "Falafel plate",
+              "fits": [
+                "VEGAN"
+              ],
+              "quote": "Falafel plate (vegan) 12.50"
+            }
+          ],
+          "mentions": [
+            "vegan falafel plate"
+          ],
+          "price_min": {
+            "amount": 9.5,
+            "currency": "EUR"
+          },
+          "price_max": {
+            "amount": 18,
+            "currency": "EUR"
+          },
+          "method": "RULE"
+        },
+        "review_points": [
+          {
+            "text": "Friendly staff",
+            "quote": "friendly staff and quick service",
+            "source": {
+              "url": "https://blog.example/cafe",
+              "title": "Blog",
+              "accessed_at": "2026-12-02T10:00:00Z"
+            }
+          }
+        ],
+        "review_links": [
+          {
+            "url": "https://www.tripadvisor.com/Search?q=Cafe+Example",
+            "label": "Read reviews on TripAdvisor",
+            "kind": "SEARCH"
+          }
+        ]
+      },
+      {
+        "id": "ai_r1",
+        "name": "Example Vegetarian Bistro",
+        "city": "Paris",
+        "neighborhood": "Latin Quarter",
+        "cuisine": "French",
+        "diet_tags": [
+          "VEGETARIAN"
+        ],
+        "diet_confidence": "LOW",
+        "price_level": "UNKNOWN",
+        "rating": null,
+        "address": null,
+        "map_link": {
+          "url": "https://www.google.com/maps/search/?api=1&query=vegetarian%20French%20restaurant%20Latin%20Quarter%20Paris",
+          "label": "Map",
+          "kind": "MAP",
+          "domain": "www.google.com",
+          "trust": "COMMERCIAL",
+          "from_tool": true,
+          "verified": false
+        },
+        "website": null,
+        "source": "AI_SUGGESTION",
+        "notes": "AI-suggested, may not exist, verify. Dishes to look for: ratatouille, tarte.",
+        "ai_generated": true,
+        "verify_links": [
+          {
+            "url": "https://www.google.com/search?q=Example%20Vegetarian%20Bistro%20Paris",
+            "label": "Search the web",
+            "kind": "SEARCH",
+            "domain": "www.google.com",
+            "trust": "COMMERCIAL",
+            "from_tool": true,
+            "verified": false
+          }
+        ]
+      }
+    ],
+    "daily_food_cost_per_person": {
+      "amount": 55,
+      "currency": "EUR"
+    },
+    "phrases": [
+      {
+        "language": "fr",
+        "phrase": "Je suis allergique aux arachides",
+        "translation": "I am allergic to peanuts"
+      }
+    ],
+    "tips": [
+      "Look for the halal certification sticker in the window.",
+      "Lunch menus (formule) are cheaper than dinner."
+    ],
+    "attribution": null,
+    "content_origin": "AI_DRAFT"
+  },
+  "budget": {
+    "currency": "USD",
+    "user_budget": {
+      "amount": 3000,
+      "currency": "USD",
+      "scope": "TOTAL",
+      "covers": [
+        "FLIGHTS",
+        "ACCOMMODATION",
+        "FOOD",
+        "ACTIVITIES",
+        "LOCAL_TRANSPORT",
+        "VISA_FEES",
+        "INSURANCE"
+      ]
+    },
+    "travelers_count": 2,
+    "lines": [
+      {
+        "category": "FLIGHTS",
+        "description": "Best-value option f1",
+        "amount": {
+          "amount": 1420,
+          "currency": "USD"
+        },
+        "basis": "QUOTED",
+        "in_scope": true,
+        "estimate_kind": "SECTION",
+        "tier": null,
+        "line_kind": "INTERCITY"
+      },
+      {
+        "category": "ACCOMMODATION",
+        "description": "Paris: Hotel Example Marais",
+        "amount": {
+          "amount": 1360.8,
+          "currency": "USD"
+        },
+        "basis": "QUOTED",
+        "in_scope": true,
+        "estimate_kind": "SECTION",
+        "tier": "BUDGET",
+        "unit_note": "room, 2 adults (rough planning figure)"
+      },
+      {
+        "category": "ACCOMMODATION",
+        "description": "Nice: Hotel Example Promenade",
+        "amount": {
+          "amount": 864,
+          "currency": "USD"
+        },
+        "basis": "QUOTED",
+        "in_scope": true,
+        "estimate_kind": "SECTION",
+        "tier": "BUDGET",
+        "unit_note": "room, 2 adults (rough planning figure)"
+      },
+      {
+        "category": "FOOD",
+        "description": "Daily food cost for 2 travelers over 11 days",
+        "amount": {
+          "amount": 1045.44,
+          "currency": "USD"
+        },
+        "basis": "ESTIMATED",
+        "in_scope": true,
+        "estimate_kind": "COST_TABLE"
+      },
+      {
+        "category": "ACTIVITIES",
+        "description": "Sum of itinerary activity costs",
+        "amount": {
+          "amount": 453.6,
+          "currency": "USD"
+        },
+        "basis": "ESTIMATED",
+        "in_scope": true,
+        "estimate_kind": "SECTION"
+      },
+      {
+        "category": "VISA_FEES",
+        "description": "Schengen visa fee (adult)",
+        "amount": {
+          "amount": 97.2,
+          "currency": "USD"
+        },
+        "basis": "QUOTED",
+        "in_scope": true,
+        "estimate_kind": "SECTION"
+      },
+      {
+        "category": "INSURANCE",
+        "description": "Travel insurance (5% of trip cost)",
+        "amount": {
+          "amount": 273.39,
+          "currency": "USD"
+        },
+        "basis": "ESTIMATED",
+        "in_scope": true,
+        "estimate_kind": "SECTION"
+      },
+      {
+        "category": "CONNECTIVITY",
+        "description": "eSIM",
+        "amount": {
+          "amount": 21.6,
+          "currency": "USD"
+        },
+        "basis": "ESTIMATED",
+        "in_scope": false,
+        "estimate_kind": "SECTION"
+      }
+    ],
+    "total_estimated": {
+      "amount": 5536.03,
+      "currency": "USD"
+    },
+    "total_in_scope": {
+      "amount": 5514.43,
+      "currency": "USD"
+    },
+    "budget_total": {
+      "amount": 3000,
+      "currency": "USD"
+    },
+    "difference": {
+      "amount": -2514.43,
+      "currency": "USD"
+    },
+    "status": "OVER",
+    "fx_rates_used": [
+      {
+        "from": "EUR",
+        "to": "USD",
+        "rate": 1.08,
+        "as_of": "2026-11-29",
+        "source": "ECB via Frankfurter"
+      }
+    ],
+    "savings_tips": [],
+    "not_estimated": [],
+    "cost_tier": "BUDGET",
+    "tier_reason": "BUDGET_LEVEL",
+    "share_of_budget_pct": 184,
+    "fit_explanation": "Your budget of USD 3,000 covers 54% of this plan as written (USD 5,514). The biggest costs are flights (26%) and accommodation (40%).",
+    "minimum_estimate": {
+      "amount": 3317.8,
+      "currency": "USD"
+    },
+    "minimum_note": "Realistic minimum for these dates, at the cheapest sensible level (rough planning figures).",
+    "lean_plan": {
+      "status": "OVER",
+      "fits": false,
+      "lines": [
+        {
+          "category": "FLIGHTS",
+          "description": "Cheapest option found (f2), carrier not stated",
+          "amount": {
+            "amount": 1290,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "SECTION",
+          "tier": null,
+          "unit_note": null
+        },
+        {
+          "category": "ACCOMMODATION",
+          "description": "Paris: dorm bed, 6 nights x 2 beds (rough planning figure)",
+          "amount": {
+            "amount": 660,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "COST_TABLE",
+          "tier": "BUDGET",
+          "unit_note": "dorm bed, per bed per night"
+        },
+        {
+          "category": "ACCOMMODATION",
+          "description": "Nice: dorm bed, 4 nights x 2 beds (rough planning figure)",
+          "amount": {
+            "amount": 440,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "COST_TABLE",
+          "tier": "BUDGET",
+          "unit_note": "dorm bed, per bed per night"
+        },
+        {
+          "category": "FOOD",
+          "description": "Typical cost level for FR (rough estimate, not a quote)",
+          "amount": {
+            "amount": 440,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "COST_TABLE",
+          "tier": "BUDGET",
+          "unit_note": null
+        },
+        {
+          "category": "ACTIVITIES",
+          "description": "Itinerary activities after trimming",
+          "amount": {
+            "amount": 120,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "SECTION",
+          "tier": "BUDGET",
+          "unit_note": null
+        },
+        {
+          "category": "LOCAL_TRANSPORT",
+          "description": "Typical cost level for FR (rough estimate, not a quote); day-trip transport not included",
+          "amount": {
+            "amount": 140,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "COST_TABLE",
+          "tier": "BUDGET",
+          "unit_note": null
+        },
+        {
+          "category": "VISA_FEES",
+          "description": "Visa fees",
+          "amount": {
+            "amount": 97.2,
+            "currency": "USD"
+          },
+          "basis": "QUOTED",
+          "in_scope": true,
+          "estimate_kind": "SECTION",
+          "tier": null,
+          "unit_note": null
+        },
+        {
+          "category": "INSURANCE",
+          "description": "Travel insurance (5% of trip cost)",
+          "amount": {
+            "amount": 130.6,
+            "currency": "USD"
+          },
+          "basis": "ESTIMATED",
+          "in_scope": true,
+          "estimate_kind": "SECTION",
+          "tier": null,
+          "unit_note": null
+        }
+      ],
+      "total_estimated": {
+        "amount": 3317.8,
+        "currency": "USD"
+      },
+      "total_in_scope": {
+        "amount": 3317.8,
+        "currency": "USD"
+      },
+      "difference": {
+        "amount": -317.8,
+        "currency": "USD"
+      },
+      "share_of_budget_pct": 111,
+      "flight_option_id": "f2",
+      "trade_offs": [
+        {
+          "code": "HOSTEL_BED",
+          "text": "Dorm bed instead of a hotel room (saves about USD 1,100).",
+          "saving": {
+            "amount": 1100,
+            "currency": "USD"
+          }
+        },
+        {
+          "code": "CHEAPEST_FLIGHT",
+          "text": "Cheapest flight option instead of the best value one: more stops.",
+          "saving": {
+            "amount": 130,
+            "currency": "USD"
+          }
+        },
+        {
+          "code": "ACTIVITIES_DROPPED",
+          "text": "3 paid activities dropped: Louvre guided tour, Seine cruise.",
+          "saving": null
+        },
+        {
+          "code": "CHEAP_FOOD",
+          "text": "Supermarkets, bakeries and street food.",
+          "saving": null
+        },
+        {
+          "code": "NO_CHANGE_DATES",
+          "text": "Your dates are unchanged.",
+          "saving": null
+        }
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-05-12",
+          "city": "Paris",
+          "kind": "ARRIVAL",
+          "items": [
+            {
+              "source_item_id": "d1i1",
+              "title": "Stroll through Place des Vosges",
+              "time_of_day": "AFTERNOON",
+              "place_name": "Place des Vosges",
+              "estimated_cost": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "day_trip": false,
+              "distance_km": null,
+              "rule_based": false
+            }
+          ],
+          "dropped_item_ids": []
+        },
+        {
+          "day_number": 2,
+          "date": "2027-05-13",
+          "city": "Paris",
+          "kind": "FULL",
+          "items": [
+            {
+              "source_item_id": null,
+              "title": "Free time: walk and explore Paris (no paid entries)",
+              "time_of_day": "MORNING",
+              "place_name": null,
+              "estimated_cost": null,
+              "day_trip": false,
+              "distance_km": null,
+              "rule_based": true
+            }
+          ],
+          "dropped_item_ids": [
+            "d2i1"
+          ]
+        }
+      ],
+      "shorter_trip": {
+        "nights_cut": 2,
+        "new_nights": 8,
+        "suggested_end_date": "2027-05-20",
+        "total_in_scope": {
+          "amount": 2937.8,
+          "currency": "USD"
+        },
+        "fits": false,
+        "note": "A suggestion only: your dates are unchanged. The flight price for a different return date was not checked."
+      },
+      "true_minimum_statement": "Even the lean version costs about USD 3,318 (111% of your budget). For these dates plan on at least USD 3,318, or consider a shorter trip.",
+      "intro_text": null,
+      "intro_ai_generated": false,
+      "notes": [
+        "Rough planning figures, not quotes."
+      ]
+    }
+  },
+  "essentials": {
+    "insurance": {
+      "required_for_visa": true,
+      "min_coverage": "EUR 30,000 medical",
+      "notes": "Must cover the whole Schengen area and repatriation.",
+      "links": []
+    },
+    "connectivity": {
+      "options": [
+        {
+          "type": "ESIM",
+          "provider_hint": "Regional eSIM providers",
+          "approx_cost": {
+            "amount": 20,
+            "currency": "EUR"
+          },
+          "notes": "Check device compatibility."
+        }
+      ]
+    },
+    "money": {
+      "local_currency": "EUR",
+      "cash_vs_card": "Cards are widely accepted; carry a little cash for markets.",
+      "atm_tips": "Use bank ATMs and decline dynamic currency conversion.",
+      "tipping": "Service is included; rounding up is appreciated."
+    },
+    "health": {
+      "vaccinations": [
+        "Routine vaccines up to date"
+      ],
+      "notes": "No special vaccinations required for most travelers.",
+      "links": []
+    },
+    "safety": {
+      "advisory_summary": "Generally safe; beware of pickpockets in tourist areas.",
+      "common_scams": [
+        "Petition clipboard scam near major monuments"
+      ],
+      "links": []
+    },
+    "weather": {
+      "summary": "Mild and mostly sunny with occasional showers.",
+      "avg_high_c": 21,
+      "avg_low_c": 12,
+      "rain_note": "Pack a light rain jacket."
+    },
+    "power": {
+      "plug_types": [
+        "C",
+        "E"
+      ],
+      "voltage": "230V",
+      "frequency_hz": 50,
+      "adapter_needed_from_residence": true
+    },
+    "customs_etiquette": [
+      "Greet shopkeepers with 'Bonjour'."
+    ],
+    "emergency_numbers": [
+      {
+        "service": "General emergency",
+        "number": "112"
+      }
+    ],
+    "language_tips": [
+      "Basic French phrases are appreciated."
+    ],
+    "other_entry_requirements": [
+      "EES biometric registration at the border"
+    ],
+    "sources": []
+  },
+  "checklist": {
+    "timeline": [
+      {
+        "due_date": "2027-03-14",
+        "relative": "T-59d",
+        "task": "Book visa appointment",
+        "category": "VISA",
+        "traveler_refs": [
+          "t1"
+        ],
+        "link": {
+          "url": "https://ae-fr.tlscontact.com/",
+          "label": "TLScontact appointment",
+          "kind": "APPOINTMENT",
+          "domain": "ae-fr.tlscontact.com",
+          "trust": "AUTHORIZED_PROVIDER",
+          "from_tool": true,
+          "verified": false
+        }
+      },
+      {
+        "due_date": "2027-03-20",
+        "relative": "T-53d",
+        "task": "Buy travel insurance",
+        "category": "BOOKING",
+        "traveler_refs": [],
+        "link": null
+      }
+    ],
+    "packing_list": [
+      {
+        "category": "Documents",
+        "items": [
+          "Passports",
+          "Printed visa appointment confirmation",
+          "Parental consent letter"
+        ]
+      },
+      {
+        "category": "Clothing",
+        "items": [
+          "Light layers",
+          "Rain jacket",
+          "Comfortable walking shoes"
+        ]
+      }
+    ],
+    "documents_to_carry": [
+      "Passports and visa",
+      "Insurance certificate",
+      "Hotel and flight confirmations"
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://france-visas.gouv.fr/",
+      "title": "France-Visas",
+      "domain": "france-visas.gouv.fr",
+      "trust": "GOVERNMENT",
+      "accessed_at": "2026-11-30T10:16:00Z"
+    }
+  ]
+}

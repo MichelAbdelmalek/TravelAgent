@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from app.models.common import Money, Source
 from app.models.sections import ExtractionMethod, ObservedTripKind, PriceObservation
+from app.services.flight_figure import CABIN_MULTIPLIERS  # noqa: F401  (single table, A8.1)
 
 # ----------------------------------------------------------------------------- bounds
 
@@ -44,12 +45,6 @@ MAX_AMOUNT = Decimal("1000000")
 
 OUTLIER_USD_PER_KM = (Decimal("0.02"), Decimal("1.2"))
 OUTLIER_MEDIAN_FACTOR = Decimal(3)
-CABIN_MULTIPLIERS: dict[str, Decimal] = {
-    "ECONOMY": Decimal(1),
-    "PREMIUM_ECONOMY": Decimal("1.8"),
-    "BUSINESS": Decimal(4),
-    "FIRST": Decimal(6),
-}
 
 # ----------------------------------------------------------------------------- currency tables
 

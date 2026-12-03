@@ -14,6 +14,8 @@ import com.travelagent.web.contract.PlanResult.TravelerVisa;
 import com.travelagent.web.contract.PlanResult.VisaFee;
 import com.travelagent.web.security.LinkPolicy;
 import com.travelagent.web.view.AiLabels;
+import com.travelagent.web.view.DiningView;
+import com.travelagent.web.view.ItineraryView;
 import com.travelagent.web.view.FlightView;
 import com.travelagent.web.view.Fmt;
 import com.travelagent.web.view.LinkHelper;
@@ -102,14 +104,20 @@ public class MarkdownExporter {
         bullets(sb, "Highlights", o.highlights());
         if (notEmpty(o.warnings())) {
             sb.append("### Warnings\n\n");
-            for (var w : o.warnings()) {
-                sb.append("- **").append(esc(fmt.label(w.severity()))).append(":** ").append(esc(w.message()));
-                if (notEmpty(w.travelerRefs())) {
-                    sb.append(" (").append(esc(fmt.whoList(names, w.travelerRefs()))).append(")");
+            var groups = com.travelagent.web.view.PlanViewSupport.warningGroups(r);
+            for (var g : groups) {
+                if (groups.size() > 1) {
+                    sb.append("**").append(esc(g.title())).append("**\n\n");
+                }
+                for (var w : g.warnings()) {
+                    sb.append("- **").append(esc(fmt.label(w.severity()))).append(":** ").append(esc(w.message()));
+                    if (notEmpty(w.travelerRefs())) {
+                        sb.append(" (").append(esc(fmt.whoList(names, w.travelerRefs()))).append(")");
+                    }
+                    sb.append("\n");
                 }
                 sb.append("\n");
             }
-            sb.append("\n");
         }
     }
 
@@ -122,13 +130,17 @@ public class MarkdownExporter {
         sb.append("> **Not legal or immigration advice.** Verify on the official sites. Apply only through official "
                 + "portals or authorized providers; never pay unofficial sites.\n\n");
         line(sb, v.summary());
+        String autoCheck = fmt.researchReasonLine(v.entryResearch());
+        if (autoCheck != null) {
+            sb.append("_").append(esc(autoCheck)).append("_\n\n");
+        }
         VisaView vv = VisaView.of(r, names, null, new LinkHelper(policy), fmt);
         entryAtAGlance(sb, vv);
         if (notEmpty(v.perTraveler())) {
             sb.append("| Traveler | Requirement | Visa type | Max stay | Confidence |\n|---|---|---|---|---|\n");
             for (TravelerVisa t : v.perTraveler()) {
                 sb.append("| ").append(cell(fmt.who(names, t.travelerRef()))).append(" | ")
-                        .append(cell(fmt.label(t.requirement()))).append(" | ").append(cell(t.visaType()))
+                        .append(cell(fmt.requirementLabel(t.requirement()))).append(" | ").append(cell(t.visaType()))
                         .append(" | ").append(cell(t.maxStay())).append(" | ")
                         .append(cell(fmt.label(t.confidence()))).append(" |\n");
             }
@@ -137,7 +149,13 @@ public class MarkdownExporter {
         var app = v.application();
         if (app != null) {
             sb.append("### Where and how to apply\n\n");
-            if (app.channel() != null) {
+            if ("UNKNOWN".equals(app.channel())) {
+                sb.append("- ").append(esc(vv.channelUnknownLead()));
+                if (vv.portal() != null) {
+                    sb.append(" The official portal names it: ").append(render(vv.portal())).append(".");
+                }
+                sb.append("\n");
+            } else if (app.channel() != null) {
                 sb.append("- **Channel:** ").append(esc(fmt.label(app.channel())));
                 if (app.providerName() != null) {
                     sb.append(" (").append(esc(app.providerName())).append(")");
@@ -211,8 +229,19 @@ public class MarkdownExporter {
             if (!e.limit().isEmpty()) {
                 sb.append(", ").append(esc(e.limit()));
             }
-            sb.append(" - ").append(esc(e.originText()));
-            if ("OFFICIAL".equals(e.originKind()) && e.officialSource() != null) {
+            if ("NONE".equals(e.originKind())) {
+                sb.append(" - ").append(esc(e.unknownLead())).append(" ");
+                if (e.portal() != null) {
+                    sb.append("Check it here: ").append(render(e.portal())).append(", or ask ")
+                            .append(esc(e.unknownEmbassy())).append(".");
+                } else {
+                    sb.append("Ask ").append(esc(e.unknownEmbassy())).append(".");
+                }
+            } else {
+                sb.append(" - ").append(esc(e.originText()));
+            }
+            if (("OFFICIAL".equals(e.originKind()) || e.originKind().startsWith("RESEARCHED_"))
+                    && e.officialSource() != null) {
                 sb.append(": ").append(render(e.officialSource()));
             }
             if (!e.dateText().isEmpty()) {
@@ -267,6 +296,9 @@ public class MarkdownExporter {
             return;
         }
         sb.append("### Documents checklist\n\n");
+        if (vv.provenance() != null) {
+            sb.append("_").append(esc(vv.provenance().text())).append("_\n\n");
+        }
         for (VisaView.Checklist c : vv.checklists()) {
             sb.append("#### ").append(esc(c.title())).append("\n\n");
             for (VisaView.DocGroupView g : c.groups()) {
@@ -364,17 +396,22 @@ public class MarkdownExporter {
     }
 
     private static void factSource(StringBuilder sb, VisaView.FactView f) {
-        if (f == null || f.source() == null) {
-            sb.append("source: none recorded (unverified)");
+        if (f == null) {
+            sb.append("source: not listed");
             return;
         }
-        sb.append("source: ").append(esc(f.source().domain()));
+        sb.append("source: ").append(f.source() == null ? "not listed" : esc(f.source().domain()));
         if (!f.dateText().isEmpty()) {
             sb.append(", ").append(f.dateText().startsWith("Checked ") ? "checked " + esc(f.dateText().substring(8))
                     : esc(f.dateText().substring(0, 1).toLowerCase() + f.dateText().substring(1)));
         }
-        if (f.unverified()) {
+        if (!f.originLabel().isEmpty() && (f.unverified() || f.originLabel().startsWith("Found"))) {
+            sb.append(" (").append(esc(f.originLabel())).append(")");
+        } else if (f.unverified()) {
             sb.append(" (unverified)");
+        }
+        if (f.draft()) {
+            sb.append(" (draft, awaiting review)");
         }
     }
 
@@ -384,6 +421,9 @@ public class MarkdownExporter {
         }
         if (f.stale()) {
             sb.append(" (may be out of date)");
+        }
+        if (f.draft()) {
+            sb.append(" (draft, awaiting review)");
         }
         if (f.unverified()) {
             sb.append(" (unverified)");
@@ -400,6 +440,9 @@ public class MarkdownExporter {
         sb.append("_").append(esc(v.dataBadgeText())).append(". ").append(esc(v.disclaimer())).append("_\n\n");
         if (v.researchLine() != null) {
             sb.append(esc(v.researchLine())).append("\n\n");
+        }
+        if (v.openJawSuggestion() != null) {
+            sb.append("> ").append(esc(v.openJawSuggestion())).append("\n\n");
         }
         if (v.showPicks()) {
             sb.append("### Picks\n\n");
@@ -440,8 +483,8 @@ public class MarkdownExporter {
                         .append(" | ").append(cell(row.longestLayover())).append(" | ").append(cell(row.overnight()))
                         .append(" | ").append(cell(row.redEye())).append(" | ").append(cell(row.bags()))
                         .append(" | ").append(priceCell(row))
-                        .append(" | ").append(row.value() == null ? "unknown" : row.value())
-                        .append(" | ").append(row.comfort() == null ? "unknown" : row.comfort()).append(" |\n");
+                        .append(" | ").append(row.value() == null ? FlightView.NOT_SCORED : row.value())
+                        .append(" | ").append(row.comfort() == null ? FlightView.NOT_SCORED : row.comfort()).append(" |\n");
             }
             sb.append("\n");
             boolean header = false;
@@ -490,6 +533,9 @@ public class MarkdownExporter {
     /** Every non-quoted price carries an explicit Unverified marker. */
     private static String priceCell(FlightView.Row row) {
         String text = cell(row.price());
+        if (row.basisBadge() != null && row.hasPrice() && row.basisBadge().startsWith("Estimate (")) {
+            text += " [" + cell(row.basisBadge()) + "]";
+        }
         if (row.priceRange() != null) {
             text += " (" + cell(row.priceRange()) + ")";
         }
@@ -521,11 +567,34 @@ public class MarkdownExporter {
                 for (Link l : nz(rec.links())) {
                     linkInline(sb, l, false);
                 }
-                verifyInline(sb, rec.aiGenerated(), rec.verifyLinks());
+                placeMark(sb, rec.verification());
+                verifyInline(sb, ai.showItemNote(rec.aiGenerated(), rec.verification()) ? rec.aiGenerated() : null,
+                        rec.verifyLinks());
                 sb.append("\n");
             }
             linkList(sb, "Search", s.searchLinks(), false);
             sb.append("\n");
+        }
+        sb.append("_Prices stay indicative: live prices and availability cannot be verified for free._\n\n");
+        osmLine(sb, ai.osmHotels(h));
+    }
+
+    /** Verification result of one place, in plain words. UNCHECKED and null print nothing. */
+    private void placeMark(StringBuilder sb, PlanResult.PlaceVerification v) {
+        if (ai.isVerified(v)) {
+            sb.append(" _(").append(v.osmLink() != null ? "Found on OpenStreetMap" : "Confirmed by a source page")
+                    .append(v.checkedOn() == null || v.checkedOn().isBlank() ? "" : " " + esc(fmt.date(v.checkedOn())))
+                    .append(")_");
+        } else if (ai.isDistrict(v)) {
+            sb.append(" _(").append(AiLabels.DISTRICT_TEXT).append(")_");
+        } else if (ai.isNotFound(v)) {
+            sb.append(" **").append(AiLabels.NOT_FOUND_TEXT).append("**");
+        }
+    }
+
+    private void osmLine(StringBuilder sb, boolean show) {
+        if (show) {
+            sb.append("_").append(AiLabels.OSM_ATTRIBUTION).append(" - https://www.openstreetmap.org/copyright_\n\n");
         }
     }
 
@@ -536,12 +605,22 @@ public class MarkdownExporter {
         }
         sb.append("## Itinerary\n\n");
         aiHeader(sb, it.contentOrigin(), AiLabels.ITINERARY_NOTE);
+        ItineraryView iv = ItineraryView.of(r, new LinkHelper(policy));
+        if (iv.noRestaurantNote() != null) {
+            sb.append("_").append(esc(iv.noRestaurantNote())).append("_\n\n");
+        }
         for (ItineraryDay d : nz(it.days())) {
             sb.append("### Day ").append(d.dayNumber() == null ? "" : d.dayNumber()).append(": ")
                     .append(esc(fmt.date(d.date()))).append(", ").append(esc(d.city())).append(" - ")
                     .append(esc(d.theme())).append("\n\n");
-            for (ItineraryItem i : nz(d.items())) {
-                sb.append("- ").append(ai.isAi(i.aiGenerated()) ? AiLabels.MD_ITEM_MARK + " " : "")
+            int dayIdx = nz(it.days()).indexOf(d);
+            for (ItineraryView.Row row : iv.day(dayIdx).rows()) {
+                if (row.meal() != null) {
+                    sb.append("- ").append(esc(row.meal().text())).append("\n");
+                    continue;
+                }
+                ItineraryItem i = row.item();
+                sb.append("- ").append(ai.showItemNote(i.aiGenerated(), i.verification()) ? AiLabels.MD_ITEM_MARK + " " : "")
                         .append(i.startTime() != null ? esc(i.startTime()) + " " : "")
                         .append("**").append(esc(i.title())).append("**");
                 if (i.description() != null) {
@@ -553,12 +632,24 @@ public class MarkdownExporter {
                 if (i.place() != null) {
                     linkInline(sb, i.place().mapLink(), false);
                 }
-                verifyInline(sb, i.aiGenerated(), i.verifyLinks());
+                if ("EVENT".equals(i.itemKind())) {
+                    sb.append(" _(Event)_");
+                }
+                if (i.eventSource() != null) {
+                    Link ev = new Link(i.eventSource().url(), "Organiser's page", "INFO", i.eventSource().domain(),
+                            i.eventSource().trust(), true, null);
+                    sb.append(" - Organiser's page:");
+                    linkInline(sb, ev, false);
+                }
+                placeMark(sb, i.verification());
+                verifyInline(sb, ai.showItemNote(i.aiGenerated(), i.verification()) ? i.aiGenerated() : null,
+                        i.verifyLinks());
                 sb.append("\n");
             }
             sb.append("\n");
         }
         bullets(sb, "Local transport tips", it.localTransportTips());
+        osmLine(sb, ai.osmItinerary(it));
     }
 
     private void food(StringBuilder sb, PlanResult r) {
@@ -572,17 +663,21 @@ public class MarkdownExporter {
         if (notEmpty(d.restaurants())) {
             sb.append("| Restaurant | City | Cuisine | Diet | Price | Notes | Check |\n|---|---|---|---|---|---|---|\n");
             for (Restaurant rest : d.restaurants()) {
-                sb.append("| ").append(ai.isAi(rest) ? AiLabels.MD_ITEM_MARK + " " : "").append(cell(rest.name())).append(" | ").append(cell(rest.city())).append(" | ")
+                sb.append("| ").append(ai.showItemNote(rest) ? AiLabels.MD_ITEM_MARK + " " : "").append(cell(rest.name())).append(" | ").append(cell(rest.city())).append(" | ")
                         .append(cell(rest.cuisine())).append(" | ")
                         .append(cell(fmt.join(rest.dietTags()) + (rest.dietConfidence() == null ? ""
                                 : " (" + fmt.label(rest.dietConfidence()) + ")")))
-                        .append(" | ").append(cell(fmt.label(rest.priceLevel()))).append(" | ")
-                        .append(cell(rest.notes())).append(" |");
+                        .append(" | ").append(cell(fmt.priceLevel(rest.priceLevel()))).append(" | ")
+                        .append(cell(rest.notes() == null ? "" : rest.notes()));
+                StringBuilder mark = new StringBuilder();
+                placeMark(mark, rest.verification());
+                sb.append(mark.toString().replace("|", "%7C")).append(" |");
                 StringBuilder chk = new StringBuilder();
-                verifyInline(chk, rest.aiGenerated(), rest.verifyLinks());
+                verifyInline(chk, ai.showItemNote(rest) ? rest.aiGenerated() : null, rest.verifyLinks());
                 sb.append(chk.toString().replace("|", "%7C").strip()).append(" |\n");
             }
             sb.append("\n");
+            restaurantDetails(sb, r);
         }
         if (notEmpty(d.phrases())) {
             sb.append("### Useful phrases\n\n");
@@ -592,9 +687,54 @@ public class MarkdownExporter {
             sb.append("\n");
         }
         bullets(sb, "Tips", d.tips());
+        osmLine(sb, ai.osmDining(d));
         if (d.attribution() != null) {
             sb.append("_").append(esc(d.attribution())).append("_\n\n");
         }
+    }
+
+    /** Meal slots, diet evidence, menu and sourced review lines (contract 1.4), all null-tolerant. */
+    private void restaurantDetails(StringBuilder sb, PlanResult r) {
+        DiningView dv = DiningView.of(r, new LinkHelper(policy), fmt);
+        for (DiningView.Group g : dv.groups()) {
+            for (DiningView.Entry e : g.entries()) {
+                Restaurant rest = e.restaurant();
+                List<String> lines = new java.util.ArrayList<>();
+                if (g.label() != null && dv.grouped()) {
+                    lines.add(esc(g.label()) + (e.walkText().isEmpty() ? "" : ": " + esc(e.walkText())));
+                }
+                if (rest.verification() != null) {
+                    rest.verification().dietEvidence().forEach(ev -> lines.add("Diet evidence: " + esc(ev)));
+                }
+                if (e.menu() != null) {
+                    lines.add(esc(e.menu().heading()));
+                    if (e.menu().priceText() != null) {
+                        lines.add(esc(e.menu().priceText()));
+                    }
+                    for (DiningView.DishView dish : e.menu().dishes()) {
+                        lines.add("Dish: " + esc(dish.name()) + (dish.fits().isEmpty() ? "" : " (fits: " + esc(dish.fits()) + ")"));
+                    }
+                    if (e.menu().dishes().isEmpty() && !e.menu().mentions().isEmpty()) {
+                        lines.add(esc(e.menu().mentions()));
+                    }
+                }
+                if (!e.reviews().isEmpty()) {
+                    lines.add("What reviewers say:");
+                    for (DiningView.ReviewView rv : e.reviews()) {
+                        lines.add("  - " + esc(rv.text()) + " (Source: " + esc(rv.sourceTitle())
+                                + (rv.date().isEmpty() ? "" : ", " + esc(rv.date())) + ")");
+                    }
+                }
+                if (!lines.isEmpty()) {
+                    sb.append("- **").append(esc(rest.name())).append("**\n");
+                    for (String l : lines) {
+                        sb.append("  - ").append(l.stripLeading().startsWith("- ") ? l.stripLeading().substring(2) : l)
+                                .append("\n");
+                    }
+                }
+            }
+        }
+        sb.append("\n");
     }
 
     private void budget(StringBuilder sb, PlanResult r) {
@@ -614,21 +754,80 @@ public class MarkdownExporter {
             }
             sb.append("\n");
         }
+        var lean = b.leanPlan();
+        if (lean != null) {
+            sb.append("### As planned\n\n");
+            if (b.fitExplanation() != null && !b.fitExplanation().isBlank()) {
+                sb.append(esc(b.fitExplanation())).append("\n\n");
+            }
+        }
+        budgetLines(sb, b.lines());
+        sb.append("- **Total estimated:** ").append(esc(fmt.money(b.totalEstimated()))).append("\n");
+        sb.append("- **Total within your budget scope:** ").append(esc(fmt.money(b.totalInScope()))).append("\n");
+        sb.append("- **Your budget:** ").append(esc(fmt.money(b.budgetTotal()))).append("\n");
+        boolean over = "OVER".equals(b.status());
+        sb.append(over ? "- **Over budget by:** " : "- **Difference:** ")
+                .append(esc(over ? fmt.moneyAbs(b.difference()) : fmt.money(b.difference()))).append(" (")
+                .append(esc(fmt.label(b.status()))).append(ai.isIncomplete(b) ? ", not a saving" : "")
+                .append(")\n");
+        if (ai.intercityAtRisk(b)) {
+            sb.append("- Within budget before travel between cities; see the warning.\n");
+        }
+        sb.append("\n");
+        bullets(sb, "OVER".equals(b.status()) ? "Ways to close the gap (rough planning figures)" : "Savings tips",
+                b.savingsTips());
+        if (lean != null) {
+            leanPlan(sb, b, lean);
+        }
+    }
+
+    private void budgetLines(StringBuilder sb, java.util.List<BudgetLine> lines) {
         sb.append("| Category | Description | Amount | Basis | In budget |\n|---|---|---|---|---|\n");
-        for (BudgetLine l : nz(b.lines())) {
+        for (BudgetLine l : nz(lines)) {
             sb.append("| ").append(cell(fmt.label(l.category()))).append(" | ").append(cell(l.description()))
                     .append(ai.isRough(l) ? " (" + AiLabels.ROUGH_BADGE.toLowerCase() + ")" : "")
+                    .append(l.unitNote() == null || l.unitNote().isBlank() ? "" : " [" + cell(l.unitNote()) + "]")
                     .append(" | ").append(cell(fmt.money(l.amount()))).append(" | ").append(cell(fmt.label(l.basis())))
                     .append(" | ").append(Boolean.FALSE.equals(l.inScope()) ? "no" : "yes").append(" |\n");
         }
         sb.append("\n");
-        sb.append("- **Total estimated:** ").append(esc(fmt.money(b.totalEstimated()))).append("\n");
-        sb.append("- **Total within your budget scope:** ").append(esc(fmt.money(b.totalInScope()))).append("\n");
-        sb.append("- **Your budget:** ").append(esc(fmt.money(b.budgetTotal()))).append("\n");
-        sb.append("- **Difference:** ").append(esc(fmt.money(b.difference()))).append(" (")
-                .append(esc(fmt.label(b.status()))).append(ai.isIncomplete(b) ? ", not a saving" : "")
-                .append(")\n\n");
-        bullets(sb, "Savings tips", b.savingsTips());
+    }
+
+    private void leanPlan(StringBuilder sb, PlanResult.BudgetSection b, PlanResult.LeanPlan lean) {
+        sb.append("### Lean version\n\n");
+        sb.append("The whole trip at the cheapest sensible level, with your dates unchanged (rough planning figures, not quotes).\n\n");
+        budgetLines(sb, lean.lines());
+        sb.append("- **Total within your budget scope:** ").append(esc(fmt.money(lean.totalInScope()))).append(" (")
+                .append(esc(fmt.label(lean.status()))).append(", ")
+                .append(lean.shareOfBudgetPct() != null ? lean.shareOfBudgetPct() : fmt.percentUncapped(lean.totalInScope(), b.budgetTotal()))
+                .append("% of your budget)\n\n");
+        if (notEmpty(lean.tradeOffs())) {
+            sb.append("**What changes:**\n\n");
+            for (var t : lean.tradeOffs()) {
+                sb.append("- ").append(esc(t.text()));
+                if (t.saving() != null) {
+                    sb.append(" (about ").append(esc(fmt.money(t.saving()))).append(" less)");
+                }
+                sb.append("\n");
+            }
+            sb.append("\n");
+        }
+        if (lean.trueMinimumStatement() != null && !lean.trueMinimumStatement().isBlank()) {
+            sb.append("> ").append(esc(lean.trueMinimumStatement())).append("\n\n");
+        }
+        if (lean.shorterTrip() != null) {
+            var st = lean.shorterTrip();
+            sb.append("**A shorter trip could fit:** ").append(st.newNights()).append(" nights, ending ")
+                    .append(esc(fmt.date(st.suggestedEndDate()))).append(" (about ").append(esc(fmt.money(st.totalInScope())))
+                    .append("). ").append(esc(st.note())).append("\n\n");
+        }
+        if (b.minimumEstimate() != null) {
+            boolean low = b.minimumNote() != null && b.minimumNote().startsWith("Lowest plausible");
+            sb.append(low ? "**Lowest plausible for these dates:** " : "**Realistic minimum for these dates:** ").append(esc(fmt.money(b.minimumEstimate()))).append("\n\n");
+        }
+        if (lean.introText() != null && !lean.introText().isBlank()) {
+            sb.append(Boolean.TRUE.equals(lean.introAiGenerated()) ? "_AI-written, verify:_ " : "").append(esc(lean.introText())).append("\n\n");
+        }
     }
 
     private void checklist(StringBuilder sb, PlanResult r) {
@@ -675,6 +874,12 @@ public class MarkdownExporter {
         if (e.power() != null) {
             sb.append("- **Power:** ").append(esc(fmt.join(e.power().plugTypes()))).append(", ")
                     .append(esc(e.power().voltage())).append("\n");
+        }
+        if (e.transitPass() != null) {
+            var tp = e.transitPass();
+            sb.append("- **Transit pass:** ").append(esc(tp.name())).append(", ").append(esc(fmt.money(tp.price()))).append(" per ")
+                    .append("CALENDAR_MONTH".equals(tp.period()) ? "calendar month" : esc(tp.period())).append(". ")
+                    .append(esc(tp.coverage())).append(" Checked ").append(esc(fmt.date(tp.lastChecked()))).append(".\n");
         }
         sb.append("\n");
         if (notEmpty(e.emergencyNumbers())) {

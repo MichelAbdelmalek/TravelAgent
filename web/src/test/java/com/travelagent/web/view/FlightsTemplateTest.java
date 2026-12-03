@@ -84,8 +84,8 @@ class FlightsTemplateTest extends AbstractWebTest {
         assertTrue(tab.contains("Value 84/100"));
         assertTrue(tab.contains("Range from 2 sources"));
         assertTrue(tab.contains("from USD 1,290"), "range is shown as 'from X'");
-        assertTrue(tab.contains("seen up to USD 1,610"));
-        assertTrue(tab.contains("Overnight layover: unknown"), "null facts say unknown");
+        assertTrue(tab.contains("typical upper (75th pct) USD 1,610"));
+        assertTrue(tab.contains("Overnight layover: Not stated"), "null facts say not stated");
         assertTrue(tab.contains("Summary") && tab.contains("AI-written"));
         assertTrue(tab.contains("Prices come from public web pages and search snippets. They are not live quotes "
                 + "and may be outdated or wrong. Confirm on the airline or booking site."));
@@ -157,12 +157,12 @@ class FlightsTemplateTest extends AbstractWebTest {
                 o.stops(), o.outbound(), o.inbound(), o.bookingLinks(), o.notes(), o.priceIsIndicative(), o.kind(),
                 o.carriers(), o.viaIata(), o.durationIsEstimated(), o.longestLayoverMinutes(), o.overnightLayover(),
                 o.redEye(), o.selfTransfer(), o.airportChange(), o.checkedBagsIncluded(), o.cabinBagIncluded(),
-                o.labels(), o.priceBasis(), o.priceLow(), o.priceHigh(), o.priceObservations(), o.priceScore(),
+                o.labels(), o.priceBasis(), o.priceLow(), o.priceHigh(), o.priceMaxSeen(), o.priceFigure(), o.priceObservations(), o.priceScore(),
                 o.durationScore(), o.comfortScore(), o.valueScore(), o.comfortConfidence(), o.reasons(), o.missing(),
-                List.of("max_stops"));
+                List.of("max_stops"), o.figureBasis(), o.returnStops(), o.figureLow());
         var section = new PlanResult.FlightSection(f.dataSource(), f.searchParams(), List.of(bad), f.searchLinks(),
                 f.tips(), new PlanResult.FlightPicks("f1", "f1", "f1"), f.picksSummary(), f.airlineLinks(),
-                f.research(), f.scoring(), f.routeFacts());
+                f.research(), f.scoring(), f.routeFacts(), f.openJawSuggestion());
         FlightView v = FlightView.of(section, links, fmt, false);
         assertEquals(3, v.picks().size());
         v.picks().forEach(p -> {
@@ -201,5 +201,138 @@ class FlightsTemplateTest extends AbstractWebTest {
         assertFalse(tab.contains("<script"));
         assertFalse(tab.contains(" style=\""));
         assertFalse(tab.contains(" onclick="));
+    }
+
+    @Test
+    void missingFactsUseHonestWordingAndNeverTheWordUnknown() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(fixture("plan-result-flights.json"));
+        for (JsonNode o : root.get("flights").get("options")) {
+            ObjectNode on = (ObjectNode) o;
+            on.putNull("stops");
+            on.putNull("checked_bags_included");
+            on.putNull("cabin_bag_included");
+            on.putNull("comfort_score");
+            on.putNull("value_score");
+            on.putNull("longest_layover_minutes");
+        }
+        String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.20"));
+        assertTrue(tab.contains("Stops not stated in the price source"), tab);
+        assertTrue(tab.contains("Bags: not stated, check the fare rules"));
+        assertTrue(tab.contains("Not scored (missing data)"));
+        assertTrue(tab.contains("Layover not stated"));
+        String checked = tab.replace("Fare rules unknown.", ""); // agent-written text, not ours
+        int u = checked.toLowerCase().indexOf("unknown");
+        assertFalse(u >= 0, u < 0 ? "" : checked.substring(Math.max(0, u - 200), u + 80));
+    }
+
+    @Test
+    void flightViewWordingConstants() {
+        assertEquals("Stops not stated in the price source", FlightView.STOPS_NOT_STATED);
+        assertEquals("Not scored (missing data)", FlightView.NOT_SCORED);
+    }
+
+    @Test
+    void routeMinimumObservationsAreBadgedAsAnyDateTeaserPrices() throws Exception {
+        com.fasterxml.jackson.databind.node.ObjectNode root = (com.fasterxml.jackson.databind.node.ObjectNode) com.travelagent.web.client.AgentJson.lenient()
+                .readTree(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("..", "contracts", "examples", "plan_result_1_5.json")));
+        FlightView v = FlightView.of(com.travelagent.web.client.AgentJson.lenient().treeToValue(root, PlanResult.class).flights(),
+                links, fmt, false);
+        var obs = v.rows().get(0).observations();
+        assertTrue(obs.stream().anyMatch(FlightView.Obs::routeMinimum));
+        assertTrue(v.rows().get(0).priceRange().startsWith("typical upper (75th pct) USD 1,610"), v.rows().get(0).priceRange());
+        assertTrue(v.rows().get(0).priceRange().contains("max seen") == false, "max seen is only added when it exceeds the 75th pct");
+    }
+
+    @Test
+    void headlineIsTheFigureWithItsBasisAndOpenJawNeverClaimsNonstopBothWays() throws Exception {
+        try (InputStream in = FlightsTemplateTest.class.getResourceAsStream("/fixtures/plan-result-flights.json")) {
+            JsonNode root = AgentJson.lenient().readTree(in);
+            ObjectNode f = (ObjectNode) root.get("flights");
+            f.put("open_jaw_suggestion", "Suggestion: an open-jaw ticket (into Paris, home from Nice) avoids going back to Paris. Not priced or checked.");
+            ObjectNode o = (ObjectNode) f.get("options").get(0);
+            o.putObject("price_figure").put("amount", 560).put("currency", "USD");
+            o.put("figure_basis", "FLOOR");
+            o.putNull("return_stops");
+            o.put("label", "OTHER");
+            o.putArray("labels");
+            PlanResult plan = AgentJson.lenient().treeToValue(root, PlanResult.class);
+            String tab = flightsTab(render(plan, "10.60.0.31"));
+            assertTrue(tab.contains("USD 560"), "the figure is the headline");
+            assertTrue(tab.contains("Estimate (distance-based)"));
+            assertFalse(tab.toLowerCase().contains("floor"), "no 'floor' word on the flights tab");
+            assertTrue(tab.contains("Outbound non-stop; return not checked"));
+            assertTrue(tab.contains("Other carrier"));
+            assertTrue(tab.contains("Suggestion: an open-jaw ticket"));
+            assertFalse(tab.contains("Alternative dates"));
+            assertFalse(tab.contains(">f1<"), "internal option ids are never printed");
+        }
+    }
+
+    @Test
+    void observedBasisKeepsTheRangeLines() throws Exception {
+        try (InputStream in = FlightsTemplateTest.class.getResourceAsStream("/fixtures/plan-result-flights.json")) {
+            JsonNode root = AgentJson.lenient().readTree(in);
+            ObjectNode o = (ObjectNode) root.get("flights").get("options").get(0);
+            o.putObject("price_figure").put("amount", 1610).put("currency", "USD");
+            o.put("figure_basis", "OBSERVED");
+            String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.32"));
+            assertTrue(tab.contains("Unverified prices seen online"));
+            assertTrue(tab.contains("typical upper (75th pct) USD 1,610"));
+        }
+    }
+
+    @Test
+    void floorFigureWithALowEndShowsTheRangeAndTheCaveat() throws Exception {
+        try (InputStream in = FlightsTemplateTest.class.getResourceAsStream("/fixtures/plan-result-flights.json")) {
+            JsonNode root = AgentJson.lenient().readTree(in);
+            ObjectNode o = (ObjectNode) root.get("flights").get("options").get(0);
+            o.putObject("price_figure").put("amount", 680.41).put("currency", "USD");
+            o.putObject("figure_low").put("amount", 341.55).put("currency", "USD");
+            o.put("figure_basis", "FLOOR");
+            String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.35"));
+            String card = cardOf(tab, "USD 342 to 680");
+            assertTrue(card.contains("USD 342 to 680"), card);
+            assertTrue(card.contains("Low end: lowest round-trip teaser seen"), card);
+            assertTrue(card.contains("not a dated fare"), card);
+            assertFalse(tab.toLowerCase().contains("floor"), "no 'floor' word");
+            // a low end that is not below the figure is never shown as a range
+            o.putObject("figure_low").put("amount", 700).put("currency", "USD");
+            String sameTab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.36"));
+            assertTrue(sameTab.contains("USD 680.41"), "the figure alone");
+            assertFalse(sameTab.contains(" to 680"), "no range when the low end is not below the figure");
+        }
+    }
+
+    @Test
+    void floorFigureNeverSaysSeenOnUnderTheFigure() throws Exception {
+        try (InputStream in = FlightsTemplateTest.class.getResourceAsStream("/fixtures/plan-result-flights.json")) {
+            JsonNode root = AgentJson.lenient().readTree(in);
+            ObjectNode o = (ObjectNode) root.get("flights").get("options").get(0);
+            o.putObject("price_figure").put("amount", 560).put("currency", "USD");
+            o.put("figure_basis", "FLOOR");
+            String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.33"));
+            String card = cardOf(tab);
+            assertFalse(card.contains("Seen on"), "a floor was not seen on a site: " + card);
+            assertTrue(card.contains("Distance estimate; teaser prices seen on emirates.com"), card);
+            assertFalse(card.contains("USD 560 to"), "no range without figure_low: " + card);
+            assertFalse(card.contains("Low end:"), card);
+            // without any observation there is no source line at all
+            o.putArray("price_observations");
+            String bare = cardOf(flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.34")));
+            assertFalse(bare.contains("Seen on"));
+            assertFalse(bare.contains("teaser prices seen on"));
+        }
+    }
+
+    /** The first option card: from its headline figure to the next option's headline figure. */
+    private static String cardOf(String tab) {
+        return cardOf(tab, "USD 560");
+    }
+
+    private static String cardOf(String tab, String headline) {
+        int a = tab.indexOf(headline);
+        int b = tab.indexOf("fs-4 fw-semibold", a + 5);
+        assertTrue(a > 0);
+        return tab.substring(a, b < 0 ? tab.length() : b);
     }
 }

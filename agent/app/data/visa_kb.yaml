@@ -6,6 +6,8 @@
 #    page stay drafts and are marked "SEED, human to confirm" below. EUR-Lex returned no readable body to this
 #    maintainer's automated client (challenge/empty), so every article reference in a draft is unconfirmed.
 #  - Provider service fees are never numbers here.
+#  - 2026-12-02: de.* (German Embassy Beirut Merkblatt, Stand August 2024) and nl.* (netherlandsworldwide.nl checklist) entries were read on those official pages.
+#    They apply only to residents of Lebanon (rule sets rules.de.lb, rules.nl.lb carry `residence: LB`). `retrieved`, `source_version` and the verbatim `note` phrase are provenance fields.
 #  - applies_when / related use a provisional vocabulary (age_min, age_max, purpose_in, residence_status_not, prior_visas_present,
 #    any) that the V8 checklist engine will define. Exemptions are expressed through "related" facts, not baked into documents.
 schema: 1
@@ -92,7 +94,7 @@ documents:
   - id: fr.form
     group: APPLICATION
     name: Online application on France-Visas
-    detail: Create an account on the France-Visas portal and complete the online application. The portal also tells you where to submit your file.
+    detail: Create an account on the France-Visas portal, complete the online application, then print and sign it. The portal also tells you where to submit your file.
     aliases: [France-Visas form, application form, formulaire en ligne, demande en ligne]
     sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}]
     last_checked: 2026-12-01
@@ -103,7 +105,7 @@ documents:
   - id: schengen.form
     group: APPLICATION
     name: Completed and signed application form
-    detail: "Completed and signed Schengen visa application form (France: online on the portal, then printed and signed)."
+    detail: "Completed and signed Schengen visa application form. How it is completed (online or on paper) depends on the destination country."
     aliases: [application form, formulaire de demande, formulaire]
     sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 10-11"}]
     last_checked: null
@@ -133,7 +135,7 @@ documents:
     name: Copies of passport data page and previous visas
     detail: Copies of the passport data page and of earlier visas. Common consulate practice, not a Visa Code article.
     aliases: [passport copy, copies, copie du passeport, photocopies]
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: LIKELY
@@ -161,7 +163,7 @@ documents:
     name: France - attestation d'accueil for a private host
     detail: France only. When you stay with a private host, the host's accommodation attestation may be required.
     aliases: [attestation d'accueil, host attestation, invitation]
-    applies_when: {purpose_in: [FAMILY_VISIT, FRIENDS_VISIT]}
+    applies_when: {purpose_in: [FAMILY_VISIT, FRIENDS_VISIT], destination_in: [FR]}
     sources: [{url: "https://france-visas.gouv.fr/", ref: "Private stay"}]
     last_checked: null
     confidence: LOW
@@ -181,7 +183,7 @@ documents:
     detail: Enrolment certificate and school or university authorisation for the absence.
     aliases: [enrolment certificate, student card, certificat de scolarite]
     applies_when: {any: [{age_min: 18, age_max: 25}, {permit: STUDENT_PERMIT}]}
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: LIKELY
@@ -200,7 +202,7 @@ documents:
     name: Civil-status documents
     detail: Marriage certificate or family record book when relevant to the application.
     aliases: [marriage certificate, family record book, acte de mariage, livret de famille]
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: OPTIONAL
@@ -240,7 +242,7 @@ documents:
     detail: Birth certificate that names both parents, for travellers under 18.
     aliases: [birth certificate, acte de naissance, extrait d'acte de naissance]
     applies_when: {age_max: 17}
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: REQUIRED
@@ -260,7 +262,7 @@ documents:
     detail: Needed only when one parent alone has authority. Verify with the consulate.
     aliases: [custody judgement, guardianship, jugement de garde]
     applies_when: {age_max: 17}
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: VERIFY
@@ -269,10 +271,507 @@ documents:
     name: Certified translations
     detail: "Documents not in a language the consulate accepts may need a certified translation. Languages vary by consulate: verify."
     aliases: [translation, certified translation, traduction, traduction certifiee]
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: VERIFY
+
+  # ---- GERMANY delta, residents of Lebanon, tourism. Read 2026-12-02 on the German Embassy Beirut page and its Merkblatt (embassy page: MEDIUM).
+  # The leaflet is dated Stand August 2024: re-check it for changes. The Syria-applicant leaflet (Rabieh) was read and NOT used.
+  - id: de.form
+    group: APPLICATION
+    name: "Schengen visa application form (Germany)"
+    detail: "Completed in German or English and signed by the applicant in their own hand. The embassy recommends its electronic form (Videx) where possible."
+    aliases: [application form, videx, Antrag Schengenvisum]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: 1 vollständig ... ausgefüllter und vom Antragsteller eigenhändig unterschriebener Schengen-Visumantrag"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.photo
+    group: APPLICATION
+    name: "Biometric photo (Germany)"
+    detail: "One current biometric photo, not older than 6 months."
+    aliases: [photo, passport photo, Passbild]
+    months: 6
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: 1 aktuelles Passbild, biometrisch (nicht älter als 6 Monate)"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.passport_rules
+    group: IDENTITY
+    name: "Passport conditions (Germany)"
+    detail: "Signed by the holder (or marked \"No Signature\"), valid 3 months after the planned return, issued within the last 10 years, at least 2 free visa pages, plus 1 copy of the data page."
+    aliases: [passport, Reisepass, passport copy]
+    years: 10
+    months: 3
+    blank_pages: 2
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Innerhalb der letzten 10 Jahre ausgestellt + noch mindestens 2 freie Visaseiten"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.passport_copy
+    group: IDENTITY
+    name: "Passport data-page copy (Germany)"
+    detail: "One copy of the passport data page. Copies of earlier passports and earlier visas (Schengen, UK, US, Canada) are asked for where they exist."
+    aliases: [passport copy, Kopie Datenblatt]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Gültiger Reisepass mit 1 Kopie der Datenblatt-Seite."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.previous_visas
+    group: PREVIOUS_TRAVEL
+    name: "Earlier passports and visas (Germany)"
+    detail: "Copies of earlier passports and earlier visas (Schengen, UK, US, Canada), where you have them."
+    aliases: [previous visas, earlier visas]
+    applies_when: {prior_visas_present: true}
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Ggf. Kopien frühere Reisepässe und früherer Visa (Schengen, Großbritannien, USA, Kanada)"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: de.residence_permit
+    group: IDENTITY
+    name: "Lebanese residence permit or ID copy (Germany)"
+    detail: "Copy of the residence permit for Lebanon (valid at least 3 months after the planned return), or a copy of the Lebanese passport or ID for dual nationals."
+    aliases: [residence permit, titre de sejour]
+    applies_when: {residence_status_not: CITIZEN}
+    months: 3
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "1) Allgemeine Unterlagen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "1) Allgemeine Unterlagen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Kopie des Aufenthaltstitels für Libanon"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.insurance
+    group: INSURANCE
+    name: "Travel health insurance (Germany)"
+    detail: "Minimum cover EUR 30,000, valid in the whole Schengen area and for the whole stay, including repatriation in case of illness."
+    aliases: [travel insurance, Reisekrankenversicherung]
+    currency: EUR
+    min_cover: 30000
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Reisekrankenversicherung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Reisekrankenversicherung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Mindestdeckung 30.000 Euro"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.flight
+    group: TRAVEL
+    name: "Flight reservation (Germany)"
+    detail: "The checklist lists a flight reservation without further detail."
+    aliases: [flight reservation, Flugreservierung]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Flugreservierung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Flugreservierung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Flugreservierung"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.accommodation
+    group: ACCOMMODATION
+    name: "Accommodation reservation (Germany)"
+    detail: "Existing reservation (hotel, Airbnb, holiday home) with a full address in Germany. Simple hotel vouchers are not accepted. Bookings are checked and must fit the travel plan."
+    aliases: [hotel reservation, accommodation, Unterkunft]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Unterkunft"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Unterkunft"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: einfache Hotel Voucher werden NICHT akzeptiert"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.travel_plan
+    group: PURPOSE
+    name: "Self-written travel plan (Germany)"
+    detail: "A travel plan you write yourself with route information (flights or trains if any). It is checked for plausibility. If no plan is fixed yet, submit an explanatory letter."
+    aliases: [travel plan, itinerary, Reiseplan]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "2) Nachweise zum Reisezweck"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "2) Nachweise zum Reisezweck"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Selbstständig verfasster Reiseplan und Infos zur Reiseroute"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.funding_sponsor
+    group: FINANCES
+    name: "Trip financing: sponsor or formal obligation (Germany)"
+    detail: "Either a notarised sponsor cost-coverage statement with proof of the sponsor liquidity and passport copy, or a formal obligation declaration from the host issued by the German foreigners authority. The list does not say what self-funded applicants submit."
+    aliases: [sponsor, Verpflichtungserklärung, financing]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "3) Nachweise zur Finanzierung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "3) Nachweise zur Finanzierung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Kostenübernahme durch einen Sponsor (notariell beglaubigt)"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: de.ties_financial
+    group: FINANCES
+    name: "Financial and professional ties to Lebanon (Germany)"
+    detail: "Current account statements and proof of ownership (where available), and proof of income and assets."
+    aliases: [bank statements, funds, income proof, Kontonachweise]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Nachweise über Einkommen und Vermögen"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.ties_occupation
+    group: TIES
+    name: "Occupation documents (Germany)"
+    detail: "By category. Employees: employer letter (role, tenure, salary, leave approval), company registry extract, CNSS where applicable, payslips. Self-employed: registry extract and VAT, chamber card, invoices. Retirees: pension certificate."
+    aliases: [employment letter, employer letter, Arbeitsbescheinigung]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Arbeitsbescheinigung mit Informationen zu: Funktion des Mitarbeiters"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: de.student
+    group: TIES
+    name: "Student documents (Germany)"
+    detail: "Enrolment certificate for the current term with the school or university contact details, and a school release letter when travelling outside the holidays."
+    aliases: [student, enrolment certificate]
+    applies_when: {any: [{age_min: 18, age_max: 25}, {permit: STUDENT_PERMIT}]}
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "4) Nachweise zur beruflichen Verwurzelung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Immatrikulationsbescheinigung im laufenden Schuljahr/ Semester"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: de.family_ties
+    group: TIES
+    name: "Family ties to Lebanon (Germany)"
+    detail: "Current family register extract, not older than 3 months (original and 1 copy), and copies of passports and residence permits of close relatives living in Germany."
+    aliases: [family register, Familienregisterauszug, civil status]
+    months: 3
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "5) Nachweise zur familiären Verwurzelung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "5) Nachweise zur familiären Verwurzelung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: aktueller Familienregisterauszug- nicht älter als 3 Monate"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.minor_consent
+    group: MINORS
+    name: "Minors: guardian consent and documents (Germany)"
+    detail: "Notarised consent of the guardians to travel, copies of the parents passport data pages, custody proof where relevant, and an application form signed by both parents or guardians."
+    aliases: [parental consent, minor, Einverständniserklärung]
+    applies_when: {age_max: 17}
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Bei Minderjährigen"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Bei Minderjährigen"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Notarielle Einverständniserklärung der Sorgeberechtigten zur Ausreise."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.translations
+    group: OTHER
+    name: "German translation of Arabic documents (Germany)"
+    detail: "Every Arabic-language document needs a German translation, inseparably attached and made by an official Lebanese translator."
+    aliases: [translation, Übersetzung]
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Übersetzung"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Übersetzung"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Allen Dokumenten in arabischer Sprache ist jeweils eine Übersetzung ins Deutsche beizufügen."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.fee
+    group: APPLICATION
+    name: "Visa fee and payment (Germany)"
+    detail: "The embassy charges EUR 90, paid on the day of application in US dollars; not refunded if refused. The VFS Global service fee is separate (ask the provider)."
+    aliases: [visa fee, Gebühr]
+    currency: EUR
+    amount: 90
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Gebühren"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655784/46a217cce78938837814861c058442cb/mb-tourismus-neu-data.pdf", ref: "Gebühren"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Tourismus, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Gebühr in Höhe von 90,- Euro, zu zahlen am Tag der Antragstellung in US Dollar"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: de.host_invitation
+    group: ACCOMMODATION
+    name: "Visit: host invitation letter (Germany)"
+    detail: "Visit trips only. An informal invitation letter from the host in Germany with the visit purpose, the host passport or residence permit copy, and an explanation of the relationship. A formal obligation declaration alone is not enough."
+    aliases: [invitation letter, Einladungsschreiben, host letter]
+    applies_when: {purpose_in: [FAMILY_VISIT, FRIENDS_VISIT]}
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548728-2548728", ref: "2) Nachweise zum Reisezweck"}
+      - {url: "https://beirut.diplo.de/resource/blob/2655590/af13a1e3cf87464d8ff86b84f00b9373/mb-besuchsvisum-neu-data.pdf", ref: "2) Nachweise zum Reisezweck"}
+    retrieved: 2026-12-02
+    source_version: "Merkblatt Besuchsreise, Stand August 2024 (embassy page dated 30.08.2024)"
+    note: "Source phrase: Ein formloses Einladungsschreiben des Gastgebers wird in allen Fällen benötigt."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+
+  # ---- NETHERLANDS delta. Read 2026-12-02 on netherlandsworldwide.nl: the general tourism checklist (not Lebanon-specific) and the Lebanon apply page.
+  # The Lebanon-specific VFS checklist (provider site) was NOT read: link only.
+  - id: nl.form
+    group: APPLICATION
+    name: "Schengen visa application form (Netherlands)"
+    detail: "Complete the form online first to get the form with a unique code, then print and sign it and submit it with the other documents."
+    aliases: [application form]
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Application form"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need a completed and signed Schengen visa application form."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.passport_rules
+    group: IDENTITY
+    name: "Passport conditions (Netherlands)"
+    detail: "Valid travel document, under 10 years old, at least 2 blank visa pages, valid 3 months beyond leaving the Schengen area, and signed."
+    aliases: [passport, travel document]
+    years: 10
+    months: 3
+    blank_pages: 2
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Travel document"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need a valid travel document, such as a passport."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.photo
+    group: APPLICATION
+    name: "Photo (Netherlands)"
+    detail: "The checklist says the photo is not needed when you apply through an external provider (VFS Global in Lebanon). Ask the provider whether it takes your photo."
+    aliases: [photo]
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Photo"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need to submit a photo that meets Dutch requirements:"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: VERIFY
+  - id: nl.residence_permit
+    group: IDENTITY
+    name: "Proof of legal residence (Netherlands)"
+    detail: "Valid proof of legal residence in the country where you apply."
+    aliases: [residence permit]
+    applies_when: {residence_status_not: CITIZEN}
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Proof of legal residence"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need valid proof of legal residence in the country where you are applying for a visa."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.ties
+    group: TIES
+    name: "Social or economic ties (Netherlands)"
+    detail: "Proof of social or economic ties to the country where you live. What counts depends on whether you are employed, self-employed, a student or other."
+    aliases: [ties, employment letter, return intent]
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Social or economic ties"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You must be able to prove that you have social or economic ties to the country where you live."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.accommodation
+    group: ACCOMMODATION
+    name: "Proof of stay in the Netherlands"
+    detail: "A hotel booking or rental agreement covering the whole trip, or proof of property you own."
+    aliases: [hotel booking, accommodation]
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Proof of stay"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need proof of where you will be staying in the Netherlands."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.funding
+    group: FINANCES
+    name: "Who pays for travel and stay (Netherlands)"
+    detail: "Show who pays for travel and stay. Self-funded: 3 months of bank statements and, if employed, 3 recent payslips."
+    aliases: [bank statements, funds, payslips]
+    months: 3
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Travel and costs of stay"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You must show who will pay your international travel costs and your costs of stay in the Netherlands."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.reservation
+    group: TRAVEL
+    name: "Travel reservation (Netherlands)"
+    detail: "A reservation in your name for travel to and from the Schengen area. A paid ticket is not required. Organised tours and rental cars have extra requirements."
+    aliases: [flight reservation, itinerary]
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Travel reservation"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need a reservation in your name for your travel to and from the Schengen area"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.insurance
+    group: INSURANCE
+    name: "Travel medical insurance (Netherlands)"
+    detail: "Proof of travel medical insurance in your name, valid in all Schengen countries for the whole stay, covering at least EUR 30,000 in medical costs."
+    aliases: [travel insurance, medical insurance]
+    currency: EUR
+    min_cover: 30000
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Travel medical insurance"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: You will need proof of travel medical insurance in your name."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: nl.minor_birth
+    group: MINORS
+    name: "Minor travelling without a parent: birth certificate extract (Netherlands)"
+    detail: "Only for a child travelling without one or both parents or guardians: a recent extract of the birth certificate (original and colour copy)."
+    aliases: [birth certificate]
+    applies_when: {age_max: 17}
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Minor travelling without a parent"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: a recent extract of the child’s birth certificate"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: nl.minor_consent
+    group: MINORS
+    name: "Minor: consent of non-travelling parents (Netherlands)"
+    detail: "Signed consent form from non-travelling parents or guardians, with colour copies of their travel documents, plus proof of guardianship or a court travel permission where applicable."
+    aliases: [parental consent]
+    applies_when: {age_max: 17}
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism", ref: "Minor travelling without a parent"}
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Lebanon: use the checklist for your purpose"}
+    retrieved: 2026-12-02
+    source_version: "Checklist: Schengen visa for tourism, page updated 24 March 2025 (general, not Lebanon-specific)"
+    note: "Source phrase: signed consent form from non-travelling parents or guardians"
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: LIKELY
+  - id: nl.fee
+    group: APPLICATION
+    name: "Visa fee (Netherlands, Lebanon)"
+    detail: "Short-stay Schengen fee EUR 90; children aged 6 to 11 pay EUR 45. The VFS Global service fee is separate (see the provider page)."
+    aliases: [visa fee]
+    currency: EUR
+    amount: 90
+    amount_child: 45
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/consular-fees/lebanon", ref: "Consular fees, Lebanon"}
+    retrieved: 2026-12-02
+    source_version: "Consular fees page, updated 2 June 2026"
+    note: "Figures read on the consular fees page; no verbatim phrase captured."
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
 
 rule_sets:
   # Structural: which entries belong to which rule set. Not dated; per-entry status and dates decide what the user sees.
@@ -300,6 +799,33 @@ rule_sets:
     status_default: VERIFY
   # ---- link-only stubs (A3.2.5): official portal only; a maintainer must curate the document list before they leave stub state.
   - {id: rules.de.stub, name: "Germany: verify the document list on the official portal", base: rules.schengen.core, destination: DE, stub: true, official_portal: "https://www.auswaertiges-amt.de/en/visa-service", sources: [{url: "https://www.auswaertiges-amt.de/en/visa-service"}], last_checked: null, confidence: LOW, status_default: VERIFY}
+  - id: rules.de.lb
+    name: "Germany: German Embassy Beirut list for residents of Lebanon (tourism)"
+    base: rules.schengen.core
+    destination: DE
+    residence: LB
+    adds: [de.travel_plan, de.funding_sponsor, de.host_invitation]
+    removes: [schengen.minor_custody]
+    overrides: {schengen.form: de.form, schengen.photo: de.photo, schengen.passport_age_pages: de.passport_rules, schengen.passport_copies: de.passport_copy, schengen.fee: de.fee, schengen.insurance: de.insurance, schengen.itinerary: de.flight, schengen.accommodation: de.accommodation, schengen.funds: de.ties_financial, schengen.employment: de.ties_occupation, schengen.student: de.student, schengen.residence_permit: de.residence_permit, schengen.civil_status: de.family_ties, schengen.previous_visas: de.previous_visas, schengen.minor_consent: de.minor_consent, schengen.translations: de.translations}
+    official_portal: https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734
+    sources: [{url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Merkblatt Tourismus"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: rules.nl.lb
+    name: "Netherlands: tourism checklist for applicants in Lebanon"
+    base: rules.schengen.core
+    destination: NL
+    residence: LB
+    adds: []
+    removes: [schengen.minor_custody]
+    overrides: {schengen.form: nl.form, schengen.photo: nl.photo, schengen.passport_age_pages: nl.passport_rules, schengen.fee: nl.fee, schengen.insurance: nl.insurance, schengen.itinerary: nl.reservation, schengen.accommodation: nl.accommodation, schengen.funds: nl.funding, schengen.employment: nl.ties, schengen.residence_permit: nl.residence_permit, schengen.minor_birth: nl.minor_birth, schengen.minor_consent: nl.minor_consent}
+    official_portal: https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon
+    sources: [{url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Apply in Lebanon"}]
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - {id: rules.nl.stub, name: "Netherlands: verify the document list on the official portal", base: rules.schengen.core, destination: NL, stub: true, official_portal: "https://www.netherlandsworldwide.nl/visa-the-netherlands", sources: [{url: "https://www.netherlandsworldwide.nl/visa-the-netherlands"}], last_checked: null, confidence: LOW, status_default: VERIFY}
   - {id: rules.it.stub, name: "Italy: verify the document list on the official portal", base: rules.schengen.core, destination: IT, stub: true, official_portal: "https://vistoperitalia.esteri.it/", sources: [{url: "https://vistoperitalia.esteri.it/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
   - {id: rules.es.stub, name: "Spain: verify the document list on the official portal", base: rules.schengen.core, destination: ES, stub: true, official_portal: "https://www.exteriores.gob.es/", sources: [{url: "https://www.exteriores.gob.es/"}], last_checked: null, confidence: LOW, status_default: VERIFY}
   - {id: rules.gb.stub, name: "United Kingdom: verify the document list on the official portal", base: null, destination: GB, stub: true, official_portal: "https://www.gov.uk/check-uk-visa", sources: [{url: "https://www.gov.uk/check-uk-visa"}], last_checked: null, confidence: LOW, status_default: VERIFY}
@@ -409,6 +935,18 @@ facts:
     sources: [{url: "https://eur-lex.europa.eu/eli/reg/2009/810/oj/eng", ref: "Art. 15"}]
     last_checked: null
     confidence: LOW
+    status_default: REQUIRED
+  # ---- A7.7b: sourced per-person daily funds rule (funds_daily). Read 2026-12-02 on the Dutch immigration service page (government).
+  - id: nl.funds_daily
+    name: Funds per person per day (Netherlands)
+    destination: NL
+    funds_daily: {amount: 55, currency: EUR, per: PERSON_DAY}
+    text: "The Dutch immigration service asks for at least EUR 55 per person per day for the stay (holiday or family visit)."
+    sources: [{url: "https://ind.nl/en/short-stay/short-stay-holiday-or-business-visa", ref: "Funds"}]
+    retrieved: 2026-12-02
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
     status_default: REQUIRED
   - id: schengen.fingerprint_exempt
     name: Fingerprint exemption by age (SEED, to confirm)

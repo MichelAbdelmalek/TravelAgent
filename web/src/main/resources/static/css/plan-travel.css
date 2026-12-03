@@ -82,3 +82,13 @@
 @media (forced-colors: active) {
   .pass-route-line::after, .pass-stub::before, .pass-stub::after { border-color: CanvasText; }
 }
+
+/* A7 budget: two columns (as planned, lean version) that stack on phones; no inline styles anywhere */
+.ta-lean-compare { margin-block-end: var(--ta-s-6); }
+.ta-lean-heading { margin-block-end: var(--ta-s-2); }
+.ta-lean-note, .ta-fit-explanation { max-inline-size: 60ch; }
+.ta-lean .ta-figure-xl { font-variant-numeric: tabular-nums; }
+.lean-days summary { cursor: pointer; }
+.ta-true-minimum, .ta-shorter-trip { margin-block-end: var(--ta-s-4); }
+.unit-note { max-inline-size: 36ch; }
+.tier-badge { font-weight: 500; }

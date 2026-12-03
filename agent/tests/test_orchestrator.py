@@ -96,8 +96,58 @@ def test_assemble_without_synthesizer_is_partial_with_deterministic_content():
                       today=dt.date(2026, 11, 30))
     assert result.status == JobStatus.PARTIAL
     assert result.section_status[Section.CHECKLIST] == SectionStatus.FALLBACK
-    assert result.overview.title.startswith("Trip to ")
+    assert " to " in result.overview.title and " \u00b7 " in result.overview.title  # A8.10: server-built title
     assert result.checklist.timeline  # deterministic timeline items exist
     assert result.overview.warnings and result.disclaimer
     # the whole thing serialises to the wire format
     PlanResult.model_validate(result.model_dump(mode="json", by_alias=True))
+
+
+# ---- A9.9 / A9.11: server-built country rows in the essentials section
+def _assemble_de(monkeypatch=None, start=dt.date(2027, 6, 14), nights=8):
+    r = req()
+    r = r.model_copy(update={"destination": r.destination.model_copy(update={"country": "DE"})})
+    brief = fallbacks.deterministic_brief(r, OFFICIAL)
+    brief = brief.model_copy(update={"resolved_dates": brief.resolved_dates.model_copy(update={"start_date": start, "end_date": start + dt.timedelta(days=nights), "nights": nights})})
+    job = JobStore(3600, 10_000).create(r)
+    sections = {Section.ESSENTIALS: fallbacks.section_fallback(Section.ESSENTIALS, r, brief, OFFICIAL)}
+    result = assemble(job=job, req=r, brief=brief, sections=sections, budget=None, synth=None, official=OFFICIAL, today=dt.date(2026, 12, 2))
+    return result, job
+
+
+def test_transit_pass_built_by_the_server_from_the_sourced_row():
+    result, job = _assemble_de()
+    tp = result.essentials.transit_pass
+    assert tp and tp.name == "Deutschlandticket" and float(tp.price.amount) == 66.8 and tp.price.currency == "EUR"
+    assert tp.source.url == "https://www.bahn.de/angebot/regio/deutschland-ticket" and tp.last_checked == dt.date(2026, 12, 2)
+    assert tp.source.url in job.provenance
+    PlanResult.model_validate(result.model_dump(mode="json", by_alias=True))
+
+
+def test_transit_pass_price_follows_the_trip_dates():
+    result, _ = _assemble_de(start=dt.date(2026, 12, 3), nights=8)  # the whole trip before the increase
+    assert float(result.essentials.transit_pass.price.amount) == 63.0
+    straddling, _ = _assemble_de(start=dt.date(2026, 12, 28), nights=8)  # reaches 2027: the higher, cautious price
+    assert float(straddling.essentials.transit_pass.price.amount) == 66.8
+
+
+def test_no_transit_pass_for_other_countries_and_no_empty_rows():
+    r = req()
+    brief = fallbacks.deterministic_brief(r, OFFICIAL)
+    job = JobStore(3600, 10_000).create(r)
+    sections = {Section.ESSENTIALS: fallbacks.section_fallback(Section.ESSENTIALS, r, brief, OFFICIAL)}
+    result = assemble(job=job, req=r, brief=brief, sections=sections, budget=None, synth=None, official=OFFICIAL, today=dt.date(2026, 12, 2))
+    assert result.essentials.transit_pass is None and result.essentials.emergency_numbers == []
+
+
+def test_emergency_and_border_rows_when_a_human_row_exists(monkeypatch):
+    from app.services import country_facts as cf
+
+    row = cf.EmergencyRow("Police", "110", "https://european-union.europa.eu/x", dt.date(2026, 12, 2))
+    border = cf.BorderNote("Register biometrically at first entry.", "https://european-union.europa.eu/y", dt.date(2026, 12, 2))
+    monkeypatch.setattr(cf, "emergency_numbers", lambda iso, data_dir=None: (row,))
+    monkeypatch.setattr(cf, "border_note", lambda iso, data_dir=None: border)
+    result, job = _assemble_de()
+    assert [(e.service, e.number) for e in result.essentials.emergency_numbers] == [("Police", "110")]
+    assert any("Register biometrically" in t and "checked 2026-12-02" in t for t in result.essentials.other_entry_requirements)
+    assert "https://european-union.europa.eu/x" in job.provenance and "https://european-union.europa.eu/y" in job.provenance

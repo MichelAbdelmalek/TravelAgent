@@ -1,0 +1,51 @@
+# Closed interest vocabulary (A7.5). Free-text interests are mapped LOCALLY to these tags; only the tags ever leave
+# the process (LLM payloads, Overpass queries). Curated data: pinned in CHECKSUMS (fail closed, see services/interest_tags.py).
+#
+# keywords: lowercase, diacritic-folded whole words/phrases in several languages (matched by services/interest_tags.py).
+# styles:   TravelStyle enum values (request preferences) that imply the tag.
+# osm:      OpenStreetMap selectors for the nearby-candidate lookup. "k=v" or "k1=v1&k2=v2" (AND). Keys and values
+#           are restricted to [a-z0-9_:] by the loader. Every selector is also required to carry a `name` tag.
+# last_checked: 2026-12-02. These are tag definitions, not facts about the world; OSM tag names were checked against
+#           the OSM wiki tag documentation (https://wiki.openstreetmap.org/wiki/Map_features) on that date.
+version: 2
+last_checked: "2026-12-02"
+# exclude_phrases (version 2, A10.9c): a folded phrase that contains a generic keyword of another tag ("beer gardens" has
+#           "gardens") maps to the tag it really implies. The phrase is removed before the normal keyword match.
+exclude_phrases: {beer garden: food, beer gardens: food, biergarten: food, biergaerten: food}
+tags:
+  flowers_gardens:
+    keywords: [tulip, tulips, tulipe, tulipes, tulpe, tulpen, tulipan, tulipanes, tulipani, flower, flowers, fleur, fleurs, blume, blumen, bloem, bloemen, flor, flores, fiore, fiori, garden, gardens, jardin, jardins, garten, tuin, tuinen, jardim, giardino, giardini, bulb, bulbs, botanical, botanic, botanique, botanischer, arboretum, blossom, blossoms, sakura, cherry blossom, rose garden, orchid, orchids]
+    styles: []
+    osm: ["leisure=garden", "tourism=attraction&attraction=garden", "leisure=park&garden:type=botanical", "landuse=flowerbed"]
+  nature:
+    keywords: [nature, naturaleza, nature reserve, natuur, natuurgebied, natur, naturpark, national park, nationalpark, parc national, parque nacional, parco nazionale, wildlife, wildlife park, landscape, landscapes, scenery, scenic, countryside, dunes, dune, forest, forests, woods, lake, lakes, mountain, mountains, outdoors, outdoor, birdwatching, bird watching, birds, waterfall, waterfalls, nationaal park]
+    styles: [NATURE, ADVENTURE]
+    osm: ["boundary=national_park", "leisure=nature_reserve", "natural=beach", "natural=waterfall", "tourism=viewpoint"]
+  beaches:
+    keywords: [beach, beaches, plage, plages, strand, strande, playa, playas, spiaggia, spiagge, praia, praias, coast, coastal, seaside, sea, swim, swimming, snorkel, snorkeling, snorkelling, surf, surfing, sunbathing]
+    styles: []
+    osm: ["natural=beach", "leisure=beach_resort"]
+  hiking:
+    keywords: [hike, hikes, hiking, trek, trekking, walk, walks, walking, trail, trails, wandern, wanderung, randonnee, randonner, senderismo, escursionismo, wandelen, wandeling, cycling, bike, biking, bicycle, cycle]
+    styles: [ADVENTURE, NATURE]
+    osm: ["boundary=national_park", "leisure=nature_reserve", "tourism=viewpoint", "natural=peak"]
+  museums:
+    keywords: [museum, museums, musee, musees, museo, museos, museu, museus, museen, musei, gallery, galleries, galerie, galeries, galeria, art, arts, kunst, painting, paintings, exhibition, exhibitions]
+    styles: [CULTURE]
+    osm: ["tourism=museum", "tourism=gallery"]
+  history:
+    keywords: [history, historic, historical, histoire, geschichte, historia, storia, geschiedenis, heritage, castle, castles, chateau, chateaux, schloss, burg, kasteel, castillo, castello, palace, palaces, palais, palast, ruins, ruin, archaeology, archaeological, monument, monuments, old town, medieval, unesco, cathedral, cathedrals, church, churches, temple, temples, mosque, mosques, fort, fortress]
+    styles: [CULTURE]
+    osm: ["historic=castle", "historic=monument", "historic=ruins", "historic=archaeological_site", "historic=fort", "tourism=attraction&historic=yes"]
+  markets:
+    keywords: [market, markets, marche, marches, markt, markten, mercado, mercados, mercato, mercati, bazaar, bazaars, souk, souks, flea market, farmers market, shopping, shops]
+    styles: [SHOPPING]
+    osm: ["amenity=marketplace"]
+  nightlife:
+    keywords: [nightlife, night life, club, clubs, clubbing, bar, bars, pub, pubs, party, parties, disco, live music, concert, concerts, cocktails]
+    styles: [NIGHTLIFE]
+    osm: ["amenity=nightclub", "amenity=pub", "amenity=bar"]
+  food:
+    keywords: [food, foodie, cuisine, gastronomy, gastronomic, cooking, cooking class, street food, wine, wines, winery, wineries, vineyard, vineyards, cheese, chocolate, beer, brewery, breweries, tasting, tastings, restaurants]
+    styles: [FOOD]
+    osm: ["craft=winery", "craft=brewery", "amenity=marketplace", "shop=cheese", "shop=chocolate"]

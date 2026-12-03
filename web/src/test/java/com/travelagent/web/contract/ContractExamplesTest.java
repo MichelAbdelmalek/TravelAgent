@@ -42,6 +42,98 @@ class ContractExamplesTest {
         check(dir.resolve("plan-status.json"), PlanStatus.class);
         check(dir.resolve("plan-result.json"), PlanResult.class);
         check(dir.resolve("plan-result-malicious.json"), PlanResult.class);
+        check(dir.resolve("plan_result_1_4.json"), PlanResult.class);
+        check(dir.resolve("plan_result_1_5.json"), PlanResult.class);
+        check(dir.resolve("plan_result_1_6.json"), PlanResult.class);
+        check(dir.resolve("plan_result_1_7.json"), PlanResult.class);
+        check(dir.resolve("plan_result_1_8.json"), PlanResult.class);
+    }
+
+    @Test
+    void contractOneFourExampleDeserializesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan_result_1_4.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(file.toFile(), PlanResult.class);
+        assertEquals("1.4", r.contractVersion());
+        assertEquals(1, r.visa().provenanceSummary().researchedOfficial());
+        assertEquals("FOUND_OFFICIAL", r.visa().entryResearch().get(0).outcome());
+        var rest = r.dining().restaurants().get(0);
+        assertEquals("VERIFIED", rest.verification().status());
+        assertEquals("VEGAN", rest.menu().dishes().get(0).fits().get(0));
+        assertEquals("LUNCH", r.itinerary().days().get(0).meals().get(0).slot());
+        assertEquals("NOT_CHECKED", rest.verification().osmLink().checkStatus());
+        PlanResult again = strict.readValue(strict.writeValueAsBytes(r), PlanResult.class);
+        assertEquals(r, again);
+    }
+
+    @Test
+    void contractOneSixExampleDeserializesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan_result_1_6.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(file.toFile(), PlanResult.class);
+        assertEquals("1.6", r.contractVersion());
+        var o = r.flights().options().get(0);
+        assertEquals("FLOOR", o.figureBasis());
+        assertEquals("OTHER", o.label());
+        assertEquals("TRANSFER", r.itinerary().days().get(0).items().get(0).itemKind());
+        assertEquals("INTERCITY", r.budget().lines().get(0).lineKind());
+        assertNotNull(r.hotels().cityStays().get(0).coverageNote());
+        PlanResult again = strict.readValue(strict.writeValueAsBytes(r), PlanResult.class);
+        assertEquals(r, again);
+    }
+
+    @Test
+    void contractOneEightExampleDeserializesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan_result_1_8.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(file.toFile(), PlanResult.class);
+        assertEquals("1.8", r.contractVersion());
+        assertEquals("NO_MATCH", r.visa().entryResearch().get(0).reason());
+        assertNotNull(r.flights().options().get(0).figureLow());
+        var items = r.itinerary().days().get(1).items();
+        var ev = items.get(items.size() - 1);
+        assertEquals("EVENT", ev.itemKind());
+        assertNotNull(ev.eventSource());
+        PlanResult again = strict.readValue(strict.writeValueAsBytes(r), PlanResult.class);
+        assertEquals(r, again);
+    }
+
+    @Test
+    void contractOneSevenExampleDeserializesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan_result_1_7.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(file.toFile(), PlanResult.class);
+        assertEquals("1.7", r.contractVersion());
+        assertEquals("DISTRICT", r.itinerary().days().get(0).items().get(0).verification().status());
+        assertEquals(Boolean.TRUE, r.budget().intercityAtRisk());
+        assertEquals("Deutschlandticket", r.essentials().transitPass().name());
+        var lean = r.budget().leanPlan().days().get(0).items();
+        var last = lean.get(lean.size() - 1);
+        assertEquals(Boolean.TRUE, last.neutral());
+        assertEquals(Boolean.TRUE, last.notPriced());
+        PlanResult again = strict.readValue(strict.writeValueAsBytes(r), PlanResult.class);
+        assertEquals(r, again);
+    }
+
+    @Test
+    void contractOneFiveExampleDeserializesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "plan_result_1_5.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PlanResult r = strict.readValue(file.toFile(), PlanResult.class);
+        assertEquals("1.5", r.contractVersion());
+        var b = r.budget();
+        assertEquals("OVER", b.status());
+        assertEquals("BUDGET", b.costTier());
+        assertEquals("BUDGET_LEVEL", b.tierReason());
+        assertEquals(184, b.shareOfBudgetPct());
+        assertNotNull(b.leanPlan());
+        assertEquals(b.leanPlan().totalInScope(), b.minimumEstimate());
+        assertEquals("HOSTEL_BED", b.leanPlan().tradeOffs().get(0).code());
+        assertEquals("OFFICIAL_PAGE", r.visa().application().channelOrigin());
+        assertEquals("ROUTE_MINIMUM", r.flights().options().get(0).priceObservations().get(2).dateEvidence());
+        assertNotNull(r.visa().fundsCheck().dailyRule());
+        PlanResult again = strict.readValue(strict.writeValueAsBytes(r), PlanResult.class);
+        assertEquals(r, again);
     }
 
     @Test

@@ -55,7 +55,7 @@ def test_unknown_pair_caps_checklist_at_verify():
     r = classify(["LB"], "JP", kb=KB_LB_SCHENGEN, index=idx(**{"LB>JP": "covid ban"}))
     assert r.entry_type is EntryType.UNKNOWN and r.checklist_kind is ChecklistKind.UNKNOWN
     assert r.verify_cap and r.origin is None and r.fact is None
-    assert r.label == "Not found, verify at the official source" and r.header == "If a visa is required, prepare the following"
+    assert r.label == "Entry rule not confirmed, check the official source" and r.header == "If a visa is required, prepare the following"
 
 
 def test_dataset_only_is_indicative_medium_never_high():

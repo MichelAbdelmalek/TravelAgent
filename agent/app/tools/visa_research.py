@@ -35,9 +35,16 @@ import pycountry
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.models.common import Confidence, FactOrigin, FactRef, Trust
+from app.models.common import Confidence, FactMethod, FactOrigin, FactRef, FactSourceKind, Trust
 from app.services.cache import ResultCache
-from app.services.link_policy import classify, host_of, make_source, normalize_url
+from app.services.link_policy import (
+    OfficialDomains,
+    classify,
+    host_of,
+    load_official_domains,
+    make_source,
+    normalize_url,
+)
 from app.services.netguard import SafeResponse
 from app.services.politeness import CircuitBreaker, HostPacer, HostState
 from app.services.visa_centres import provider_family
@@ -46,11 +53,15 @@ from app.services.visa_scope import Scope, scope_of
 from app.services.visa_titles import clean_source_title
 from app.tools.flight_research import PoliteFetcher
 from app.tools.visa_extract import (
+    DocAliases,
     ExtractedFacts,
     ProfileError,
     SourceProfile,
+    extract_items,
     extract_page,
+    match_documents,
     page_changed,
+    scan_html,
 )
 from app.tools.web import FetchPolicy, WebToolkit
 
@@ -161,7 +172,16 @@ class Notice(BaseModel):
     scope: str  # MATCH | GENERIC
 
 
+class ConfirmedItem(BaseModel):
+    """A line found on an official page by `confirm_drafts` (A6.3b): researched, not reviewed."""
+
+    text: str
+    fact: FactRef  # origin RESEARCHED, source_kind OFFICIAL, method TEXT_RULE, draft=True
+
+
 class VisaResearchResult(BaseModel):
+    confirmed_docs: dict[str, ConfirmedItem] = Field(default_factory=dict)  # draft doc id -> confirming line
+    confirmed_extras: list[ConfirmedItem] = Field(default_factory=list)  # official lines matching no catalogue document
     sources: list[SourceResult] = Field(default_factory=list)
     notices: list[Notice] = Field(default_factory=list)
     warnings: list[ResearchWarning] = Field(default_factory=list)
@@ -583,3 +603,120 @@ def _log(src: SourceResult, elapsed_s: float) -> None:
         "visa source id=%s status=%s outcome=%s reused=%s items=%d ms=%d",
         src.source_id, src.status.value, src.outcome, src.reused_in_job, len(src.items), int(elapsed_s * 1000),
     )
+
+
+# ----------------------------------------------------------------------------- draft confirmation (A6.3b)
+
+DRAFT_QUERY_MAX = 2
+DRAFT_PAGES_MAX = 2
+DRAFT_ANCHOR = r"(?i)document|pi[eè]ces|justificatif"
+MAX_DRAFT_EXTRAS = 20
+
+
+def _items_of(html: str, profile: SourceProfile) -> list[str]:
+    return extract_items(scan_html(html), profile)
+
+
+def draft_queries(destination: str, residence: str, official: OfficialDomains) -> list[tuple[str, str]]:
+    """[(query, site)]: at most 2, built from country names only, restricted to the destination's official domains
+    and to the residence-scoped mission domain (`{res}.<domain>` for domains listed as embassy subdomain domains)."""
+    d, r = _country_name(destination), _country_name(residence)
+    if d is None or r is None:
+        return []
+    query = f"{d} visa required documents {r}"
+    gov = sorted(official.by_country.get(destination.upper(), ()))
+    sites: list[str] = []
+    for dom in sorted(official.embassy_subdomain_domains):
+        if dom in gov:
+            sites.append(f"{residence.lower()}.{dom}")
+            break
+    sites.extend(g for g in gov if g not in sites)
+    return [(query, s) for s in sites[:DRAFT_QUERY_MAX]]
+
+
+async def confirm_drafts(
+    destination: str,
+    residence: str,
+    drafts: list[DocAliases],
+    *,
+    web: WebToolkit,
+    settings: Settings,
+    official: OfficialDomains | None = None,
+    trace: UrlSink | None = None,
+    host_state: HostState | None = None,
+    today: date | None = None,
+    time_left_s: float | None = None,
+) -> tuple[dict[str, ConfirmedItem], list[ConfirmedItem]]:
+    """Try to confirm draft KB documents on official pages found by search. Returns (doc id -> confirming line,
+    unmatched official lines). Never raises. At most 2 queries and 2 fetched pages; only GOVERNMENT, in-scope, https
+    pages (provider pages are never fetched); robots fail-closed through `VisaFetcher`. A matched draft stays a draft
+    (`FactRef.draft=True`): only its label and status change."""
+    official = official or load_official_domains()
+    if not drafts or not settings.visa_draft_confirm_enabled:
+        return {}, []
+    started = time.monotonic()
+    budget = min(settings.visa_research_deadline_s, time_left_s if time_left_s is not None else 1e9)
+    day = today or date.today()
+    matched: dict[str, ConfirmedItem] = {}
+    extras: list[ConfirmedItem] = []
+
+    async def work() -> None:
+        kept: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for query, site in draft_queries(destination, residence, official):
+            for item in await web.search_results(query, site=site, max_results=5) or []:
+                url = normalize_url(str(item.get("url", "")))
+                if url is None or url in seen or not url.startswith("https://") or is_provider_url(url):
+                    continue
+                if classify(url, official) is not Trust.GOVERNMENT:
+                    continue
+                title = str(item.get("title", ""))
+                if scope_of(url, title, destination, residence, official=official) is Scope.OTHER_COUNTRY:
+                    continue
+                seen.add(url)
+                kept.append((url, title))
+        chosen = kept[:DRAFT_PAGES_MAX]
+        hosts = frozenset(h for h in (host_of(u) for u, _ in chosen) if h)
+        if not hosts:
+            return
+        fetcher = VisaFetcher(web, FetchPolicy(mode="allowlist", extra_domains=hosts), host_state or shared_visa_state(), timeout_s=FETCH_TIMEOUT_S)
+        profile = SourceProfile(id="draft.confirm", url="", kind="DOC_LIST", anchor=DRAFT_ANCHOR)
+        for url, title in chosen:
+            out = await fetcher.fetch(url, max(1.0, budget - (time.monotonic() - started)))
+            if out.kind != "ok" or out.resp is None:
+                continue
+            final = normalize_url(out.resp.url) or url
+            html = _decode(out.resp)
+            try:
+                items = await asyncio.to_thread(_items_of, html, profile)
+            except ProfileError:
+                continue
+            if not items:
+                continue
+            src = make_source(final, clean_source_title(title, host_of(final), _country_name(destination)) if title else "Official page", official)
+            if trace is not None:
+                trace.add_url(final, title or None)
+            res = match_documents(items, drafts)
+            for doc_id, text in res.matched.items():
+                if doc_id not in matched:
+                    fact = FactRef(
+                        origin=FactOrigin.RESEARCHED, source_id=doc_id, source=src, last_checked=day, confidence=Confidence.MEDIUM,
+                        source_kind=FactSourceKind.OFFICIAL, method=FactMethod.TEXT_RULE, quote=text[:240], draft=True,
+                    )
+                    matched[doc_id] = ConfirmedItem(text=text, fact=fact)
+            for text in res.unmatched:
+                if len(extras) < MAX_DRAFT_EXTRAS and src is not None:
+                    fact = FactRef(
+                        origin=FactOrigin.RESEARCHED, source=src, last_checked=day, confidence=Confidence.MEDIUM,
+                        source_kind=FactSourceKind.OFFICIAL, method=FactMethod.TEXT_RULE, quote=text[:240],
+                    )
+                    extras.append(ConfirmedItem(text=text, fact=fact))
+
+    try:
+        await asyncio.wait_for(work(), max(1.0, budget))
+    except TimeoutError:
+        pass
+    except Exception as exc:  # noqa: BLE001 - confirmation is a bonus; the draft labels stay
+        logger.info("visa draft confirmation unavailable reason=%s", type(exc).__name__)
+    logger.info("visa draft confirm matched=%d extras=%d ms=%d", len(matched), len(extras), int((time.monotonic() - started) * 1000))
+    return matched, extras

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ from app.models.common import (
     DatesMode,
     Link,
     LinkKind,
+    Money,
     Section,
     Severity,
     Warning_,
@@ -30,6 +32,7 @@ from app.models.sections import (
     CityStay,
     DiningSection,
     EssentialsSection,
+    FigureBasis,
     FlightSearchParams,
     FlightSection,
     Health,
@@ -42,13 +45,18 @@ from app.models.sections import (
     Requirement,
     Restaurant,
     Safety,
+    TimeOfDay,
     TravelerVisa,
     TripType,
     VisaApplication,
     VisaSection,
     VisaStep,
 )
+from app.services import country_facts
+from app.services.budget import flight_figure
+from app.services.day_plan import DayInfo, day_infos
 from app.services.link_policy import OfficialDomains, make_link
+from app.services.text_util import a_an
 from app.tools import deeplinks as dl
 
 
@@ -231,14 +239,29 @@ HYBRID_VISA_SUMMARY = (
 )
 
 
+_FAMILY_SITE = {"VFS_GLOBAL": "vfsglobal.com", "TLSCONTACT": "tlscontact.com", "BLS_INTERNATIONAL": "blsinternational.com"}
+
+
+def _queries_for_channel(queries: list[str], channel: str) -> list[str]:
+    """A8.3b: with a known provider, a search step never names another provider family."""
+    keep = _FAMILY_SITE.get(channel)
+    if keep is None:
+        return queries
+    others = [d for d in _FAMILY_SITE.values() if d != keep]
+    return [q for q in queries if not any(f"site:{d}" in q for d in others)]
+
+
 def visa_fallback(
-    req: PlanRequest, brief: TripBrief, official: OfficialDomains, *, summary: str | None = None
+    req: PlanRequest, brief: TripBrief, official: OfficialDomains, *, summary: str | None = None,
+    channel: str | None = None,
 ) -> VisaSection:
     dest, res = req.destination.country, req.residence.country
     dname, rname = country_name(dest), country_name(res)
     portal = official.portals.get(dest)
     steps = []
     queries = dl.visa_search_queries(rname, dname)
+    if channel is not None:
+        queries = _queries_for_channel(queries, channel)
     for i, q in enumerate(queries[:4], start=1):
         steps.append(
             VisaStep(order=i, title=f"Search: {q}", detail="Open official sources only.", link=_link(google_search_url(q), "Web search", LinkKind.SEARCH, official))
@@ -253,7 +276,7 @@ def visa_fallback(
         ),
         per_traveler=[
             TravelerVisa(
-                traveler_ref=t.ref, requirement=Requirement.UNKNOWN, notes="Not determined - verify on official sites.",
+                traveler_ref=t.ref, requirement=Requirement.UNKNOWN, notes="Entry rule not confirmed: see the official portal.",
                 confidence=Confidence.LOW,
             )
             for t in req.travelers
@@ -268,17 +291,33 @@ def visa_fallback(
     )
 
 
-def itinerary_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> ItinerarySection:
-    days = []
-    for i, s in enumerate(brief.city_plan, start=1):
-        link = _link(dl.google_maps_search_url(f"things to do in {s.city}"), f"Things to do in {s.city}", LinkKind.MAP, official)
-        days.append(
-            ItineraryDay(
-                day_number=i, date=s.check_in, city=s.city, theme="Things to do",
-                items=[ItineraryItem(id=f"fb{i}", title=f"Things to do in {s.city}", place=PlaceRef(name=s.city, map_link=link))],
+def _maps_link(query: str, label: str, official: OfficialDomains, urls: list[str]) -> Link | None:
+    ln = make_link(dl.google_maps_search_url(query), label, LinkKind.MAP, official)
+    if ln is not None:
+        urls.append(ln.url)
+    return ln
+
+
+def rule_day(info: DayInfo, official: OfficialDomains, urls: list[str]) -> ItineraryDay:
+    """The rule-based day for one date (one per calendar day; A10.3 moved it here from tabs)."""
+    link = _maps_link(f"things to do in {info.city}", f"Things to do in {info.city}", official, urls)
+    items = [
+        ItineraryItem(id=f"fb{info.day}", title=f"Things to do in {info.city}", place=PlaceRef(name=info.city, map_link=link))
+    ]
+    if info.kind == "FULL":  # a full day never shows a single line: a second generic, honest search link
+        link2 = _maps_link(f"parks and viewpoints in {info.city}", f"Parks and viewpoints in {info.city}", official, urls)
+        items.append(
+            ItineraryItem(
+                id=f"fb{info.day}b", time_of_day=TimeOfDay.AFTERNOON, title=f"Parks, viewpoints and walks in {info.city}",
+                place=PlaceRef(name=info.city, map_link=link2),
             )
         )
-    return ItinerarySection(days=days)
+    return ItineraryDay(day_number=info.day, date=info.date, city=info.city, theme="Things to do", items=items)
+
+
+def itinerary_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> ItinerarySection:
+    """A10.3: one rule-based day per calendar day (arrival and departure days get one item, full days two)."""
+    return ItinerarySection(days=[rule_day(i, official, []) for i in day_infos(brief)])
 
 
 def dining_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> DiningSection:
@@ -326,6 +365,57 @@ def _money_text(m) -> str:
     return f"{m.amount} {m.currency}"
 
 
+def is_search_row(r: Any) -> bool:
+    """A dining row that is only a search link ('Find vegetarian restaurants in X'), not a restaurant idea."""
+    return not r.ai_generated and (r.notes or "").startswith("Search link only")
+
+
+def open_jaw_suggestion(brief: TripBrief, flights: FlightSection | None) -> str | None:
+    """A8.8: a labelled suggestion, never priced and never applied. Only for a multi-city ROUND_TRIP whose last stay city
+    has a different main airport than the arrival one (a trip already searched as open-jaw needs no hint)."""
+    from app.services import flight_data
+
+    if flights is None or flights.search_params is None or flights.search_params.trip_type != TripType.ROUND_TRIP:
+        return None
+    stops = list(brief.city_plan)
+    if len(stops) < 2:
+        return None
+    first, last = stops[0], stops[-1]
+    a_in = flight_data.get_airport(brief.arrival_airport_iata or first.airport_iata) or flight_data.city_airport(first.city, first.country)
+    a_out = flight_data.get_airport(last.airport_iata) or flight_data.city_airport(last.city, last.country)
+    if a_in is None or a_out is None or a_in.iata == a_out.iata:
+        return None
+    return (
+        f"Suggestion: an open-jaw ticket (into {a_in.city}, home from {a_out.city}) avoids going back to {first.city}. "
+        "Not priced or checked."
+    )
+
+
+def trip_title(req: PlanRequest, brief: TripBrief) -> str:
+    """Server-built title (A8.10): 'Beirut to Berlin and Munich · 14\u201322 Jun 2027'. The AI title is ignored."""
+    from app.services import flight_data
+
+    cities: list[str] = []
+    for c in brief.city_plan:
+        if c.city not in cities:
+            cities.append(c.city)
+    joined = cities[0] if len(cities) == 1 else ", ".join(cities[:-1]) + " and " + cities[-1]
+    origin = req.origin.city
+    if not origin:
+        ap = flight_data.get_airport(brief.origin_iata or req.origin.airport_iata)
+        origin = ap.city if ap else None
+    rd = brief.resolved_dates
+    s, e = rd.start_date, rd.end_date
+    if s.year == e.year and s.month == e.month:
+        span = f"{s.day}\u2013{e.day} {e:%b} {e.year}"
+    elif s.year == e.year:
+        span = f"{s.day} {s:%b}\u2013{e.day} {e:%b} {e.year}"
+    else:
+        span = f"{s.day} {s:%b} {s.year}\u2013{e.day} {e:%b} {e.year}"
+    head = f"{origin} to {joined}" if origin else f"Trip to {joined}"
+    return f"{head} \u00b7 {span}"[:120]
+
+
 def deterministic_overview(
     req: PlanRequest,
     brief: TripBrief,
@@ -337,8 +427,8 @@ def deterministic_overview(
     dname = country_name(req.destination.country)
     rd = brief.resolved_dates
     parts = [
-        f"A {rd.nights}-night trip to {dname} from {rd.start_date.isoformat()} to {rd.end_date.isoformat()} "
-        f"for {len(req.travelers)} traveler(s)."
+        f"{a_an(str(rd.nights)).capitalize()} {rd.nights}-night trip to {dname} from {rd.start_date.isoformat()} to "
+        f"{rd.end_date.isoformat()} for {len(req.travelers)} traveler(s)."
     ]
     if flights is not None and flights.picks_summary:
         parts.append(flights.picks_summary)
@@ -351,7 +441,7 @@ def deterministic_overview(
         "Some sections use links instead of live data; verify visa rules, prices and availability "
         "at the official source linked in each section."
     )
-    return f"Trip to {dname}", " ".join(parts)
+    return trip_title(req, brief), " ".join(parts)
 
 
 def deterministic_highlights(
@@ -374,11 +464,35 @@ def deterministic_highlights(
         ):
             o = by_id.get(pid) if pid else None
             if o is not None:
-                price = f", about {_money_text(o.price)} (unverified)" if o.price else ""
-                out.append(f"{label} flight: {', '.join(o.carriers) or 'route strategy'}{price}"[:200])
+                fig = flight_figure(o)  # one figure for the summary, the card and the budget
+                price = f", about {_money_text(Money(amount=fig[0], currency=fig[1]))} (unverified)" if fig else ""
+                if fig and o.figure_basis == FigureBasis.FLOOR:
+                    price = f", about {_money_text(Money(amount=fig[0], currency=fig[1]))} (distance-based estimate)"
+                    if o.figure_low is not None:  # A11.5c
+                        price = (
+                            f", about {_money_text(o.figure_low)} to {_money_text(Money(amount=fig[0], currency=fig[1]))}"
+                            " (estimate; low end from teaser prices)"
+                        )
+                stops = ""
+                if o.stops == 0:
+                    stops = (
+                        ". Outbound non-stop (seen in search results, unverified); return not checked"
+                        if o.return_stops is None
+                        else ". Non-stop both ways (seen in search results, unverified)"
+                    )
+                out.append(f"{label} flight: {', '.join(o.carriers) or 'carrier not stated'}{price}{stops}"[:200])
     if budget is not None and budget.status is not None:
-        out.append(f"Budget status: {budget.status.value} (estimate)")
-    return out[:6]
+        if budget.intercity_at_risk:
+            out.append(f"Budget status: {budget.status.value} before travel between cities (estimate)")
+        else:
+            out.append(f"Budget status: {budget.status.value} (estimate)")
+    if budget is not None and budget.lean_plan is not None:
+        from app.services import lean_plan as lp
+
+        lean = budget.lean_plan
+        over = max(Decimal(0), -lean.difference.amount)
+        out.append(lp.lean_highlight(lean.total_in_scope.amount, budget.currency, lean.fits, over))
+    return out[:7]
 
 
 def deterministic_checklist(req: PlanRequest, brief: TripBrief) -> ChecklistSection:
@@ -392,11 +506,21 @@ def deterministic_checklist(req: PlanRequest, brief: TripBrief) -> ChecklistSect
     ]
     if any(t.age_group in (AgeGroup.INFANT, AgeGroup.CHILD, AgeGroup.TEEN) for t in req.travelers):
         docs.append("Birth certificates (and a parental consent letter if a minor travels with one adult)")
+    electronics = ["Phone and charger"]
+    needed = country_facts.adapter_needed(req.residence.country, req.destination.country)
+    if needed is True:
+        home, dest = country_facts.get(req.residence.country), country_facts.get(req.destination.country)
+        assert home is not None and dest is not None
+        electronics.append(
+            f"Plug adapter (destination uses type {', '.join(dest.plug_types)}; home uses {', '.join(home.plug_types)})"
+        )
+    elif needed is None:
+        electronics.append("Check whether you need a plug adapter")  # False: no adapter line at all
     return ChecklistSection(
         packing_list=[
             PackingCategory(category="Documents and money", items=["Passports", "Cards and cash", "Printed bookings"]),
             PackingCategory(category="Health", items=["Regular medication in original packaging", "Basic first-aid items"]),
-            PackingCategory(category="Electronics", items=["Phone and charger", "Plug adapter for the destination"]),
+            PackingCategory(category="Electronics", items=electronics),
             PackingCategory(category="Clothing", items=["Check the weather forecast before you pack"]),
         ],
         documents_to_carry=docs,

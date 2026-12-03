@@ -86,7 +86,67 @@ public record PlanResult(
             Source source,
             String lastChecked,
             String confidence,
-            Boolean stale) {
+            Boolean stale,
+            // ---- 1.4 ----
+            String sourceKind,
+            String method,
+            String quote,
+            Boolean draft) {
+    }
+
+    // ---- contract 1.4 (research): all optional, absent in 1.0-1.3 payloads ----
+
+    public record ProvenanceSummary(
+            Integer officialToday,
+            Integer curated,
+            Integer researchedOfficial,
+            Integer researchedSecondary,
+            Integer draft) {
+    }
+
+    public record EntryResearchInfo(String nationality, String destination, String outcome,
+            // ---- 1.8 ----
+            String reason) {
+    }
+
+    /** Server-side place check. {@code status} is VERIFIED, NOT_FOUND, UNCHECKED or DISTRICT (1.7). */
+    public record PlaceVerification(
+            String status,
+            String checkedOn,
+            List<Source> sources,
+            Link osmLink,
+            String matchedName,
+            List<String> dietEvidence,
+            Double lat,
+            Double lon,
+            // ---- 1.6 ----
+            String osmClass) {
+        public PlaceVerification {
+            sources = nz(sources);
+            dietEvidence = nz(dietEvidence);
+        }
+    }
+
+    public record MenuDish(String name, List<String> fits, String quote) {
+    }
+
+    public record RestaurantMenu(
+            Source source,
+            List<MenuDish> dishes,
+            List<String> mentions,
+            Money priceMin,
+            Money priceMax,
+            String method) {
+        public RestaurantMenu {
+            dishes = nz(dishes);
+            mentions = nz(mentions);
+        }
+    }
+
+    public record ReviewPoint(String text, String quote, Source source) {
+    }
+
+    public record DayMeal(String slot, String restaurantId, Integer walkMinutes, String nearItemId) {
     }
 
     public record NationalityEntry(String nationality, String requirement, Integer maxStayDays, FactRef fact) {
@@ -113,7 +173,10 @@ public record PlanResult(
             List<OfficialItem> extraOfficialItems,
             String explanation,
             String contentOrigin,
-            String kbVersion) {
+            String kbVersion,
+            // ---- 1.4 ----
+            ProvenanceSummary provenanceSummary,
+            List<EntryResearchInfo> entryResearch) {
         public VisaSection {
             timeline = nz(timeline);
             tips = nz(tips);
@@ -154,7 +217,11 @@ public record PlanResult(
             List<VisaCenter> centers,
             // ---- 1.3 ----
             List<Link> candidates,
-            Boolean channelConfirmed) {
+            Boolean channelConfirmed,
+            // ---- 1.5 ----
+            String channelOrigin,
+            String channelQuote,
+            String channelCheckedOn) {
         public VisaApplication {
             candidates = nz(candidates);
         }
@@ -234,7 +301,13 @@ public record PlanResult(
             Money planEstimate,
             Money reference,
             String status,
-            FactRef fact) {
+            FactRef fact,
+            // ---- 1.5 ----
+            FundsDailyRule dailyRule) {
+    }
+
+    /** 1.5. A curated, sourced per-person daily funds rule. */
+    public record FundsDailyRule(Money amount, String per, Source source, String lastChecked) {
     }
 
     public record OfficialItem(String text, FactRef fact) {
@@ -262,7 +335,9 @@ public record PlanResult(
             List<Link> airlineLinks,
             FlightResearch research,
             FlightScoring scoring,
-            RouteFacts routeFacts) {
+            RouteFacts routeFacts,
+            // ---- 1.6 ----
+            String openJawSuggestion) {
     }
 
     public record FlightPicks(String cheapestId, String bestValueId, String mostComfortableId) {
@@ -295,7 +370,9 @@ public record PlanResult(
             Source source,
             String extraction,
             String context,
-            Boolean outlier) {
+            Boolean outlier,
+            // ---- 1.5 ----
+            String dateEvidence) {
     }
 
     public record FlightSearchParams(
@@ -338,6 +415,8 @@ public record PlanResult(
             String priceBasis,
             Money priceLow,
             Money priceHigh,
+            Money priceMaxSeen,
+            Money priceFigure,
             List<PriceObservation> priceObservations,
             Integer priceScore,
             Integer durationScore,
@@ -346,7 +425,12 @@ public record PlanResult(
             String comfortConfidence,
             List<String> reasons,
             List<String> missing,
-            List<String> violatesPrefs) {
+            List<String> violatesPrefs,
+            // ---- 1.6 ----
+            String figureBasis,
+            Integer returnStops,
+            // ---- 1.8 ----
+            Money figureLow) {
     }
 
     public record FlightSegment(
@@ -371,7 +455,9 @@ public record PlanResult(
             String checkOut,
             Integer nights,
             List<HotelRecommendation> recommendations,
-            List<Link> searchLinks) {
+            List<Link> searchLinks,
+            // ---- 1.6 ----
+            String coverageNote) {
     }
 
     public record HotelRecommendation(
@@ -390,7 +476,8 @@ public record PlanResult(
             List<Link> links,
             Link mapLink,
             Boolean aiGenerated,
-            List<Link> verifyLinks) {
+            List<Link> verifyLinks,
+            PlaceVerification verification) {
     }
 
     // ---------- itinerary ----------
@@ -400,7 +487,12 @@ public record PlanResult(
             Money localTransportDailyEstimate,
             List<String> localTransportTips,
             String attribution,
-            String contentOrigin) {
+            String contentOrigin,
+            // ---- 1.5 ----
+            List<String> interestTags) {
+        public ItinerarySection {
+            interestTags = nz(interestTags);
+        }
     }
 
     public record ItineraryDay(
@@ -409,7 +501,8 @@ public record PlanResult(
             String city,
             String theme,
             List<ItineraryItem> items,
-            List<String> restaurantIds) {
+            List<String> restaurantIds,
+            List<DayMeal> meals) {
     }
 
     public record ItineraryItem(
@@ -426,7 +519,15 @@ public record PlanResult(
             String accessibilityNote,
             TransportLeg transportToNext,
             Boolean aiGenerated,
-            List<Link> verifyLinks) {
+            List<Link> verifyLinks,
+            PlaceVerification verification,
+            // ---- 1.5 ----
+            Boolean dayTrip,
+            Integer distanceKm,
+            // ---- 1.6 ----
+            String itemKind,
+            // ---- 1.8 ----
+            Source eventSource) {
     }
 
     public record PlaceRef(String name, String address, String placeId, Link mapLink) {
@@ -463,7 +564,11 @@ public record PlanResult(
             String source,
             String notes,
             Boolean aiGenerated,
-            List<Link> verifyLinks) {
+            List<Link> verifyLinks,
+            PlaceVerification verification,
+            RestaurantMenu menu,
+            List<ReviewPoint> reviewPoints,
+            List<Link> reviewLinks) {
     }
 
     public record Phrase(String language, String phrase, String translation) {
@@ -483,13 +588,90 @@ public record PlanResult(
             String status,
             List<FxRate> fxRatesUsed,
             List<String> savingsTips,
-            List<String> notEstimated) {
+            List<String> notEstimated,
+            // ---- 1.5 ----
+            String costTier,
+            String tierReason,
+            Integer shareOfBudgetPct,
+            String fitExplanation,
+            Money minimumEstimate,
+            String minimumNote,
+            LeanPlan leanPlan,
+            // ---- 1.7 ----
+            Boolean intercityAtRisk) {
+    }
+
+    /** 1.5. Deterministic low-cost variant of the whole trip. Every text field is server-built or validated. */
+    public record LeanPlan(
+            String status,
+            Boolean fits,
+            List<BudgetLine> lines,
+            Money totalEstimated,
+            Money totalInScope,
+            Money difference,
+            Integer shareOfBudgetPct,
+            String flightOptionId,
+            List<LeanTradeOff> tradeOffs,
+            List<LeanDay> days,
+            ShorterTrip shorterTrip,
+            String trueMinimumStatement,
+            String introText,
+            Boolean introAiGenerated,
+            List<String> notes) {
+        public LeanPlan {
+            lines = nz(lines);
+            tradeOffs = nz(tradeOffs);
+            days = nz(days);
+            notes = nz(notes);
+        }
+    }
+
+    public record LeanTradeOff(String code, String text, Money saving) {
+    }
+
+    public record LeanDay(
+            Integer dayNumber, String date, String city, String kind, List<LeanItem> items, List<String> droppedItemIds) {
+        public LeanDay {
+            items = nz(items);
+            droppedItemIds = nz(droppedItemIds);
+        }
+    }
+
+    public record LeanItem(
+            String sourceItemId,
+            String title,
+            String timeOfDay,
+            String placeName,
+            Money estimatedCost,
+            Boolean dayTrip,
+            Integer distanceKm,
+            Boolean ruleBased,
+            // ---- 1.6 ----
+            Boolean costUnknown,
+            // ---- 1.7 ----
+            Boolean neutral,
+            Boolean notPriced) {
+    }
+
+    public record ShorterTrip(
+            Integer nightsCut, Integer newNights, String suggestedEndDate, Money totalInScope, Boolean fits, String note) {
     }
 
     public record UserBudget(BigDecimal amount, String currency, String scope, List<String> covers) {
     }
 
-    public record BudgetLine(String category, String description, Money amount, String basis, Boolean inScope, String estimateKind) {
+    public record BudgetLine(
+            String category,
+            String description,
+            Money amount,
+            String basis,
+            Boolean inScope,
+            String estimateKind,
+            // ---- 1.5 ----
+            String tier,
+            String unitNote,
+            // ---- 1.6 ----
+            String lineKind) {
     }
 
     public record FxRate(String from, String to, BigDecimal rate, String asOf, String source) {
@@ -509,7 +691,14 @@ public record PlanResult(
             List<EmergencyNumber> emergencyNumbers,
             List<String> languageTips,
             List<String> otherEntryRequirements,
-            List<Source> sources) {
+            List<Source> sources,
+            // ---- 1.7 ----
+            TransitPass transitPass) {
+    }
+
+    /** Server-built from a curated, sourced row (1.7). */
+    public record TransitPass(
+            String name, Money price, String period, String coverage, Source source, String lastChecked) {
     }
 
     public record Insurance(Boolean requiredForVisa, String minCoverage, String notes, List<Link> links) {

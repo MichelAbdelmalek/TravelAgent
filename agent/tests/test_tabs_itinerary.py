@@ -143,7 +143,7 @@ def test_items_with_urls_prices_percentages_phones_or_clock_times_are_dropped(ct
     res = run(raw, ctx)
     assert res.ok
     titles = [i.title for i in res.section.days[2].items]
-    assert len(titles) == 1 and titles == ["Walk number 2 on day 3"]
+    assert titles[0] == "Walk number 2 on day 3" and len(titles) <= 2  # a FULL day is topped up with the generic rule-based item (A7.5)
     assert res.dropped >= 1
     blob = res.section.model_dump_json()
     assert "evil.example.com" not in blob and "20 euros" not in blob
@@ -218,3 +218,74 @@ def test_no_base_section_still_works(settings):
     plan = tabs.itinerary_plan(req, make_brief(req), settings)
     res = tabs.validate_itinerary(itin_json(range(1, 9)), plan, OFFICIAL, None)
     assert res.ok and res.section.local_transport_daily_estimate is None
+
+
+# ----------------------------------------------------------------------------- A8.7
+
+
+def _day_json(day, places, theme="Sights"):
+    times = ["MORNING", "MIDDAY", "AFTERNOON", "EVENING"]
+    return {"day": day, "theme": theme, "items": [
+        {"time": times[i % 4], "title": f"Visit {p}", "place": p, "note": "A short visit."} for i, p in enumerate(places)]}
+
+
+def test_full_day_sole_edge_repeat_dropped(ctx):
+    _, _, plan, _ = ctx
+    raw = json.dumps({"days": [_day_json(1, ["Brandenburg Gate"]), _day_json(4, ["Brandenburg Gate"])], "transport_tips": []})
+    used = tabs.UsedPlaces()
+    p = tabs.parse_itinerary_days(raw, plan, OFFICIAL, {1, 4}, None, used)
+    assert 1 in p.days and 4 not in p.days  # the FULL day had only a repeat of the arrival place: dropped, rule-filled later
+    assert p.dropped >= 1 and "brandenburg gate" in used.edge and "brandenburg gate" not in used.full
+
+
+def test_edge_repeat_kept_with_other_place(ctx):
+    _, _, plan, _ = ctx
+    raw = json.dumps({"days": [_day_json(1, ["Brandenburg Gate"]), _day_json(4, ["Brandenburg Gate", "Museum Island"])], "transport_tips": []})
+    p = tabs.parse_itinerary_days(raw, plan, OFFICIAL, {1, 4}, None, tabs.UsedPlaces())
+    assert [i.place.name for i in p.days[4].items] == ["Brandenburg Gate", "Museum Island"]
+
+
+def test_transfer_day_ai_transfer_replaced():
+    from app.services.transfers import Leg
+
+    req = make_req(cities=("Berlin", "Munich"), nights=8)
+    brief = make_brief(req)
+    infos = tabs.day_infos(brief)
+    tday = next((i for i in infos if i.kind == "TRANSFER"), None)
+    assert tday is not None
+    from app.config import get_settings  # noqa: F401
+
+    sec = fallbacks.itinerary_fallback(req, brief, OFFICIAL)
+    sec.days = [tabs.rule_day(i, OFFICIAL, []) for i in infos]
+    by = {d.day_number: d for d in sec.days}
+    by[tday.day].items.insert(0, tabs.ItineraryItem(id="x", title="Train to Munich", ai_generated=True))
+    leg = Leg("Berlin", "Munich", "DE", "DE", tday.date, 590)
+    n = tabs.insert_transfers(sec, infos, [leg], OFFICIAL, [], rail_max_km=900)
+    items = by[tday.day].items
+    assert n == 1 and items[0].item_kind == tabs.ItemKind.TRANSFER and not any(i.title == "Train to Munich" for i in items)
+    assert "bahn.de" in items[0].booking_link.url
+
+
+def test_ensure_day_trip_added_and_not_on_edge_days(settings):
+    from app.tools.nearby_candidates import NearbyCandidate
+
+    req = make_req(cities=("Berlin",), nights=8)
+    brief = make_brief(req)
+    infos = tabs.day_infos(brief)
+    sec = fallbacks.itinerary_fallback(req, brief, OFFICIAL)
+    cand = NearbyCandidate(n=1, name="Sanssouci Park", kind="garden", distance_km=27, lat=52.4, lon=13.04, osm_url="https://www.openstreetmap.org/way/1")
+    urls: list[str] = []
+    added = tabs.ensure_day_trip(sec, infos, {"berlin": [cand]}, 3, OFFICIAL, urls)
+    assert added == 1
+    trips = [(d, i) for d in sec.days for i in d.items if i.day_trip]
+    assert len(trips) == 1 and trips[0][1].distance_km == 27 and trips[0][1].distance_km >= 12
+    kinds = {i.day: i.kind for i in infos}
+    assert kinds[trips[0][0].day_number] == "FULL"  # never ARRIVAL, DEPARTURE or TRANSFER
+    assert tabs.ensure_day_trip(sec, infos, {"berlin": [cand]}, 3, OFFICIAL, urls) == 0  # already has one
+    short = fallbacks.itinerary_fallback(req, brief, OFFICIAL)
+    assert tabs.ensure_day_trip(short, infos, {"berlin": [cand]}, 99, OFFICIAL, []) == 0  # stay too short
+
+
+def test_prompts_carry_the_theme_rule():
+    for f in ("itinerary_ai.md", "itinerary_chunk_ai.md"):
+        assert "garden or nature theme unless nature or flowers_gardens" in tabs._load_prompt(f)

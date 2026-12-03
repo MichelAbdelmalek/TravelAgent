@@ -11,8 +11,8 @@ import pytest
 import respx
 
 from app.agents.trace import RunTrace
-from app.models.common import Confidence
-from app.models.sections import PriceBasis
+from app.models.common import Confidence, Money, Source
+from app.models.sections import PriceBasis, PriceObservation
 from app.services import netguard
 from app.services.cache import ResultCache
 from app.services.link_policy import load_official_domains
@@ -127,9 +127,7 @@ async def test_query_sequence_and_cap(web, cfg):
     assert w.queries[0] == "Beirut to Paris flights March 2027"
     assert w.queries[1] == "cheap flights BEY to CDG"
     assert w.queries[2] == "nonstop flights BEY CDG airlines"
-    assert w.queries[3].startswith("site:en.wikipedia.org ") and w.queries[3].endswith("airlines and destinations")
-    assert w.queries[4].startswith("site:en.wikipedia.org ")  # origin airport: destination table did not list it
-    assert len(w.queries) == out.research.searches_run == 5  # no carriers found, so no steps 5-6
+    assert len(w.queries) == out.research.searches_run == 3  # no carriers found, so no carrier-site steps
 
     cap3 = cfg.model_copy(update={"flight_research_max_searches": 3})
     w2 = World()
@@ -322,46 +320,21 @@ async def test_private_ip_search_result_is_never_requested(web, cfg):
     assert w.requests == [] and out.observations == []
 
 
-# ----------------------------------------------------------------------------- Wikipedia
-
-
-WIKI_URL = "https://en.wikipedia.org/wiki/Charles_de_Gaulle_Airport"
-WIKI_TABLE = "<table><tr><th>Airlines</th><th>Destinations</th></tr><tr><td>Middle East Airlines</td><td>Beirut</td></tr><tr><td>Emirates</td><td>Dubai</td></tr></table>"
+# ----------------------------------------------------------------------------- no Wikipedia
 
 
 @respx.mock
-async def test_wikipedia_table_gives_nonstop_carrier(web, cfg):
-    w = World(
-        results_for={"airlines and destinations": [result(WIKI_URL, "CDG")]},
-        pages={("en.wikipedia.org", "/api/rest_v1/page/html/Charles_de_Gaulle_Airport"): page(WIKI_TABLE)},
-    )
+async def test_no_flight_research_path_targets_wikipedia(web, cfg):
+    """No search query, fetch or robots request ever touches wikipedia.org, even if search returns wiki URLs."""
+    wiki = result("https://en.wikipedia.org/wiki/Charles_de_Gaulle_Airport", "CDG airport", "Airlines and destinations")
+    w = World(results_for={"flights": [wiki, ME_NONSTOP]})
     w.install()
-    out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
-    assert ("en.wikipedia.org", "/api/rest_v1/page/html/Charles_de_Gaulle_Airport") in w.requests
-    assert [o.carriers for o in out.options if o.stops == 0] == [["ME"]]
-    assert len([q for q in w.queries if "airlines and destinations" in q]) == 2 - 1  # origin query skipped: table lists origin
-    assert out.route_facts.distance_km and out.options[0].total_duration_minutes == out.route_facts.nonstop_estimate_minutes
-
-
-@respx.mock
-async def test_wikipedia_falls_back_to_article_when_rest_path_disallowed(web, cfg):
-    w = World(
-        results_for={"airlines and destinations": [result(WIKI_URL, "CDG")]},
-        pages={("en.wikipedia.org", "/wiki/Charles_de_Gaulle_Airport"): page(WIKI_TABLE)},
-        robots={"en.wikipedia.org": "User-agent: *\nDisallow: /api/\n"},
-    )
-    w.install()
-    out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
-    assert ("en.wikipedia.org", "/api/rest_v1/page/html/Charles_de_Gaulle_Airport") not in w.requests
-    assert ("en.wikipedia.org", "/wiki/Charles_de_Gaulle_Airport") in w.requests
-    assert any(o.carriers == ["ME"] for o in out.options)
-
-
-def test_wiki_candidate_urls_rejects_odd_titles():
-    assert fr.wiki_candidate_urls("https://en.wikipedia.org/wiki/Special:Random") == []
-    assert fr.wiki_candidate_urls("https://de.wikipedia.org/wiki/X") == []
-    assert fr.wiki_candidate_urls("https://en.wikipedia.org/wiki/A/B") == []
-    assert fr.wiki_candidate_urls(WIKI_URL)[0].endswith("/api/rest_v1/page/html/Charles_de_Gaulle_Airport")
+    await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
+    assert not any("wikipedia" in q.lower() for q in w.queries)
+    assert not any("wikipedia" in host for host, _ in w.requests)
+    assert not any("airlines and destinations" in q for q in w.queries)
+    assert not any("wikipedia" in h or "wikivoyage" in h for h in fr.build_flight_allowlist())
+    assert not hasattr(fr, "WIKIPEDIA_HOST") and not hasattr(fr, "wiki_candidate_urls")
 
 
 # ----------------------------------------------------------------------------- options and prices
@@ -370,7 +343,7 @@ def test_wiki_candidate_urls_rejects_odd_titles():
 @respx.mock
 async def test_range_from_several_sources_and_caps(web, cfg):
     items = [
-        result(f"https://ota{i}.example.org/p", "Middle East Airlines nonstop Beirut Paris", f"Middle East Airlines nonstop Beirut to Paris round trip from ${p}")
+        result(f"https://ota{i}.example.org/p", "Middle East Airlines nonstop Beirut Paris", f"Middle East Airlines nonstop Beirut to Paris round trip in March 2027 from ${p}")
         for i, p in enumerate((400, 500, 900))
     ]
     w = World(results_for={"Beirut to Paris flights": items})
@@ -387,8 +360,8 @@ async def test_range_from_several_sources_and_caps(web, cfg):
 
 @respx.mock
 async def test_outlier_kept_but_not_priced(web, cfg):
-    items = [result("https://ota.example.org/a", "Middle East Airlines nonstop Beirut Paris", "Middle East Airlines nonstop Beirut to Paris from $450"),
-             result("https://ota.example.org/b", "Middle East Airlines nonstop Beirut Paris", "Middle East Airlines nonstop Beirut to Paris from $3")]
+    items = [result("https://ota.example.org/a", "Middle East Airlines nonstop Beirut Paris", "Middle East Airlines nonstop Beirut to Paris in March 2027 from $450"),
+             result("https://ota.example.org/b", "Middle East Airlines nonstop Beirut Paris", "Middle East Airlines nonstop Beirut to Paris in March 2027 from $3")]
     w = World(results_for={"Beirut to Paris flights": items})
     w.install()
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
@@ -414,7 +387,7 @@ async def test_one_stop_hub_strategy_and_never_over_eight(web, cfg):
 
 @respx.mock
 async def test_unattributed_prices_go_to_any_airline_option(web, cfg):
-    w = World(results_for={"Beirut to Paris flights": [result("https://ota.example.org/a", "Cheap flights", "Beirut to Paris from $450")]})
+    w = World(results_for={"Beirut to Paris flights": [result("https://ota.example.org/a", "Cheap flights", "Beirut to Paris in March 2027 from $450")]})
     w.install()
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
     assert len(out.options) == 1 and out.options[0].carriers == [] and out.options[0].price.amount == Decimal("450")
@@ -469,7 +442,7 @@ def test_cache_key_has_no_traveler_data():
 @respx.mock
 async def test_deadline_respected_with_fake_clock_and_not_cached(web, cfg):
     t = [0.0]
-    w = World(on_search=lambda: t.__setitem__(0, t[0] + 20.0))
+    w = World(results_for={"nonstop flights": [ME_NONSTOP]}, on_search=lambda: t.__setitem__(0, t[0] + 20.0))
     w.install()
     cache = ResultCache({})
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state(), cache=cache, clock=lambda: t[0])
@@ -500,3 +473,120 @@ def test_settings_defaults_and_spacing_floor(settings):
     assert (s.flight_research_max_searches, s.flight_research_max_fetches, s.flight_research_deadline_s, s.flight_research_cache_ttl) == (6, 4, 45.0, 21600)
     with pytest.raises(ValueError):
         s.__class__(agent_hmac_secret="x" * 40, flight_research_host_spacing_s=0.1)
+
+
+# ----------------------------------------------------------------------------- A7.3 price evidence (cycle 1)
+
+import random  # noqa: E402
+
+from app.models.sections import DateEvidence, ObservedTripKind  # noqa: E402
+
+
+def eg_req(**kw) -> fr.ResearchRequest:
+    return fr.ResearchRequest(origin_iata="CAI", dest_iata="AMS", month="2027-04", **kw)
+
+
+async def _run_eg(web, cfg, results):
+    w = World(results_for={"Cairo to Amsterdam flights": results})
+    w.install()
+    return await fr.research_flights(eg_req(), web=web, settings=cfg, host_state=host_state())
+
+
+@respx.mock
+async def test_reverse_direction_teaser_is_rejected(web, cfg):
+    out = await _run_eg(web, cfg, [result("https://ota.example.org/a", "Cheap flights", "$138 Flights from Amsterdam (AMS) to Cairo (CAI)")])
+    assert out.observations == [] and out.stats.get("reverse_direction_skipped") == 1
+    assert all(o.price is None and o.price_figure is None for o in out.options)
+
+
+@respx.mock
+async def test_forward_direction_is_kept_and_round_trip_with_both_directions_too(web, cfg):
+    out = await _run_eg(web, cfg, [
+        result("https://ota.example.org/a", "Cheap flights", "Flights from Cairo (CAI) to Amsterdam (AMS) in April 2027 from $300"),
+        result("https://ota.example.org/b", "Cheap flights", "Cairo to Amsterdam and Amsterdam to Cairo round trip in April 2027 from $320"),
+    ])
+    assert sorted(o.amount.amount for o in out.observations) == [Decimal("300"), Decimal("320")]
+
+
+@respx.mock
+async def test_next_month_phrase_is_rejected_when_the_trip_is_far_away(web, cfg):
+    out = await _run_eg(web, cfg, [result("https://ota.example.org/a", "Cairo Amsterdam", "Cairo to Amsterdam: return fares start from \u00a3210 next month")])
+    assert out.observations == [] and out.stats.get("stale_phrase_skipped") == 1
+
+
+@respx.mock
+async def test_undated_teaser_becomes_route_minimum_and_never_the_sole_budget_figure(web, cfg):
+    out = await _run_eg(web, cfg, [result("https://www.skyscanner.net/x", "Cairo to Amsterdam", "Cairo to Amsterdam flights from $140 | Skyscanner")])
+    (ob,) = out.observations
+    assert ob.date_evidence == DateEvidence.ROUTE_MINIMUM
+    (opt,) = out.options
+    assert opt.price is None and opt.price_high is None and opt.price_max_seen is None
+    assert opt.price_basis == PriceBasis.ESTIMATED_RANGE and opt.price_low.amount == Decimal("140")
+    from app.services.flight_figure import distance_floor_usd
+
+    floor = distance_floor_usd(out.route_facts.distance_km)
+    assert opt.price_figure.amount >= floor and "dated_price" in opt.missing  # at least the distance floor
+
+
+@respx.mock
+async def test_dated_month_and_year_or_iso_date_is_dated(web, cfg):
+    out = await _run_eg(web, cfg, [
+        result("https://ota.example.org/a", "Cairo to Amsterdam", "Cairo to Amsterdam 12 April 2027 from $350"),
+        result("https://ota.example.org/b", "Cairo to Amsterdam", "Cairo to Amsterdam 2027-04-12 from $360"),
+        result("https://ota.example.org/c", "Cairo to Amsterdam", "Cairo to Amsterdam in April from $370"),
+    ])
+    ev = {o.amount.amount: o.date_evidence for o in out.observations}
+    assert ev == {Decimal("350"): DateEvidence.DATED, Decimal("360"): DateEvidence.DATED, Decimal("370"): DateEvidence.ROUTE_MINIMUM}
+
+
+@respx.mock
+async def test_dated_observations_win_over_teasers_for_prices(web, cfg):
+    out = await _run_eg(web, cfg, [
+        result("https://ota.example.org/a", "Cairo to Amsterdam", "Cairo to Amsterdam April 2027 round trip from $330"),
+        result("https://ota.example.org/b", "Cairo to Amsterdam", "Cairo to Amsterdam April 2027 round trip from $500"),
+        result("https://ota.example.org/c", "Cairo to Amsterdam", "Cairo to Amsterdam from $90"),
+    ])
+    (opt,) = out.options
+    assert opt.price_low.amount == Decimal("330") and opt.price_max_seen.amount == Decimal("500")
+    assert opt.price_figure == opt.price_high  # the p75 of DATED observations only
+
+
+@respx.mock
+async def test_page_without_month_and_year_is_route_minimum_but_the_word_from_is_not_evidence(web, cfg):
+    html = ("<html><body><p>Flights from Cairo (CAI) to Amsterdam (AMS) from $410</p>"
+            '<script type="application/ld+json">{"@type":"Offer","price":410,"priceCurrency":"USD"}</script></body></html>')
+    w = World(results_for={"Cairo to Amsterdam flights": [result("https://www.klm.com/fares/cai-ams", "KLM Cairo Amsterdam")]},
+              pages={("www.klm.com", "/fares/cai-ams"): page(html)})
+    w.install()
+    out = await fr.research_flights(eg_req(), web=web, settings=cfg, host_state=host_state())
+    assert out.observations and all(o.date_evidence == DateEvidence.ROUTE_MINIMUM for o in out.observations)
+
+
+def test_price_max_seen_is_at_least_every_dated_amount():
+    rng = random.Random(7)  # noqa: S311  (deterministic test data)
+    r = eg_req()
+    for _ in range(200):
+        vals = [Decimal(rng.randint(60, 2000)) for _ in range(rng.randint(1, 9))]
+        items = [
+            fr._Seen(
+                PriceObservation(
+                    amount=Money(amount=v, currency="USD"), trip_kind=ObservedTripKind.ROUND_TRIP,
+                    source=Source(url=f"https://ota{i}.example.org/"), outlier=rng.random() < 0.2,
+                    date_evidence=DateEvidence.DATED if rng.random() < 0.8 else DateEvidence.ROUTE_MINIMUM,
+                ),
+                None,
+            )
+            for i, v in enumerate(vals)
+        ]
+        st = fr._price_stats(items, r)
+        good = [s.obs.amount.amount for s in items if not s.obs.outlier and s.obs.date_evidence == DateEvidence.DATED]
+        if good:
+            assert st.max_seen is not None and st.max_seen.amount >= max(good) and not st.route_min_only
+        else:
+            assert st.max_seen is None
+
+
+def test_carriers_named_maps_transavia_to_hv_and_keeps_transavia_france_apart():
+    assert fr.carriers_named("Transavia flies Cairo to Amsterdam nonstop") == ["HV"]
+    assert fr.carriers_named("Transavia France operates Paris to Cairo") == ["TO"]
+    assert fr._carrier_for_host("www.transavia.com") in {"HV", "TO"}

@@ -87,11 +87,11 @@ class PlanViewControllerTest extends AbstractWebTest {
         String tail = html.substring(idx, Math.min(html.length(), idx + 1800));
         assertTrue(tail.contains("Not an official site"), tail);
 
-        // A link that was not seen in a tool result is flagged unverified.
+        // A link that was not seen in a tool result is flagged as unofficial; "Unverified" is only for failed checks.
         int idx2 = html.indexOf("https://fast-track-visas.example.com/pay");
         assertTrue(idx2 > 0);
         String tail2 = html.substring(idx2, Math.min(html.length(), idx2 + 1800));
-        assertTrue(tail2.contains("Not an official site") && tail2.contains("Unverified"), tail2);
+        assertTrue(tail2.contains("Not an official site") && !tail2.contains("Unverified"), tail2);
 
         // A genuine government source is badged official.
         int idx3 = html.indexOf("https://www.gov.uk/foreign-travel-advice");

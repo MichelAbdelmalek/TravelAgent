@@ -10,7 +10,7 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <span class="badge" th:classappend="${h.dataSource() == 'AMADEUS'} ? 'text-bg-success' : 'text-bg-secondary'"
             th:text="${h.dataSource() == 'AMADEUS'} ? 'Live Amadeus test data' : 'Estimates and search links'">Estimates and search links</span>
-      <span class="small text-body-secondary">Prices are indicative. Check the final price, cancellation terms and taxes on the booking site.</span>
+      <span class="small text-body-secondary">Prices stay indicative: live prices and availability cannot be verified for free. Check the final price, cancellation terms and taxes on the booking site with the links.</span>
     </div>
 
     <details class="card section-card mb-3" open="open" th:each="s : ${h.cityStays()}">
@@ -20,6 +20,9 @@
               th:text="${fmt.date(s.checkIn())} + ' to ' + ${fmt.date(s.checkOut())} + (${s.nights() != null} ? ' (' + ${s.nights()} + ' nights)' : '')">dates</span>
       </summary>
       <div class="card-body">
+        <div class="alert alert-secondary py-2 small coverage-note" th:if="${s.coverageNote() != null}">
+          <i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${s.coverageNote()}">No AI suggestions for this city this time.</span>
+        </div>
         <div class="row g-3">
           <div class="col-md-6" th:each="r : ${s.recommendations()}">
             <div class="card h-100"><div class="card-body">
@@ -29,7 +32,8 @@
                   <i class="bi bi-star-fill text-warning" th:each="n : ${fmt.seq(r.stars())}" aria-hidden="true"></i>
                 </span>
               </div>
-              <div class="mb-1"><th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(r.aiGenerated())})}"></th:block></div>
+              <div class="mb-1"><th:block th:replace="~{fragments/ai-label :: item(${ai.showItemNote(r.aiGenerated(), r.verification())})}"></th:block>
+                <th:block th:replace="~{fragments/ai-label :: place(${r.verification()})}"></th:block></div>
               <div class="small text-body-secondary mb-2">
                 <span th:if="${r.type() != null}" th:text="${fmt.label(r.type())}">Hotel</span>
                 <span th:if="${r.neighborhood() != null}" th:text="'&#183; ' + ${r.neighborhood()}">&#183; Le Marais</span>
@@ -60,6 +64,7 @@
         </div>
       </div>
     </details>
+    <th:block th:replace="~{fragments/ai-label :: osm-attribution(${ai.osmHotels(h)})}"></th:block>
   </th:block>
 </div>
 </body>

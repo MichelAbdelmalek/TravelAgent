@@ -20,6 +20,7 @@ from app.services.link_policy import (
     classify,
     host_matches,
     host_of,
+    is_never_fetch,
     looks_diplomatic,
     normalize_url,
 )
@@ -31,10 +32,13 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_CONTENT_TYPES = frozenset({"text/html", "text/plain", "application/pdf", "application/xhtml+xml"})
 MAX_FETCH_BYTES = 2_000_000
+SEARCH_RESULTS_SERVER_MAX = 30  # A12.3b: server-only read cap of search_results; WebSearchIn (LLM tool) stays at 10
 # Honest, generic identification for flight research fetches: no browser impersonation, no personal contact info.
 FLIGHT_RESEARCH_USER_AGENT = "TravelAgentBot/1.0 (+self-hosted trip planner)"
 # fetch_raw is internal (never exposed to an LLM); it only returns readable documents.
 RAW_CONTENT_TYPES = frozenset({"text/html", "text/plain", "application/xhtml+xml"})
+# Optional JSON path of fetch_raw (OpenStreetMap APIs): the caller passes this explicitly.
+JSON_CONTENT_TYPES = frozenset({"application/json"})
 _SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,100}$")
 
 
@@ -53,7 +57,7 @@ class FetchPolicy:
     """`official`: only government / authorized-provider / discovered diplomatic domains. `open`: any public host.
 
     `allowlist`: https only, and the host must equal or be a subdomain of one of `extra_domains` (nothing else;
-    no classification shortcuts). Used by flight research with official airline domains and en.wikipedia.org.
+    no classification shortcuts). Used by flight research with official airline domains only (no Wikipedia).
     """
 
     mode: Literal["open", "official", "allowlist"] = "open"
@@ -135,8 +139,12 @@ class WebToolkit:
 
     # ------------------------------------------------------------------ internal (not LLM-exposed)
     async def search_results(self, query: str, *, site: str | None = None, max_results: int = 8) -> list[dict] | None:
-        """One SearXNG query through the `_search` path. Returns [{title,url,snippet}] or None if unavailable."""
-        out = await self._search(WebSearchIn(query=query, max_results=max_results, site=site), _State(), 1)
+        """One SearXNG query through the `_search` path. Returns [{title,url,snippet}] or None if unavailable.
+        Server-only: reads up to SEARCH_RESULTS_SERVER_MAX results of the same response (the LLM tool keeps its cap of 10)."""
+        if not 1 <= max_results <= SEARCH_RESULTS_SERVER_MAX:
+            raise ValueError("max_results")
+        args = WebSearchIn(query=query, max_results=min(max_results, 10), site=site)
+        out = await self._search(args, _State(), 1, cap=max_results)
         data = out.get("data")
         return data if isinstance(data, list) else None
 
@@ -174,7 +182,7 @@ class WebToolkit:
         )
 
     # ------------------------------------------------------------------ handlers
-    async def _search(self, args: WebSearchIn, state: _State, limit: int) -> dict:
+    async def _search(self, args: WebSearchIn, state: _State, limit: int, cap: int | None = None) -> dict:
         if state.searches >= limit:
             return {"error": "search limit reached; use what you have and submit your result"}
         state.searches += 1
@@ -208,11 +216,14 @@ class WebToolkit:
                     "snippet": truncate(item.get("content"), 300) or "",
                 }
             )
-            if len(results) >= args.max_results:
+            if len(results) >= (cap or args.max_results):
                 break
         return wrap_data(results)
 
     def _policy_check(self, url: str, state: _State, policy: FetchPolicy) -> None:
+        # Review platforms are deep-link only: refused in every mode and on every redirect hop.
+        if is_never_fetch(url, self.official):
+            raise BlockedURL("domain not allowed: review platforms are never fetched")
         if policy.mode == "open":
             return
         host = host_of(url)

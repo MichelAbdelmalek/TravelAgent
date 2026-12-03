@@ -53,7 +53,7 @@ class MarkupSafetyTest extends AbstractWebTest {
     }
 
     static final List<String> FIXTURES = List.of("plan-result.json", "plan-result-v12.json", "plan-result-flights.json",
-            "plan-result-malicious.json", "plan-result-v12-malicious.json", "plan-result-flights-malicious.json");
+            "plan-result-malicious.json", "plan-result-v12-malicious.json", "plan-result-flights-malicious.json", "plan-result-v14.json", "plan-result-v14-malicious.json");
 
     static Stream<Page> pages() {
         List<Page> pages = new ArrayList<>();

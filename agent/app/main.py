@@ -32,6 +32,7 @@ from app.services.cache import ResultCache
 from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import load_official_domains
+from app.services.passport_index import entry_table_status
 from app.tools.amadeus import AmadeusClient
 from app.tools.places import PlacesClient
 
@@ -107,6 +108,8 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
             trust_env=False,
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
         )
+        if entry_table_status() == "missing":
+            logger.warning("entry_table_missing", extra={"event": "entry_table_missing"})
         llm = LLMClient(settings)
         store = JobStore(settings.job_ttl_seconds, settings.max_tokens_per_job)
         official = load_official_domains()

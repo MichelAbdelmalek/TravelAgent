@@ -30,14 +30,46 @@
           <th scope="col">Restaurant</th><th scope="col">City</th><th scope="col">Diet</th>
           <th scope="col">Price</th><th scope="col">Rating</th><th scope="col">Links</th>
         </tr></thead>
-        <tbody>
-          <tr th:each="r : ${d.restaurants()}" th:attr="data-city=${fmt.slug(r.city())}">
+        <tbody th:each="g : ${diningView.groups()}">
+          <tr class="table-light ta-meal-group" th:if="${g.label() != null}"><th colspan="6" scope="colgroup" class="small" th:text="${g.label()}">Day 1 lunch</th></tr>
+          <tr th:each="e : ${g.entries()}" th:with="r=${e.restaurant()}" th:attr="data-city=${fmt.slug(r.city())}">
             <td>
               <strong class="ta-rest-name" th:text="${r.name()}">Restaurant</strong>
-              <div th:if="${ai.isAi(r)}"><th:block th:replace="~{fragments/ai-label :: item(true)}"></th:block></div>
+              <div th:if="${ai.showItemNote(r)}"><th:block th:replace="~{fragments/ai-label :: item(true)}"></th:block></div>
+              <div><th:block th:replace="~{fragments/ai-label :: place(${r.verification()})}"></th:block></div>
+              <div class="small text-body-secondary ta-walk" th:if="${e.walkText() != ''}" th:text="${g.label() + ': ' + e.walkText()}">Day 1 lunch: about 6 min walk (straight-line estimate)</div>
               <div class="small text-body-secondary" th:if="${r.cuisine() != null}" th:text="${r.cuisine()}">Lebanese</div>
               <div class="small" th:if="${r.address() != null}" th:text="${r.address()}">Address</div>
               <div class="small ta-rest-notes" th:if="${r.notes() != null}" th:text="${r.notes()}">Notes</div>
+              <div class="small ta-diet-evidence" th:if="${r.verification() != null and !r.verification().dietEvidence().isEmpty()}">
+                <div th:each="ev : ${r.verification().dietEvidence()}" th:text="${ev}">OSM: diet:halal=yes</div>
+              </div>
+              <div class="small mt-1 ta-menu" th:if="${e.menu() != null}">
+                <div class="fw-semibold"><span th:text="${e.menu().heading()}">From the restaurant's menu page (2 Dec 2026)</span>
+                  <th:block th:if="${e.menu().source() != null}"><th:block th:replace="~{fragments/link :: ext(${e.menu().source()})}"></th:block></th:block></div>
+                <div th:if="${e.menu().priceText() != null}" th:text="${e.menu().priceText()}">Dishes on the menu page cost about EUR 8 to EUR 22</div>
+                <ul class="mb-1 ps-3" th:if="${!e.menu().dishes().isEmpty()}">
+                  <li th:each="dish : ${e.menu().dishes()}">
+                    <span th:text="${dish.name()}">Dish</span>
+                    <span class="badge text-bg-light border me-1" th:if="${dish.fits() != ''}" th:text="'Fits: ' + ${dish.fits()}">Fits: Halal</span>
+                    <blockquote class="mb-0 ps-2 border-start text-body-secondary fst-italic" th:if="${dish.quote() != null}" th:text="${dish.quote()}">Quote</blockquote>
+                  </li>
+                </ul>
+                <div th:if="${e.menu().dishes().isEmpty() and e.menu().mentions() != ''}" th:text="${e.menu().mentions()}">Menu mentions: a; b</div>
+              </div>
+              <div class="small mt-1 ta-reviews" th:if="${!e.reviews().isEmpty()}">
+                <div class="fw-semibold">What reviewers say</div>
+                <ul class="mb-1 ps-3">
+                  <li th:each="rv : ${e.reviews()}">
+                    <span th:text="${rv.text()}">Friendly staff.</span>
+                    <span class="text-body-secondary">Source:
+                      <th:block th:if="${rv.source() != null}"><th:block th:replace="~{fragments/link :: ext(${rv.source()})}"></th:block></th:block>
+                      <span th:if="${rv.source() == null}" th:text="${rv.sourceTitle()}">Title</span>
+                      <span th:if="${rv.date() != ''}" th:text="${rv.date()}">2 Dec 2026</span></span>
+                  </li>
+                </ul>
+              </div>
+              <div class="small ta-review-links" th:each="rl : ${e.reviewLinks()}"><th:block th:replace="~{fragments/link :: ext(${rl})}"></th:block></div>
             </td>
             <td><span th:text="${r.city()}">Paris</span><div class="small text-body-secondary" th:if="${r.neighborhood() != null}" th:text="${r.neighborhood()}">Marais</div></td>
             <td>
@@ -46,7 +78,7 @@
                 <span class="badge" th:classappend="${fmt.badge(r.dietConfidence())}" th:text="${fmt.label(r.dietConfidence())} + ' confidence'">Medium confidence</span>
               </div>
             </td>
-            <td th:text="${fmt.label(r.priceLevel())}">Moderate</td>
+            <td th:text="${fmt.priceLevel(r.priceLevel())}">Moderate</td>
             <td th:text="${r.rating() != null} ? ${fmt.number(r.rating())} : ''">4.5</td>
             <td>
               <div th:if="${links.view(r.mapLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.view(r.mapLink())})}"></th:block></div>
@@ -77,6 +109,7 @@
         </div></div>
       </div>
     </div>
+    <th:block th:replace="~{fragments/ai-label :: osm-attribution(${ai.osmDining(d)})}"></th:block>
     <p class="small text-body-secondary mt-3 ta-attribution" th:if="${d.attribution() != null}" th:text="${d.attribution()}">Some place data from Google</p>
   </th:block>
 </div>

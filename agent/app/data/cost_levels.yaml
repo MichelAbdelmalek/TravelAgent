@@ -7,6 +7,15 @@
 # activities_pp_day:      one adult, entry fees and tours, averaged over the whole stay
 # local_transport_pp_day: one adult, metro/bus/taxi mix
 # Values are order-of-magnitude city-trip levels, rounded on purpose. Seasons, events and exact cities move them a lot.
+#
+# Optional keys (any may be missing; the code then falls back to the values above):
+# hostel_bed_night:       inside `levels:`, shape {budget: N} (USD): ONE dorm bed per night in a typical hostel, shoulder-to-high season
+# food_pp_day_cheap:      inside `levels:`, shape {budget: N} (USD): one adult per day, supermarket/bakery/street-food level, three meals
+# day_trip_transport_pp:  inside `levels:`, shape {budget: N} (USD): one adult, return regional train/bus for one typical day trip
+# peak_months:            at country/region level (sibling of `levels:`): list of month numbers 1-12 of high-season airfares
+#                         (only with an official tourism/airport statistics source; otherwise the key is left out)
+# Every new value carries a `# src: <URL> retrieved <date>` comment with the page actually consulted. Rough levels, not quotes.
+# values added in cycle 1 (A7), retrieved 2026-12-02
 version: 1
 as_of: "2026-12"
 label: "rough planning figures, USD, verify before booking"
@@ -18,48 +27,108 @@ countries:
       food_pp_day: {budget: 35, mid: 60, high: 110}
       activities_pp_day: {budget: 15, mid: 30, high: 60}
       local_transport_pp_day: {budget: 6, mid: 12, high: 20}
+      # src: https://staygenerator.com/hostels/paris retrieved 2026-12-02 (Generator Paris, mixed 8/10-bed dorm "from EUR 24" per night, a floor; EUR 24 x 2.5 = EUR 60 x 1.0907 = USD 65.4; rounded up to 65 on purpose)
+      hostel_bed_night: {budget: 65}
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (FR EUR 2726 per inhabitant per year = EUR 7.5/day; x 2.5 = EUR 18.7 x 1.0907 = USD 20.4; rounded up to 25 for a bakery/supermarket day in Paris-weighted prices; FR price level 106.8)
+      food_pp_day_cheap: {budget: 25}
+      # day_trip_transport_pp: OMITTED. SNCF Connect, TER and Ile-de-France Mobilites pages returned HTTP 403 or showed only variable promo-fare calendars; no fare page was opened. No defensible source.
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (FR share of annual nights: Jun 10.1, Jul 16.6, Aug 19.3; May 8.6 and Sep 8.7 below cut)
+    peak_months: [6, 7, 8]
   DE:
     levels:
       hotel_room_night: {budget: 80, mid: 135, high: 260}
       food_pp_day: {budget: 30, mid: 50, high: 90}
       activities_pp_day: {budget: 12, mid: 25, high: 50}
       local_transport_pp_day: {budget: 6, mid: 11, high: 18}
+      # src: https://www.aohostels.com/en/berlin/berlin-mitte/ and https://www.aohostels.com/en/munich/ retrieved 2026-12-02 (a&o Berlin and Munich: "Dorm from EUR 12", a floor; the page does not say per person, assumed so; EUR 12 x 2.5 = EUR 30 x 1.0907 = USD 32.7; rounded up to 35)
+      hostel_bed_night: {budget: 35}
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (DE EUR 2897/yr = EUR 7.9/day; x 2.5 = EUR 19.8 x 1.0907 = USD 21.6; rounded up to 25; DE price level 102.4)
+      food_pp_day_cheap: {budget: 25}
+      # src: https://www.bahn.de/faq/pk/angebot/regionale-angebote/laender-tickets retrieved 2026-12-02 (Deutsche Bahn Laender-Tickets, one adult, 2nd class, valid on regional trains for the whole day from 9 am Mon-Fri: Bayern EUR 34, Brandenburg-Berlin EUR 36.50, Sachsen EUR 35, Hessen EUR 43.50; typical EUR 35 x 1.0907 = USD 38.2; rounded up to 40). A day pass is the upper end for one return day trip (a short return, e.g. Berlin-Potsdam, is cheaper); chosen on purpose as the slightly-high level.
+      day_trip_transport_pp: {budget: 40}
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (DE share of nights: May 9.6, Jun 10.3, Jul 11.7, Aug 12.4, Sep 9.9; Oct 9.2 below cut; flat profile, Jul+Aug only 24%)
+    peak_months: [5, 6, 7, 8, 9]
   ES:
     levels:
       hotel_room_night: {budget: 70, mid: 120, high: 240}
       food_pp_day: {budget: 28, mid: 48, high: 85}
       activities_pp_day: {budget: 12, mid: 25, high: 50}
       local_transport_pp_day: {budget: 5, mid: 9, high: 16}
+      # src: https://staygenerator.com/hostels/barcelona retrieved 2026-12-02 (Generator Barcelona, 8-bed dorm "from EUR 13.60" per bed, a floor; EUR 13.6 x 2.5 = EUR 34 x 1.0907 = USD 37.1; rounded up to 40)
+      hostel_bed_night: {budget: 40}
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (ES EUR 2344/yr = EUR 6.4/day; x 2.5 = EUR 16.0 x 1.0907 = USD 17.5; rounded up to 20; ES price level 95.3, lowest of the group)
+      food_pp_day_cheap: {budget: 20}
+      # day_trip_transport_pp: OMITTED. renfe.com returned HTTP 403 and ocio.renfe.com did not resolve; only third-party/snippet prices (Madrid-Toledo Avant roughly EUR 11-16) were seen, not opened on an official page.
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (ES share of nights: Jun 10.6, Jul 13.1, Aug 14.6, Sep 10.5; May 9.2 and Oct 8.7 below cut)
+    peak_months: [6, 7, 8, 9]
   IT:
     levels:
       hotel_room_night: {budget: 80, mid: 145, high: 290}
       food_pp_day: {budget: 30, mid: 55, high: 100}
       activities_pp_day: {budget: 15, mid: 28, high: 55}
       local_transport_pp_day: {budget: 5, mid: 10, high: 18}
+      # src: https://staygenerator.com/hostels/venice retrieved 2026-12-02 (Generator Venice, small en-suite dorm "from EUR 12.80" per bed during a page-advertised Black Friday 33% off; undiscounted ~EUR 19.1; EUR 19.1 x 2.5 = EUR 48 x 1.0907 = USD 52; rounded up to 55). Rome page 404; Venice is the only Italian hostel page read, treat as a Venice/Rome-ish level.
+      hostel_bed_night: {budget: 55}
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (IT EUR 3188/yr = EUR 8.7/day; x 2.5 = EUR 21.8 x 1.0907 = USD 23.8; rounded up to 25; IT price level 101.1)
+      food_pp_day_cheap: {budget: 25}
+      # src: Trenitalia official regional tariff 39/8/Lazio, valid from 2026-07-05, https://www.trenitalia.com/content/dam/trenitalia/allegati/info/condizioni-generali-di-trasporto/parte-iii-trasporto-regionale/tariffa-39/Tariffa_39_8_Lazio.pdf retrieved 2026-12-02 (2nd class adult single, ordinary regional: 91-100 km EUR 5.60, 126-150 km EUR 8.40, 176-200 km EUR 11.00). A day trip up to ~150 km return = 2 x 8.40 = EUR 16.80; x 1.5 margin for faster regional services and other-region (Tuscany/Umbria/Campania) tariffs = EUR 25 x 1.0907 = USD 27.3; rounded up to 30. A Trenitalia Roma-Orvieto page snippet (not opened) said EUR 14 one way, consistent with the margin.
+      day_trip_transport_pp: {budget: 30}
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (IT share of nights: Jun 12.1, Jul 16.4, Aug 17.9, Sep 10.9; May 8.0 and Oct 6.8 below cut)
+    peak_months: [6, 7, 8, 9]
   NL:
     levels:
       hotel_room_night: {budget: 100, mid: 170, high: 320}
       food_pp_day: {budget: 35, mid: 60, high: 105}
       activities_pp_day: {budget: 15, mid: 30, high: 55}
       local_transport_pp_day: {budget: 7, mid: 13, high: 22}
+      # src: https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_ppp_ind?ppp_cat=A010101&na_item=EXP_EUR_HAB&time=2024 retrieved 2026-12-02
+      # (Eurostat: NL household food spend per inhabitant EUR 2,826 in 2024 = EUR 7.74/day = USD 8.44/day; x 2.5 cheap-tourist-day assumption = USD ~21; rounded up to 25). <= food_pp_day.budget 35.
+      food_pp_day_cheap: {budget: 25}
+      # src: https://www.stayokay.com/en/car-market retrieved 2026-12-02 (Stayokay high season April-October "starting at EUR 23.00 pp per night incl. breakfast", a floor for Haarlem/Heemskerk) and https://staygenerator.com/hostels/amsterdam (cheapest dorm "from" EUR 15.2, a low-season floor).
+      # Both are floors, so 55 is a deliberate planning level for a central Amsterdam dorm bed in April (~EUR 50 at 1 EUR = 1.09 USD), set well above the floors on purpose; it is NOT a quote.
+      hostel_bed_night: {budget: 55}
+      # src: https://ocp.ns.nl/caas/v1/media/148628/data/ece1ea3f5c93a65f58585c9569b74990/ns-prijslijst-2026-en.pdf retrieved 2026-12-02 (NS price list, 2nd class full fare, 50 fare units = EUR 12.40 one way; return assumed = 2 x one way = ~EUR 25 = ~USD 27 at ECB 1.0907 on 2026-12-01, https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-usd.en.html); rounded up to 30
+      day_trip_transport_pp: {budget: 30}
+    # src: Eurostat tour_occ_nim, see header, retrieved 2026-12-02. NL foreign nights share 2024/2025: Apr 9.2/11.3, Jun 8.8/10.7, Jul 13.4/12.2, Aug 13.8/14.5, Oct 9.9/9.8 (mean >= 9.5%); May 9.0 just below the cut.
+    peak_months: [4, 6, 7, 8, 10]
   PT:
     levels:
       hotel_room_night: {budget: 60, mid: 105, high: 210}
       food_pp_day: {budget: 25, mid: 42, high: 75}
       activities_pp_day: {budget: 10, mid: 22, high: 45}
       local_transport_pp_day: {budget: 4, mid: 8, high: 14}
+      # hostel_bed_night: OMITTED. Generator Lisbon URLs returned HTTP 404, pousadasjuventude.pt (HI Portugal) returned 404; no official hostel price page was opened.
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (PT EUR 3275/yr = EUR 9.0/day, highest of the group; x 2.5 = EUR 22.5 x 1.0907 = USD 24.5; rounded up to 25 which equals the existing food_pp_day.budget 25, so the constraint holds only with equality; consider 20 if you want strictly below; PT price level 102.0)
+      food_pp_day_cheap: {budget: 25}
+      # day_trip_transport_pp: OMITTED. cp.pt pages were fetched but show no fare figures (only links to fare PDFs the fetcher could not read); a promo-fare snippet (Coimbra EUR 8.50) was not verified.
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (PT share of nights: Jun 9.8, Jul 11.9, Aug 14.1, Sep 10.4; May 9.3 and Oct 9.1 just below cut)
+    peak_months: [6, 7, 8, 9]
   GR:
     levels:
       hotel_room_night: {budget: 60, mid: 110, high: 230}
       food_pp_day: {budget: 25, mid: 45, high: 80}
       activities_pp_day: {budget: 10, mid: 22, high: 45}
       local_transport_pp_day: {budget: 4, mid: 8, high: 14}
+      # hostel_bed_night: OMITTED. No Generator hostel in Greece; the Greek youth hostel association site did not resolve; no official hostel price page was opened.
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (GR EUR 2680/yr = EUR 7.3/day; x 2.5 = EUR 18.4 x 1.0907 = USD 20.0; rounded up to 20 (a hair above the value would be 25 under strict round-up; 20.0 kept); GR price level 105.3, dairy especially high)
+      food_pp_day_cheap: {budget: 20}
+      # day_trip_transport_pp: OMITTED. hellenictrain.gr and KTEL pages were reached via search but showed no fares (ticketing is a live search form); no fare was read.
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (GR share of nights: May 9.9, Jun 15.2, Jul 19.9, Aug 21.7, Sep 14.9; Oct 7.1 below cut; Jul+Aug alone 42%)
+    peak_months: [5, 6, 7, 8, 9]
   CH:
     levels:
       hotel_room_night: {budget: 150, mid: 250, high: 450}
       food_pp_day: {budget: 50, mid: 80, high: 140}
       activities_pp_day: {budget: 25, mid: 45, high: 80}
       local_transport_pp_day: {budget: 10, mid: 18, high: 30}
+      # src: https://www.hihostels.com/hostels/zurich-youth-hostel retrieved 2026-12-02 (Swiss Youth Hostel Zurich, "From CHF 41 / night"; page does not say room type or per bed, mixed 4/6-bed dorms are the cheapest listed so a dorm bed is assumed; CHF 41 x 2.5 = CHF 102 would be too high for a floor that is already a Swiss floor, so x 1.5 was used here instead: CHF 62 x 1.1865 = USD 73.5; rounded up to 75). Deviation from the x2.5 rule is deliberate and stated; the hostel page's winter promo said "CHF 45 per person and night incl. breakfast" for selected Swiss cities (not an April-October price).
+      hostel_bed_night: {budget: 75}
+      # src: Eurostat prc_ppp_ind_1 EXP_EUR_HAB A0101 2024 retrieved 2026-12-02 (CH EUR 4299/yr = EUR 11.8/day; x 2.5 = EUR 29.5 x 1.0907 = USD 32.2; rounded up to 35; CH price level 155.9, highest in the dataset; stays under existing food_pp_day.budget 50)
+      food_pp_day_cheap: {budget: 35}
+      # src: https://www.sbb.ch/en/offers/saver-day-pass retrieved 2026-12-02 (SBB 2nd class Saver Day Pass "from CHF 52" without Half Fare card, limited quota, a floor, valid on the chosen date until 5 am next day; x 1.5 margin for the ordinary return fare = CHF 78 x 1.1865 = USD 92.5; rounded up to 95). SBB single-ticket pages returned 403; a third-party guide put Zurich-Lucerne full fare at ~CHF 27 one way (~CHF 54 return, ~USD 64), not used. 95 is deliberately high; lower to 70-80 if too alarming.
+      day_trip_transport_pp: {budget: 95}
+    # src: Eurostat tour_occ_nim 2025 retrieved 2026-12-02 (CH share of nights: Jun 9.5, Jul 12.9, Aug 12.8; Sep 9.1 just below cut; winter ski months Feb 8.5 / Jan 7.4 below cut and not summer-airfare driven)
+    peak_months: [6, 7, 8]
   GB:
     note: "London-weighted national average"
     levels:
@@ -67,6 +136,19 @@ countries:
       food_pp_day: {budget: 33, mid: 55, high: 100}
       activities_pp_day: {budget: 15, mid: 30, high: 55}
       local_transport_pp_day: {budget: 9, mid: 16, high: 26}
+      # src: https://staygenerator.com/hostels/london/kingscross retrieved 2026-12-02 (Generator London King's Cross own page: dorm beds "from" EUR 12.80 to 19.20 per bed, i.e. ~USD 14-21; "from" floors).
+      # Planning level = highest floor EUR 19.20 (USD ~21) x 2 = ~USD 42, rounded up to 45 for a central London April dorm bed. NOT a quote. YHA own pages (yha.org.uk/dorms, "dorms from GBP 15", seen in search result only; page fetch returned 403) are consistent with a GBP 15-30 range. <= hotel budget 90.
+      hostel_bed_night: {budget: 45}
+      # src: ONS Family Spending bulletin https://www.ons.gov.uk/peoplepopulationandcommunity/personalandhouseholdfinances/expenditure/bulletins/familyspendingintheuk/april2024tomarch2025 (opened; no absolute food figure given) and
+      # Eurostat prc_ppp_ind UK series (last year published 2020: UK household food spend EUR 1,764/inhabitant/yr = EUR 4.8/day, price level 89-92 vs EU27=100), retrieved 2026-12-02.
+      # That UK figure is stale (2020), so the level is NOT derived from it: set equal to the NL level (25) on purpose as a high-side planning level. LOW CONFIDENCE. <= food_pp_day.budget 33.
+      food_pp_day_cheap: {budget: 25}
+      # src: Southern Railway London-Brighton Off-Peak Day Return standard fare GBP 37.50 (https://www.southernrailway.com/GBRS, seen in a search-result snippet ONLY; direct fetch of southernrailway.com returned 403, so NOT opened).
+      # GBP 37.50 x 1.3055 = USD ~49, rounded up to 50. Other snippets showed GBP 30.50 and 33.40, and a 8 March 2026 fare change may have lowered Off-Peak returns. LOW-MEDIUM CONFIDENCE.
+      day_trip_transport_pp: {budget: 50}
+    # src: https://mediacentre.heathrow.com/pressrelease/detail/23757 retrieved 2026-12-02 (Heathrow: Aug 2025 8.04M passengers, ~15% above the Jan-Aug 2025 monthly average of 6.99M; July 2025 7.98M, "busiest month ever" per Heathrow press release seen in search).
+    # No official full month-by-month UK series was reachable (VisitBritain/ONS monthly series suspended). Only July-August are supported; true peak is probably wider (June, September). Keep only if you accept a 2-month list.
+    peak_months: [7, 8]
   US:
     note: "Big-city weighted"
     levels:
@@ -74,12 +156,32 @@ countries:
       food_pp_day: {budget: 40, mid: 70, high: 125}
       activities_pp_day: {budget: 20, mid: 40, high: 75}
       local_transport_pp_day: {budget: 8, mid: 18, high: 32}
+      # src: https://www.hiusa.org/group-travel/new-york/new-york-891-amsterdam-ave retrieved 2026-12-02 (HI USA own page: HI New York City "Beds from $49", a floor).
+      # Planning level = 49 x 1.5 = ~74, rounded up to 75 for a big-city dorm bed in April-October. NOT a quote; other US cities are usually cheaper. <= hotel budget 110.
+      hostel_bed_night: {budget: 75}
+      # src: USDA Food Plans monthly cost of food report, https://www.fna.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports (search-result snippet ONLY: Low-Cost Plan adult male 20-50 USD 73.50/week; direct fetch returned 403, so NOT opened).
+      # USD 73.50/7 = USD 10.5/day groceries cooked at home; x 2.5 cheap-tourist-day assumption = USD ~26; rounded up to 30. <= food_pp_day.budget 40. MEDIUM-LOW CONFIDENCE.
+      food_pp_day_cheap: {budget: 30}
+      # src: MTA Metro-North fare table https://www.mta.info/document/182421 (opened; PDF unreadable) and a search-result snippet of mta.info fares: Grand Central to Cold Spring/Beacon off-peak one way USD 18.50-21.00 (peak 25.00-28.25).
+      # Return ~ 2 x 18.50-21.00 = USD 37-42, rounded up to 45. Snippet-based, zone assignment unverified. LOW-MEDIUM CONFIDENCE.
+      day_trip_transport_pp: {budget: 45}
+    # src: https://www.trade.gov/feature-article/<month>-2025-total-international-travel-volume (NTTO, opened for Jan, Feb, Mar, Apr, Jun, Sep, Oct, Aug 2025; July from search snippet "3.3 million", https://www.trade.gov/feature-article/july-2025-international-air-passenger-travel) retrieved 2026-12-02.
+    # Overseas visitor arrivals 2025 (millions): Jan 2.52, Feb 2.20, Mar 2.39, Apr 3.05, May 2.96, Jun 2.80, Jul 3.3, Aug 3.49, Sep 2.83, Oct 3.06 (mean of these 10 = 2.86). Nov and Dec pages returned 404, so winter-holiday demand is NOT covered.
+    # Months >= mean: Apr, May, Jul, Aug, Oct; Jun (2.80) added as within 2% of the mean (prefer higher).
+    peak_months: [4, 5, 6, 7, 8, 10]
   TR:
     levels:
       hotel_room_night: {budget: 40, mid: 75, high: 160}
       food_pp_day: {budget: 15, mid: 28, high: 55}
       activities_pp_day: {budget: 8, mid: 18, high: 35}
       local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+      # src: https://www.turkiyetoday.com/nation/turkiye-raises-high-speed-train-fares-to-207-on-istanbul-ankara-route-3226234 retrieved 2026-12-02
+      # (article of 2026-08-17 citing TCDD tariffs: Eskisehir-Istanbul YHT economy one way TRY 639; Ankara-Eskisehir TRY 511). NOTE: secondary news page quoting TCDD, not the TCDD fare page itself.
+      # Return Istanbul-Eskisehir = 2 x 639 = TRY 1278; FX TRY 50.8592 per USD, CBRT https://www.tcmb.gov.tr/kurlar/today.xml (bulletin 2026/227, 2026-12-02) => ~USD 25.1; rounded up to 30.
+      day_trip_transport_pp: {budget: 30}
+    # hostel_bed_night: OMITTED. Cheers Hostel official site (cheershostel.com) shows no rates; only aggregators (Booking/Hostelworld/Hostelz) have prices, not allowed.
+    # food_pp_day_cheap: OMITTED. No TurkStat/chain page opened.
+    # peak_months: OMITTED. Only news snippets (January 2.17M, April 3.9M, Oct 5.7M, Jul/Aug ~7.0M); no official monthly table opened.
   AE:
     note: "Dubai-weighted"
     levels:
@@ -87,12 +189,16 @@ countries:
       food_pp_day: {budget: 28, mid: 55, high: 110}
       activities_pp_day: {budget: 20, mid: 45, high: 90}
       local_transport_pp_day: {budget: 6, mid: 14, high: 28}
+    # hostel_bed_night / food_pp_day_cheap / day_trip_transport_pp / peak_months: ALL OMITTED.
+    # RTA pages (rta.ae, bus.rta.ae) list no fares or refused connection; no hostel operator own site with prices found; DET annual report PDF returned 403.
+    # Only context: Hostelworld (aggregator, NOT allowed) shows dorm 'from' ~EUR 10-40; DET press snippets say Oct-Apr is peak, record months Dec and Jan (news, not official table).
   EG:
     levels:
       hotel_room_night: {budget: 25, mid: 60, high: 150}
       food_pp_day: {budget: 10, mid: 20, high: 40}
       activities_pp_day: {budget: 8, mid: 18, high: 35}
       local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+    # EG: no value met the source rules (day-trip candidate rests on seat61.com, not an approved source; omitted).
   JO:
     note: "Includes typical Petra-style entry fees in activities"
     levels:
@@ -100,24 +206,63 @@ countries:
       food_pp_day: {budget: 14, mid: 26, high: 50}
       activities_pp_day: {budget: 12, mid: 25, high: 45}
       local_transport_pp_day: {budget: 4, mid: 8, high: 16}
+    # ALL OMITTED. jett.com.jo (opened) shows no fares. visitjordan pages (opened) give no fares. Secondary: JETT Amman-Petra ~JD 10-11 one way, Aqaba-Petra JD 15 (Wego/busbud, not allowed; ~USD 15 one way => return ~30).
+    # peak_months: only news (Jordan Times/Skift): spring Mar-May and autumn Sep-Nov seasons per a tour-operators chairman, August busiest in 2024; no official table opened.
   LB:
     levels:
       hotel_room_night: {budget: 50, mid: 100, high: 220}
       food_pp_day: {budget: 20, mid: 38, high: 70}
       activities_pp_day: {budget: 8, mid: 18, high: 35}
       local_transport_pp_day: {budget: 5, mid: 12, high: 22}
+    # ALL OMITTED. No source searched/opened yielded Lebanon data (time spent on other entries).
   JP:
     levels:
       hotel_room_night: {budget: 55, mid: 110, high: 260}
       food_pp_day: {budget: 22, mid: 40, high: 80}
       activities_pp_day: {budget: 10, mid: 22, high: 45}
       local_transport_pp_day: {budget: 6, mid: 12, high: 22}
+      # src: https://kshouse.jp/kyoto-e/room.html retrieved 2026-12-02 (K's House Kyoto, hostel operator's own page: dorm bed "from" JPY 2,400 (8-bed), 2,600 (6-bed), 2,800 (4-bed), tax incl.; page lists high-season dates but gives NO high-season price).
+      # These are floors (~USD 15-17.5 at 160 JPY/USD). Planning level = floor JPY 2,800 x 2 = JPY 5,600 = ~USD 35, to cover high-season/Tokyo/Osaka; it is NOT a quote.
+      hostel_bed_night: {budget: 35}
+      # src: https://www.yoshinoya.com/menu/gyudon/gyu-don/ retrieved 2026-12-02 (Yoshinoya official menu: regular gyudon bowl JPY 498 eat-in / 489 takeout, tax incl.), a chain price point only.
+      # Estimate: 3 bowl-level meals = ~JPY 1,500 = ~USD 9.4 at 160 JPY/USD; x1.5 for variety, drinks and convenience-store items = ~USD 14, rounded up to 15. Not an official price statistic.
+      food_pp_day_cheap: {budget: 15}
+      # src: https://www.tobu.co.jp/en/ticket/nikko/city.html/?version=en retrieved 2026-12-02 (Tobu NIKKO PASS World Heritage Area, adult JPY 3,000, 2 days: includes ONE ROUND TRIP Asakusa-Shimo-Imaichi plus Tobu rail/bus around Nikko; excludes limited-express surcharge).
+      # Derived: JPY 3,000 x 1.5 (limited-express surcharge and non-pass days; surcharge itself not sourced) = JPY 4,500 = ~USD 28 at 160 JPY/USD, rounded up to 30. A pass price, not a quote.
+      day_trip_transport_pp: {budget: 30}
+    # src: https://www.jnto.go.jp/statistics/data/visitors-statistics/ -> monthly xlsx https://www.jnto.go.jp/statistics/data/_files/20261118_1615-5.xlsx retrieved 2026-12-02 (JNTO, downloaded and parsed, sheet "2025", all-market visitor arrivals).
+    # 2025 arrivals (thousands): Jan 3782, Feb 3258, Mar 3498, Apr 3909, May 3694, Jun 3378, Jul 3437, Aug 3428, Sep 3267, Oct 3897, Nov 3518, Dec 3618 (total 42,683). Mean 3557; months clearly above the mean: Jan, Apr, May, Oct, Dec.
+    # Note: Mar (3498) and Nov (3518) are just below the mean (cherry-blossom run-up / autumn leaves); add 3 and 11 if you want a more cautious warning. Jan is lifted by Lunar New Year (Jan 29 in 2025).
+    peak_months: [1, 4, 5, 10, 12]
   TH:
     levels:
       hotel_room_night: {budget: 25, mid: 55, high: 150}
       food_pp_day: {budget: 10, mid: 20, high: 45}
       activities_pp_day: {budget: 8, mid: 18, high: 40}
       local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+      # src: https://www.lubd.com/destination/bangkok-siam/our-rooms/ and https://www.lubd.com/destination/phuket-patong/our-rooms/ retrieved 2026-12-02 (Lub d, hostel operator's own pages, standard "from" price for one bed in a 4-bed mixed dorm: Bangkok Siam THB 392, Phuket Patong THB 861; no seasonal info on the pages).
+      # USD at 33.8 THB/USD: Bangkok ~12, Patong ~25. Planning level 20 (~THB 680), between Bangkok floor x1.5 (~THB 590) and the Patong "from" price, for a Bangkok/Chiang Mai/islands mix in high season. Not a quote.
+      hostel_bed_night: {budget: 20}
+      # src: https://www.numbeo.com/cost-of-living/country_result.jsp?country=Thailand retrieved 2026-12-02 (CROWD-SOURCED Numbeo, last update 1 Dec 2026: inexpensive-restaurant meal THB 100, 500 g bread THB 47).
+      # 3 meals = THB 300 = ~USD 8.9 at 33.8 THB/USD, rounded up to 10 (equals food_pp_day.budget, so the constraint holds with equality).
+      food_pp_day_cheap: {budget: 10}
+      # day_trip_transport_pp: OMITTED. SRT (railway.co.th) fare pages and procurement.railway.co.th refused the connection (ECONNREFUSED) and no official Bangkok-Ayutthaya or comparable fare was opened. No defensible source, so the key is left out.
+    # src: https://www.tatnews.org/2022/11/tat-highlights-sustainable-and-responsible-tourism-direction-promotes-always-warm-thailand/ retrieved 2026-12-02 (TAT Newsroom: "traditional high season of October to March", ~1.5 million arrivals a month expected)
+    # and https://www.tatnews.org/2024/11/thailand-the-perfect-year-round-destination/ retrieved 2026-12-02 (TAT: cool season November to February). Official monthly TAT/Ministry arrival tables could not be opened (marketingdb.tat.or.th ECONNREFUSED, mots.go.th only a Q1 xlsx snippet).
+    # Chosen: Nov-Mar (cool season plus March tail). October is in TAT's wording but is a shoulder month for airfares, so it is left out; add 10 for the most cautious reading. Secondary (not used as a source) reports also call December the busiest month.
+    peak_months: [11, 12, 1, 2, 3]
+# A8.8, retrieved 2026-12-02: intercity rail price per km, USD per adult, 2nd class (budget, mid) and 1st class (high). Optional per country;
+# a missing country or tier means "no figure": the app then adds no Between cities line and says so. NOTHING IS INVENTED.
+# Only NL has a defensible source; DE, FR, IT, ES, AT, CH and BE were researched and have none (operators publish only dynamic
+# "from" fares, or refused automated access, which was not bypassed). Every figure is a rough planning figure, not a quote.
+intercity_rail_per_km:
+  NL:
+    # src: NS price list (Prices Consumers, valid until 1 June 2027) https://ocp.ns.nl/caas/v1/media/148628/data/ece1ea3f5c93a65f58585c9569b74990/ns-prijslijst-2026-en.pdf retrieved 2026-12-02
+    # (text extracted locally). Full-fare single at 200 fare units: 2nd class EUR 33.30, 1st class (weekday) EUR 59.94; EUR x 1.0907 = USD.
+    # mid = 33.30 / 200 x 1.0907 = USD 0.182 -> 0.18; high = 59.94 / 200 x 1.0907 = USD 0.327 -> 0.33. NS has no advance fare, so there is no budget figure.
+    # CAVEAT: the price list does not say that one fare unit equals one km, and fares fall per unit with distance (USD 0.25 per unit at 100 units).
+    mid: 0.18
+    high: 0.33
 regions:
   EU_WEST_OTHER:
     note: "Austria, Belgium, Ireland, Luxembourg, Malta, Cyprus (regional default)"
@@ -127,6 +272,17 @@ regions:
       food_pp_day: {budget: 32, mid: 55, high: 95}
       activities_pp_day: {budget: 13, mid: 26, high: 50}
       local_transport_pp_day: {budget: 5, mid: 10, high: 18}
+      # src: https://staygenerator.com/hostels/dublin (Generator Dublin own page: dorm beds from EUR 16-20 per bed) and https://www.aohostels.com/en/vienna/ (a&o Vienna: "Dorm from EUR 12"), retrieved 2026-12-02.
+      # Highest floor EUR 20 x 2 = EUR 40 = USD 43.6, rounded up to 45. NOT a quote. <= hotel budget 85.
+      hostel_bed_night: {budget: 45}
+      # src: Eurostat prc_ppp_ind EXP_EUR_HAB food 2024 (header), USD/day: BE 7.7, AT 7.6, LU 10.5, IE 6.2, MT 6.2, CY 7.2. x 2.5 = 15-26; LU outlier sets the top; rounded up to 25. <= food_pp_day.budget 32.
+      food_pp_day_cheap: {budget: 25}
+      # src: OeBB Sparschiene brochure https://www.oebb.at/dam/jcr:4b93792c-82d3-42ac-bb1d-bb32300bfbf9/oesterreich-mit-der-bahn-entdecken.pdf (search-result snippet only, not opened): Wien Hbf-Salzburg Hbf Sparschiene "from" EUR 19.90 one way, standard single ~EUR 70.
+      # Floor-based: 2 x 19.90 = EUR 39.80 = USD ~43; rounded up with ~15% margin to 50. Standard fares would be much higher; Brussels/Dublin trips are cheaper. LOW CONFIDENCE.
+      day_trip_transport_pp: {budget: 50}
+    # representative mix: Ireland (Dublin), Austria (Vienna), Belgium (Brussels) for hostels and trips; all six countries for food and peak months.
+    # src: Eurostat tour_occ_nim (header) pooled shares AT BE IE LU MT CY 2024/25: Jul 12.0, Aug 13.6, Jun 9.2 pooled / 10.3 country-mean; AT also has a Jan-Mar ski peak (10-12%) and CY Sep-Oct (13%) that the pooled rule does not capture.
+    peak_months: [6, 7, 8]
   EU_NORDIC:
     note: "Nordic countries (regional default)"
     countries: [SE, DK, FI, NO, IS]
@@ -135,6 +291,14 @@ regions:
       food_pp_day: {budget: 38, mid: 65, high: 115}
       activities_pp_day: {budget: 15, mid: 30, high: 55}
       local_transport_pp_day: {budget: 8, mid: 14, high: 22}
+      # src: https://staygenerator.com/hostels/copenhagen (dorm beds EUR 12.80-20.00) and https://staygenerator.com/hostels/stockholm (EUR 13.60-14.40), retrieved 2026-12-02 (own pages, "from" floors).
+      # Highest floor EUR 20 x 2 = EUR 40 = USD 43.6, bumped to 50 because Oslo/Helsinki/Reykjavik were not sampled. NOT a quote. <= hotel budget 100.
+      hostel_bed_night: {budget: 50}
+      # src: Eurostat prc_ppp_ind EXP_EUR_HAB food 2024 (header), USD/day: DK 9.5, NO 8.6, SE 8.0, FI 8.1, IS 12.7. x 2.5 = 20-32; rounded up to 30 (Iceland-weighted high side). <= food_pp_day.budget 38.
+      food_pp_day_cheap: {budget: 30}
+    # representative mix: Denmark (Copenhagen) and Sweden (Stockholm) for hostels; all five countries for food and peak months.
+    # src: Eurostat tour_occ_nim (header) pooled shares SE DK FI NO IS 2024/25: Jun 11.3, Jul 18.4, Aug 16.4. FI has a Dec-Mar winter peak (Dec ~14%) that is not included.
+    peak_months: [6, 7, 8]
   EU_CENTRAL_EAST:
     note: "Central and eastern Europe, Baltics, Balkans (regional default)"
     countries: [PL, CZ, HU, HR, SK, SI, RO, BG, EE, LV, LT, RS, ME, AL]
@@ -143,6 +307,18 @@ regions:
       food_pp_day: {budget: 18, mid: 32, high: 60}
       activities_pp_day: {budget: 8, mid: 18, high: 35}
       local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+      # src: https://www.aohostels.com/en/prague/ and https://www.aohostels.com/en/budapest/ (a&o own pages, "Dorm from EUR 12"), retrieved 2026-12-02.
+      # EUR 12 x 2 = EUR 24 = USD 26, rounded up to 30. Adriatic coast (HR/ME) not sampled. NOT a quote. <= hotel budget 45.
+      hostel_bed_night: {budget: 30}
+      # src: Eurostat prc_ppp_ind EXP_EUR_HAB food 2024 (header), USD/day: HU 4.6, RS 5.0, CZ 5.3, BG 5.3, AL 5.7, PL 6.3, SI 6.4, RO 6.7, HR 6.9, LV 7.0, SK 7.3, LT 7.8, EE 8.0, ME 8.5. x 2.5 = 12-21 (median ~16).
+      # Level 15 (cap: must stay <= food_pp_day.budget 18; ME/HR/Baltic capitals can exceed it).
+      food_pp_day_cheap: {budget: 15}
+      # src: https://www.cd.cz/trasy/trasy-ceska-republika/praha-kutna-hora/-30151/ retrieved 2026-12-02 (opened: Ceske drahy, Prague-Kutna Hora "od 79 CZK", a one-way floor, 2nd class).
+      # Return = 158 CZK / 24.357 = EUR 6.5 = USD 7.1; floor x ~3 for regular fares and longer routes (Croatia/Montenegro buses) = ~21, set to 20. LOW CONFIDENCE (floor-derived).
+      day_trip_transport_pp: {budget: 20}
+    # representative mix: Czechia (Prague) and Hungary (Budapest) for hostels and the trip; all 14 countries for food and peak months.
+    # src: Eurostat tour_occ_nim (header) pooled shares 14 countries 2024/25: Jun 12.1, Jul 19.7, Aug 21.0, Sep 11.0 (country-mean: Jun 10.9, Jul 15.6, Aug 16.6, Sep 10.2). Coastal-heavy, so inland capitals are flatter.
+    peak_months: [6, 7, 8, 9]
   MIDDLE_EAST_GULF:
     note: "Gulf states other than the UAE (regional default)"
     countries: [SA, QA, KW, BH, OM]
@@ -151,6 +327,7 @@ regions:
       food_pp_day: {budget: 25, mid: 50, high: 95}
       activities_pp_day: {budget: 15, mid: 35, high: 70}
       local_transport_pp_day: {budget: 5, mid: 12, high: 24}
+    # ALL OMITTED. No source opened for SA QA KW BH OM.
   NORTH_AFRICA:
     note: "Morocco, Tunisia, Algeria (regional default)"
     countries: [MA, TN, DZ]
@@ -159,6 +336,7 @@ regions:
       food_pp_day: {budget: 12, mid: 22, high: 45}
       activities_pp_day: {budget: 8, mid: 18, high: 35}
       local_transport_pp_day: {budget: 3, mid: 6, high: 12}
+    # ALL OMITTED. ONCF site failed (certificate error). Secondary only: Casablanca-Marrakech 2nd class ~MAD 85-120 one way (trainstracking.com, nomadotravel.app, unofficial, not allowed).
   SOUTHEAST_ASIA:
     note: "Southeast Asia other than Thailand (regional default)"
     countries: [VN, ID, MY, KH, LA, PH]
@@ -167,6 +345,16 @@ regions:
       food_pp_day: {budget: 9, mid: 18, high: 40}
       activities_pp_day: {budget: 7, mid: 16, high: 35}
       local_transport_pp_day: {budget: 3, mid: 6, high: 11}
+      # src: https://madmonkeyhostels.com/room/hanoi retrieved 2026-12-02 (Mad Monkey, operator's own booking page: Hanoi dorm beds USD 16.21-18.50 per bed per night on the date shown, dynamic price)
+      # and search result for Mad Monkey Siem Reap (dorm USD 7-11) and Lub d Siem Reap (from USD 5); those two pages were NOT opened (madmonkeyhostels.com/destination returned 403), so they only inform the low end.
+      # Planning level 15: just below the Hanoi dynamic price (~16-18), well above the Siem Reap floor, and consistent with Lub d Bangkok/Patong (USD 12-25 in TH entry). No Bali/KL/Manila/Laos official price found. Not a quote.
+      hostel_bed_night: {budget: 15}
+      # src: CROWD-SOURCED Numbeo country pages retrieved 2026-12-02: https://www.numbeo.com/cost-of-living/country_result.jsp?country=Indonesia (inexpensive meal IDR 30,000, updated 30 Nov 2026), ...country=Malaysia (MYR 15, updated 25 Nov 2026), ...country=Vietnam (VND 55,000, updated 2 Dec 2026), plus TH THB 100 (see TH entry).
+      # USD: ID 30,000/18,360 = 1.6; MY 15/4.13 = 3.6; TH 100/33.8 = 3.0; VN not converted (no sourced rate; roughly 2 at a commonly used ~26,000 VND/USD, UNSOURCED). Average ~2.7 per meal x 3 = ~8, rounded up to 9, which equals food_pp_day.budget (cap binds).
+      food_pp_day_cheap: {budget: 9}
+      # day_trip_transport_pp: OMITTED. dsvn.vn and ktmb.com.my searches returned timetables but no fares; no official regional fare opened for VN/ID/MY/KH/LA/PH.
+    # Representative mix (VN ID MY KH LA PH): Hanoi/Vietnam, Bali, Kuala Lumpur, Siem Reap, plus Thailand-like hostel evidence as a cross-check for the region.
+    # peak_months: OMITTED. Only partial official figures were reachable (Vietnam National Statistics Office via en.baochinhphu.vn: Oct 2025 1.73M "highest ever for the month"; BPS Bali pages returned 403; Philippine DOT monthly table not found). Mixed dry seasons (mainland Dec-Mar, Bali Jul-Aug) make a single official-backed list impossible, so the key is left out per the rule.
   EAST_ASIA:
     note: "South Korea, Taiwan (regional default)"
     countries: [KR, TW]
@@ -175,6 +363,18 @@ regions:
       food_pp_day: {budget: 20, mid: 35, high: 70}
       activities_pp_day: {budget: 9, mid: 20, high: 40}
       local_transport_pp_day: {budget: 4, mid: 9, high: 18}
+      # src: https://kimchee.live/kimchee-busan retrieved 2026-12-02 (Kimchee Busan, operator's own page: 10-bed dorm bed KRW 21,060 list (KRW 16,848 with a -20% last-minute discount), 4-bed dorm KRW 25,740 list; 1327 KRW/USD => ~USD 16-19 list).
+      # Seoul is typically dearer than Busan, so planning level = ~KRW 25,740 x 1.3 = ~KRW 33,500 = ~USD 25. Not a quote. Taiwan: Homey Hostel's "from TWD 600" (~USD 18 at 32.991) appeared only in a search snippet (site now redirects to another domain), so it is NOT cited as a source.
+      hostel_bed_night: {budget: 25}
+      # src: CROWD-SOURCED Numbeo https://www.numbeo.com/cost-of-living/country_result.jsp?country=South+Korea (inexpensive meal KRW 10,500, updated 2 Dec 2026) and ...country=Taiwan (TWD 150, updated 27 Nov 2026), retrieved 2026-12-02.
+      # Cross-check from search results only (not opened; Korea JoongAng Daily/Herald citing Korea Consumer Agency price data, Sept 2026 Seoul): kimbap roll ~KRW 3,923, kimchi-stew set ~KRW 8,846 (~USD 3 and ~6.7).
+      # Supermarket/kimbap-level day in Korea: ~KRW 3,900 + ~5,000 + ~8,800 = ~KRW 17,700 = ~USD 13.3; Taiwan 3 x TWD 150 = TWD 450 = ~USD 13.6 (cheaper if night-market/convenience). Rounded up to 15 (<= food_pp_day.budget 20).
+      food_pp_day_cheap: {budget: 15}
+      # day_trip_transport_pp: OMITTED. Korail/letskorail/THSR/TRA fare pages did not give current route fares (korail.com global page had none; KTO Korail Pass table dated 2021; THSR page 404; TRA fare tool not reachable). No defensible source.
+    # Representative mix (KR TW): Seoul/Busan and Taipei. Hostel and cheap-food evidence is mostly Korea; Taiwan only crowd-sourced food.
+    # src: https://www.mcst.go.kr/english/policy/pressView.jsp?pSeq=666 retrieved 2026-12-02 (Korea Ministry of Culture, Sports and Tourism release: October, with the "Travel Month" campaign, "is also the busiest period for international arrivals"). No official Taiwan seasonality table was found
+    # (Taiwan Tourism Administration/NIA monthly 2025 table not reachable via search). The list is therefore Korea-only and partial; consider adding 4 (cherry blossom) and 5 only if a source is found. Use it with that caveat, or omit the key for the region.
+    # peak_months: OMITTED for EAST_ASIA (Korea-only evidence would mislead for Taiwan).
   NORTH_AMERICA_OTHER:
     note: "Canada, Mexico (regional default)"
     countries: [CA, MX]
@@ -183,3 +383,15 @@ regions:
       food_pp_day: {budget: 30, mid: 55, high: 100}
       activities_pp_day: {budget: 14, mid: 30, high: 58}
       local_transport_pp_day: {budget: 5, mid: 11, high: 20}
+      # src: Statistics Canada, The Daily, Survey of Household Spending 2023, https://www150.statcan.gc.ca/n1/daily-quotidien/250521/dq250521a-eng.htm (search-result snippet only, not opened): average food from stores CAD 8,659 per household per year.
+      # Per person assuming 2.4 persons/household (MY assumption, unsourced): CAD 8,659/2.4/365 = CAD 9.9/day = USD ~6.4 (CAD/USD via ECB 1.5550/1.0907). x 2.5 = USD ~16, rounded up to 20.
+      # Mexico: INEGI ENIGH 2024 food, beverages and tobacco MXN 5,994/month/household (https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2025/enigh/ENIGH2024.pdf, snippet only) is far lower, so Canada sets the high side. LOW CONFIDENCE. <= food_pp_day.budget 30.
+      food_pp_day_cheap: {budget: 20}
+    # peak_months OMITTED (see below).
+    # OMITTED / WEAK (nothing defensible within budget):
+    #   NORTH_AMERICA_OTHER hostel_bed_night: no operator page opened (HI Canada, Mexican hostels not checked).
+    #   NORTH_AMERICA_OTHER day_trip_transport_pp: no fare page opened.
+    #   NORTH_AMERICA_OTHER peak_months: CA peaks Jun-Sep, MX peaks Dec-Apr; one list for the pair would be misleading, and no official monthly series was opened.
+    #   EU_NORDIC day_trip_transport_pp: only a ~10-year-old DSB press release (Copenhagen-Malmo 89 DKK single) was found; DSB price page returned 404. Omitted.
+    #   Brussels-Bruges (SNCB) and Dublin-Belfast fares: search with domain filter errored, not retried.
+    #   Snippet-only (NOT opened, per your rule): GB day-trip fare (Southern), US food (USDA), US day trip (MTA zone table), WEST day trip (OeBB), CA/MX food (StatCan, INEGI), YHA GBP 15 floor.

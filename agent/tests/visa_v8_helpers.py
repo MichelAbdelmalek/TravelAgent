@@ -77,6 +77,13 @@ def kb_with_fresh_requirement(nat: str = "LB", dest: str = "SCHENGEN", requireme
     return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
 
 
+def kb_without(*entry_ids: str) -> VisaKb:
+    """The bundled KB minus the named entries (test-only; lets a test exercise the research/channel path for a pair)."""
+    base = real_kb()
+    entries = tuple(e for e in base.entries if e.id not in entry_ids)
+    return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
+
+
 def live_source(
     source_id: str, url: str, status: LiveStatus, *, kind: str = "DOC_LIST", items: list[str] | None = None,
     at: datetime | None = None,

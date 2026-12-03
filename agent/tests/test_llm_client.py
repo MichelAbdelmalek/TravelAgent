@@ -31,7 +31,7 @@ def test_cpu_defaults(settings):
     assert settings.llm_model_synth == "qwen3:4b-instruct-2507-q4_K_M"
     assert (settings.llm_timeout_s, settings.max_concurrent_jobs, settings.job_timeout_seconds) == (5, 1, 900)
     assert settings.synth_max_tokens == 450 and settings.flights_summary_max_tokens == 160
-    assert settings.enrich_steps == ["ITINERARY", "VISA_EXPLAIN", "DINING", "SYNTH", "FLIGHTS_SUMMARY", "HOTELS"]  # A2.11 order + V12
+    assert settings.enrich_steps == ["ITINERARY", "VISA_EXPLAIN", "DINING", "FLIGHTS_SUMMARY", "HOTELS", "SYNTH", "MENU_READ", "REVIEW_SUMMARY"]  # A2.11 order + V12 + A6; A7: SYNTH after HOTELS; A8: LEAN_TEXT removed from the default
     assert settings.synth_max_prompt_tokens == 1200
     assert (settings.itinerary_ai_max_days, settings.llm_phase_cutoff_s) == (10, 720)
     assert settings.llm_allow_named_places is True  # user decision: named places, labelled AI-suggested

@@ -128,11 +128,34 @@ class LinkPolicyTest {
     }
 
     @Test
-    void deadLinksShowTheUnverifiedBadge() {
-        Link l = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false);
-        assertTrue(policy.toView(l, false).orElseThrow().unverified());
+    void badgeOnlyOnFailedCheck() {
+        Link failed = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "FAILED");
+        assertTrue(policy.toView(failed, false).orElseThrow().unverified());
+        Link ok = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, true, "OK");
+        assertFalse(policy.toView(ok, false).orElseThrow().unverified());
+        Link notChecked = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "NOT_CHECKED");
+        assertFalse(policy.toView(notChecked, false).orElseThrow().unverified());
+        // FAILED wins even if the old fields look fine
+        Link failedOk = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, true, "FAILED");
+        assertTrue(policy.toView(failedOk, false).orElseThrow().unverified());
+    }
+
+    @Test
+    void nullCheckStatusKeepsOldBehaviour() {
+        Link dead = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", false, false);
+        assertTrue(policy.toView(dead, false).orElseThrow().unverified());
+        Link onlyVerifiedFalse = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false);
+        assertFalse(policy.toView(onlyVerifiedFalse, false).orElseThrow().unverified());
         Link ok = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, true);
         assertFalse(policy.toView(ok, false).orElseThrow().unverified());
+    }
+
+    @Test
+    void notCheckedKeepsUnofficialWarning() {
+        Link l = new Link("https://example.org/visa", "Visa", "APPLY", null, "UNKNOWN", true, null, "NOT_CHECKED");
+        LinkView v = policy.toView(l, true).orElseThrow();
+        assertFalse(v.unverified());
+        assertEquals("UNOFFICIAL", v.warning());
     }
 
     @Test
@@ -147,5 +170,31 @@ class LinkPolicyTest {
     void validationNormalizesAndKeepsHttpAndHttps() {
         assertNotNull(policy.validate("http://example.org/a").orElse(null));
         assertNotNull(policy.validate("HTTPS://Example.org/a?b=c").orElse(null));
+    }
+
+    @Test
+    void checkStatesGetFixedLabels() {
+        Link unreachable = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "UNREACHABLE");
+        assertEquals(LinkView.LABEL_UNREACHABLE, policy.toView(unreachable, false).orElseThrow().checkLabel());
+        Link legacy = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "FAILED");
+        assertEquals("Link did not respond when checked", policy.toView(legacy, false).orElseThrow().checkLabel());
+        Link broken = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "BROKEN");
+        LinkView b = policy.toView(broken, false).orElseThrow();
+        assertEquals("Page not found when checked", b.checkLabel());
+        assertFalse(b.unverified());
+        Link blocked = new Link("https://www.auswaertiges-amt.de/x", "Gov", "OFFICIAL", null, "GOVERNMENT", true, false, "BLOCKED");
+        assertEquals("Site does not allow automatic checks; open it yourself", policy.toView(blocked, true).orElseThrow().checkLabel());
+        Link ok = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, true, "OK");
+        assertNull(policy.toView(ok, false).orElseThrow().checkLabel());
+        Link notChecked = new Link("https://example.org/page", "Page", "INFO", null, "UNKNOWN", true, false, "NOT_CHECKED");
+        assertNull(policy.toView(notChecked, false).orElseThrow().checkLabel());
+    }
+
+    @Test
+    void blockedOnAnAuthorizedProviderShowsNoBadge() {
+        Link vfs = new Link("https://visa.vfsglobal.com/lbn/en/deu", "VFS Global", "APPOINTMENT", null, "AUTHORIZED_PROVIDER", true, false, "BLOCKED");
+        assertNull(policy.toView(vfs, true).orElseThrow().checkLabel());
+        Link vfsNone = new Link("https://visa.vfsglobal.com/lbn/en/deu", "VFS Global", "APPOINTMENT", null, "AUTHORIZED_PROVIDER", true, false, "NOT_CHECKED");
+        assertNull(policy.toView(vfsNone, true).orElseThrow().checkLabel());
     }
 }

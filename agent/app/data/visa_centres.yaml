@@ -1,10 +1,11 @@
 # Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
 #
-# V2, 2026-12-01. LB -> FR is deliberately channel UNKNOWN and a draft:
+# V2, 2026-12-01 (FR). DE and NL added 2026-12-02 below. LB -> FR is deliberately channel UNKNOWN and a draft:
 #  - the French diplomatic page for Lebanon (read 2026-12-01) says only that France-Visas assigns the visa centre; it names no provider;
 #  - France-Visas itself refused automated access (HTTP 403 on robots.txt), so it was not read and no workaround was tried;
 #  - both candidate provider pages below come from provider sites and a web search, NOT from an official government page.
 # A maintainer must open France-Visas (end of the online form) or ask the consulate, then set channel and last_checked.
+# A10 (2026-12-02): centre.eg.nl added from the Dutch government page for Egypt (netherlandsworldwide.nl, apply-egypt), re-read 2026-12-02; agent_curation, MEDIUM, NOT human-confirmed.
 # Candidate TLScontact page: the 'lbBEY2fr' Beirut centre page. Candidate VFS page: the usual VFS URL pattern for Lebanon and France, unverified.
 schema: 1
 centres:
@@ -22,3 +23,52 @@ centres:
     last_checked: null
     confidence: LOW
     status_default: VERIFY
+  # 2026-12-02: DE and NL name VFS Global on their own official embassy pages (not read from the provider sites, which are link-only).
+  - id: centre.lb.de
+    residence: LB
+    destination: DE
+    channel: VFS_GLOBAL
+    provider_urls:
+      # A8.3: final redirect target of the former https://www.vfsglobal.com/germany/lebanon, observed 2026-12-02 (cycle review 2; the app never fetches provider pages)
+      - https://visa.vfsglobal.com/lbn/en/deu
+    # A8.3: read on the embassy page 2026-12-02 (paraphrased, not copied from any review)
+    walk_in:
+      text: "walk in without an appointment daily 11:00 to 13:00; complete documents only"
+      source: https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734
+    form_url: https://videx.diplo.de/
+    note: The German Embassy Beirut says applications are lodged in person at the VFS Global centre in Hamra, Beirut. Booking runs through VFS; walk-in is also possible at set hours. A VFS service fee applies on top of the visa fee.
+    sources:
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Terminvereinbarung"}
+      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548728-2548728", ref: "Terminvereinbarung"}
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: centre.lb.nl
+    residence: LB
+    destination: NL
+    channel: VFS_GLOBAL
+    provider_urls:
+      - https://visa.vfsglobal.com/lbn/en/nld
+    note: The Dutch embassy pages for Lebanon say short-stay Schengen applications are made at the VFS Global centre in Beirut, with the appointment booked online at VFS. Do not use an intermediary.
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Make an appointment"}
+      - {url: "https://www.netherlandsworldwide.nl/making-appointment/lebanon", ref: "Short-stay Schengen visa"}
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: centre.eg.nl
+    residence: EG
+    destination: NL
+    channel: VFS_GLOBAL
+    provider_urls:
+      - https://visa.vfsglobal.com/egy/en/nld
+    form_url: https://consular.mfaservices.nl/schengen-visa/short-stay
+    note: The Dutch government page for Egypt says Schengen visa applications are made at the VFS Global application centre in Cairo, with the appointment booked online at VFS. Do not use an intermediary.
+    sources:
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-egypt", ref: "Apply for a Schengen visa in Egypt"}
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED

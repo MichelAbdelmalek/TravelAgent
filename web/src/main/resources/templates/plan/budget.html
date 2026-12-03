@@ -18,6 +18,11 @@
         </ul>
       </div>
     </div>
+    <th:block th:with="lean=${b.leanPlan()}">
+    <div th:class="${lean != null} ? 'row g-4 mb-4 ta-lean-compare' : ''">
+    <div th:class="${lean != null} ? 'col-lg-6' : ''">
+    <h3 class="h5 ta-lean-heading" th:if="${lean != null}">As planned</h3>
+    <p class="small ta-fit-explanation" th:if="${lean != null and b.fitExplanation() != null}" th:text="${b.fitExplanation()}">Your budget covers 22% of this plan.</p>
     <div class="card section-card mb-4 ta-budget">
       <div class="card-body">
         <div class="ta-budget-grid">
@@ -35,18 +40,19 @@
             </div>
             <div>
               <dt class="small text-body-secondary fw-normal" th:text="${b.status() == 'OVER'} ? 'Over budget by' : (${ai.isIncomplete(b)} ? 'Difference so far (not a saving)' : 'Left over')">Left over</dt>
-              <dd class="ta-figure mb-0" th:text="${fmt.money(b.difference())}">USD 1,520</dd>
+              <dd class="ta-figure mb-0" th:text="${b.status() == 'OVER'} ? ${fmt.moneyAbs(b.difference())} : ${fmt.money(b.difference())}">USD 1,520</dd>
               <dd class="mb-0"><span class="badge status-badge" th:if="${b.status() != null}" th:classappend="${fmt.badge(b.status())}" th:text="${fmt.label(b.status())}">Under</span></dd>
+              <dd class="small mb-0 ta-intercity-note" th:if="${ai.intercityAtRisk(b)}">Within budget before travel between cities; see the warning.</dd>
             </div>
           </dl>
         </div>
 
         <div class="ta-budget-bar" th:if="${b.totalInScope() != null and b.budgetTotal() != null}">
           <div class="d-flex justify-content-between small ta-budget-bar-label">
-            <span th:text="${ai.isIncomplete(b)} ? 'Share of budget used (partial, costs missing)' : 'Share of budget used'">Share of budget used</span><span class="ta-pct" th:text="${fmt.percent(b.totalInScope(), b.budgetTotal())} + '%'">83%</span>
+            <span th:text="${ai.isIncomplete(b)} ? 'Share of budget used (partial, costs missing)' : 'Share of budget used'">Share of budget used</span><span class="ta-pct" th:text="${b.shareOfBudgetPct() != null ? b.shareOfBudgetPct() : fmt.percentUncapped(b.totalInScope(), b.budgetTotal())} + '%'">83%</span>
           </div>
           <div class="progress pct-bar" role="progressbar" aria-label="Share of budget used" aria-valuemin="0" aria-valuemax="100"
-               th:attr="aria-valuenow=${fmt.percent(b.totalInScope(), b.budgetTotal())}">
+               th:attr="aria-valuenow=${fmt.percent(b.totalInScope(), b.budgetTotal())}"><!-- the bar is capped at 100, the label above is not -->
             <div class="progress-bar" th:classappend="${b.status() == 'OVER'} ? 'bg-danger' : (${b.status() == 'WITHIN'} ? 'bg-warning' : (${b.status() == 'UNDER'} ? 'bg-success' : 'bg-secondary'))"
                  th:attr="data-pct=${fmt.percent(b.totalInScope(), b.budgetTotal())}"></div>
           </div>
@@ -54,30 +60,14 @@
       </div>
     </div>
 
-    <div class="table-responsive mb-4">
-      <table class="table table-sm align-middle ta-breakdown">
-        <thead><tr>
-          <th scope="col">Category</th><th scope="col">Details</th><th scope="col" class="text-end">Amount</th>
-          <th scope="col">Basis</th><th scope="col">In your budget</th>
-        </tr></thead>
-        <tbody>
-          <tr th:each="l : ${b.lines()}" th:classappend="${l.inScope() != null and !l.inScope()} ? 'text-body-secondary'">
-            <td class="fw-semibold" th:text="${fmt.label(l.category())}">Flights</td>
-            <td>
-              <span th:text="${l.description()}">Best-value option</span>
-              <span class="badge text-bg-warning rough-badge" th:if="${ai.isRough(l)}">Rough estimate</span>
-              <div class="progress ta-rowbar" aria-hidden="true" th:if="${l.amount() != null and b.totalEstimated() != null}"><div class="progress-bar" th:attr="data-pct=${fmt.percent(l.amount(), b.totalEstimated())}"></div></div>
-            </td>
-            <td class="text-end text-nowrap ta-amount" th:text="${fmt.money(l.amount())}">USD 1,420</td>
-            <td><span class="badge" th:if="${l.basis() != null}" th:classappend="${fmt.badge(l.basis())}" th:text="${fmt.label(l.basis())}">Quoted</span></td>
-            <td>
-              <i class="bi" th:classappend="${l.inScope() == null or l.inScope()} ? 'bi-check-circle-fill text-success' : 'bi-dash-circle text-secondary'" aria-hidden="true"></i>
-              <span class="visually-hidden" th:text="${l.inScope() == null or l.inScope()} ? 'Yes' : 'No'">Yes</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <th:block th:replace="~{fragments/lean-plan :: lines(${b.lines()}, ${b.totalEstimated()})}"></th:block>
     </div>
+    <div class="col-lg-6" th:if="${lean != null}">
+      <th:block th:replace="~{fragments/lean-plan :: lean(${b}, ${lean})}"></th:block>
+    </div>
+    </div>
+    <th:block th:if="${lean != null}"><th:block th:replace="~{fragments/lean-plan :: minimum(${b}, ${lean})}"></th:block></th:block>
+    </th:block>
 
     <div class="row g-3">
       <div class="col-md-6" th:if="${fmt.notEmpty(b.fxRatesUsed())}">
@@ -93,8 +83,9 @@
       </div>
       <div class="col-md-6" th:if="${fmt.notEmpty(b.savingsTips())}">
         <div class="card section-card h-100"><div class="card-body">
-          <h3 class="h6 section-title"><i class="bi bi-piggy-bank" aria-hidden="true"></i>Ways to save</h3>
-          <ul class="small mb-0"><li th:each="t : ${b.savingsTips()}" th:text="${t}">Tip</li></ul>
+          <h3 class="h6 section-title"><i class="bi bi-piggy-bank" aria-hidden="true"></i><span th:text="${b.status() == 'OVER'} ? 'Ways to close the gap' : 'Ways to save'">Ways to save</span></h3>
+          <ul class="small mb-1"><li th:each="t : ${b.savingsTips()}" th:text="${t}">Tip</li></ul>
+          <p class="small text-body-secondary mb-0 ta-tips-note">These are rough planning figures, not quotes.</p>
         </div></div>
       </div>
     </div>

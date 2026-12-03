@@ -22,6 +22,7 @@ from app.models.request import PlanRequest
 from app.models.sections import FlightOption, FlightPicks, FlightResearch, FlightSection, PriceBasis
 from app.orchestration.fallbacks import flight_links, flight_search_params, is_iata
 from app.services import flight_data as fd
+from app.services.budget import flight_figure
 from app.services.cache import ResultCache
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
@@ -257,6 +258,7 @@ class FlightAgent(BaseSpecialist):
                     seen.append(Decimal(m.amount))
         for o in draft.options:
             o.price_observations = []  # server-only; never trust model-supplied observations
+            o.price_figure = o.price_max_seen = None  # server-only (A7.3): recomputed from research, never from the model
             o.price_basis = PriceBasis.OBSERVED_UNVERIFIED
             if o.price is None:
                 continue
@@ -384,8 +386,9 @@ def _deterministic_summary(draft: FlightSection) -> str | None:
         o = by_id.get(pid) if pid else None
         if o is None:
             continue
-        who = ", ".join(o.carriers) or "route strategy"
-        price = f" around {o.price.amount} {o.price.currency} (unverified)" if o.price else ""
+        who = ", ".join(o.carriers) or "carrier not stated"
+        fig = flight_figure(o)  # the same figure the card and the budget show
+        price = f" around {fig[0]} {fig[1]} (unverified)" if fig else ""
         parts.append(f"{label}: {who}{price}.")
     if not parts:
         return None

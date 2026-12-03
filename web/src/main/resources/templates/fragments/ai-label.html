@@ -15,6 +15,27 @@
   <span class="badge text-bg-warning ai-item-badge" th:if="${flag}">AI-suggested, may not exist, verify</span>
 </th:block>
 
+<!--/* Per-place check result (a PlanResult.PlaceVerification or null): VERIFIED badge + OSM link, NOT_FOUND warning chip. UNCHECKED/null render nothing. */-->
+<th:block th:fragment="place(v)">
+  <th:block th:if="${ai.isVerified(v)}">
+    <span class="badge text-bg-light border place-verified"><i class="bi bi-check2-circle" aria-hidden="true"></i>
+      <span th:text="${v.osmLink() != null ? 'Found on OpenStreetMap' : 'Confirmed by a source page'} + (${v.checkedOn() != null and v.checkedOn() != ''} ? ' ' + ${fmt.date(v.checkedOn())} : '')">Found on OpenStreetMap 2 Dec 2026</span></span>
+    <th:block th:replace="~{fragments/link :: evidence(${links.osm(v)}, 'View on OpenStreetMap')}"></th:block>
+  </th:block>
+  <span class="badge text-bg-light border place-district" th:if="${ai.isDistrict(v)}"><i class="bi bi-signpost" aria-hidden="true"></i>
+    <span>District, explore on foot</span></span>
+  <span class="badge text-bg-warning place-notfound" th:if="${ai.isNotFound(v)}"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <span>Could not be confirmed on OpenStreetMap or an official site, please check before you go</span></span>
+</th:block>
+
+<!--/* Attribution line, shown in a tab that has at least one checked place. */-->
+<th:block th:fragment="osm-attribution(show)">
+  <p class="small text-body-secondary mt-3 osm-attribution" th:if="${show}">
+    <span>&#169; OpenStreetMap contributors (ODbL)</span>
+    <th:block th:replace="~{fragments/link :: ext(${links.osmCopyright()})}"></th:block>
+  </p>
+</th:block>
+
 <!--/* Verify links: validated and relabelled by LinkHelper.verify. */-->
 <th:block th:fragment="verify(list)">
   <th:block th:with="vl=${links.verify(list)}">

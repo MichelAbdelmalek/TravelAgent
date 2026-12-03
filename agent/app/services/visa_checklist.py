@@ -17,6 +17,7 @@ KB there are no fees, no timeline and no documents: the section says so and poin
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 from collections import Counter
@@ -37,6 +38,7 @@ from app.models.common import (
     DocStatus,
     FactOrigin,
     FactRef,
+    FactSourceKind,
     FundsStatus,
     Link,
     LinkKind,
@@ -53,9 +55,11 @@ from app.models.sections import (
     BudgetStatus,
     FeeUnit,
     FundsCheck,
+    FundsDailyRule,
     NationalityEntry,
     OfficialItem,
     ProcessingTime,
+    ProvenanceSummary,
     RequiredDocument,
     Requirement,
     TravelerVisa,
@@ -65,8 +69,10 @@ from app.models.sections import (
     VisaTimelineItem,
     VisaTip,
 )
+from app.services import country_facts, visa_deadlines
 from app.services.link_policy import (
     OfficialDomains,
+    host_matches,
     host_of,
     load_official_domains,
     make_link,
@@ -74,7 +80,8 @@ from app.services.link_policy import (
     normalize_url,
 )
 from app.services.passport_index import add_months
-from app.services.visa_kb import KbEntry, VisaKb, effective_state, kb_unavailable_warning
+from app.services.text_util import a_an
+from app.services.visa_kb import KbEntry, KbSource, VisaKb, effective_state, kb_unavailable_warning
 from app.services.visa_requirements import TravellerClassification
 from app.tools.visa_extract import DocAliases, match_documents, reconcile_number
 from app.tools.visa_research import LiveStatus, SourceResult, VisaResearchResult
@@ -94,7 +101,6 @@ PASSPORT_MESSAGE = (
     "Passport expires less than 3 months after the trip ends. Many destinations (including Schengen) require more validity."
 )
 
-APPOINTMENT_MARGIN_DAYS = 60  # a planning margin, not a rule (A3.4.3)
 LATEST_FALLBACK_NOTE = "Apply earlier than this date."
 MAX_DOCUMENTS = 40
 MAX_TIPS = 12
@@ -207,12 +213,73 @@ class ChecklistOutput:
     explanation: str | None = None  # rule-based 'your document pack' text (VISA_EXPLAIN may replace it)
 
 
+def provenance_summary(documents: Sequence[RequiredDocument]) -> ProvenanceSummary | None:
+    """Counts of checklist items per provenance level (A6.3c). Server-built; None when there are no documents."""
+    if not documents:
+        return None
+    c = ProvenanceSummary()
+    for d in documents:
+        f = d.fact
+        if f is None:
+            continue
+        if f.origin is FactOrigin.FETCHED:
+            c.official_today += 1
+        elif f.origin is FactOrigin.RESEARCHED:
+            if f.source_kind is FactSourceKind.OFFICIAL:
+                c.researched_official += 1
+            else:
+                c.researched_secondary += 1
+        elif f.origin is FactOrigin.CURATED:
+            if f.draft:
+                c.draft += 1
+            else:
+                c.curated += 1
+    return c
+
+
 # ----------------------------------------------------------------------------- small helpers
 
 
 def _country_name(iso2: str) -> str:
     c = pycountry.countries.get(alpha_2=iso2.strip().upper())
     return str(getattr(c, "common_name", None) or getattr(c, "name", None) or iso2) if c is not None else iso2
+
+
+EC_GENERAL_URL = "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en"
+_CORE_PREFIXES = ("schengen.", "g.")
+
+
+def scrub_core_sources(kb: VisaKb | None, destination: str, official: OfficialDomains) -> VisaKb | None:
+    """A7.7a. Core rule-set items must not cite another country's official domain (france-visas.gouv.fr for a Dutch
+    trip). Such a source is dropped; if none is left the item cites the European Commission page."""
+    if kb is None:
+        return None
+    dest = destination.upper()
+    own = set(official.by_country.get(dest, ()))
+    foreign = {d for cc, doms in official.by_country.items() if cc.upper() != dest for d in doms if d not in own}
+
+    def is_foreign(url: str) -> bool:
+        host = host_of(url)
+        return any(host_matches(host, d) for d in foreign) and not any(host_matches(host, d) for d in own)
+
+    changed = False
+    entries: list[KbEntry] = []
+    for e in kb.entries:
+        if e.id.startswith(_CORE_PREFIXES) and any(is_foreign(src.url) for src in e.sources):
+            kept = tuple(src for src in e.sources if not is_foreign(src.url))
+            if not kept:
+                kept = (KbSource(EC_GENERAL_URL, "General guidance (draft, to confirm)"),)
+            e = dataclasses.replace(e, sources=kept)
+            changed = True
+        entries.append(e)
+    if not changed:
+        return kb
+    return VisaKb(entries=tuple(entries), version=kb.version, _by_id={e.id: e for e in entries})
+
+
+def _article(word: str) -> str:
+    """'a' or 'an' by the first letter (Egypt -> an, Lebanon -> a, Ukraine -> a). Shared helper: services/text_util."""
+    return a_an(word)
 
 
 def _clean(text: str) -> str:
@@ -263,6 +330,7 @@ def _curated_fact(entry: KbEntry, today: date, stale_days: int | None, changed: 
         FactRef(
             origin=FactOrigin.CURATED, source_id=entry.id, source=_kb_source(entry), last_checked=entry.last_checked,
             confidence=_conf(eff.confidence) if trusted else Confidence.LOW, stale=eff.stale or ch,
+            draft=eff.draft,
         ),
         trusted,
     )
@@ -289,8 +357,13 @@ def _ids(v: Any) -> list[str]:
     return [str(x) for x in v] if isinstance(v, list) else []
 
 
-def resolve_rules(kb: VisaKb, destination: str, schengen: frozenset[str], kind: ChecklistKind = ChecklistKind.CONSULAR_VISA) -> RuleView | None:
-    """Document ids, facts and step templates for one destination (core + delta, A3.2.5). None when there is nothing."""
+def resolve_rules(
+    kb: VisaKb, destination: str, schengen: frozenset[str], kind: ChecklistKind = ChecklistKind.CONSULAR_VISA,
+    residence: str | None = None,
+) -> RuleView | None:
+    """Document ids, facts and step templates for one destination (core + delta, A3.2.5). None when there is nothing.
+
+    A delta may carry `residence: <ISO2 or list>` (a list an embassy publishes for residents of that country). It is used only when the trip's residence matches; otherwise the destination's generic delta or stub applies."""
     dest = destination.upper()
     sets = kb.collection("rule_sets")
     route = _KIND_ROUTES.get(kind)
@@ -304,7 +377,16 @@ def resolve_rules(kb: VisaKb, destination: str, schengen: frozenset[str], kind: 
                     bool(rs.data.get("stub")), rs.data.get("official_portal"), [rs.id],
                 )
         return None
-    cands = [rs for rs in sets if str(rs.data.get("destination", "")).upper() == dest and not rs.data.get("checklist_kind")]
+    res = (residence or "").upper()
+
+    def _residence_ok(rs: KbEntry) -> bool:
+        want = rs.data.get("residence")
+        if want is None:
+            return True
+        return res in {str(x).upper() for x in (want if isinstance(want, list) else [want])}
+
+    cands = [rs for rs in sets if str(rs.data.get("destination", "")).upper() == dest and not rs.data.get("checklist_kind") and _residence_ok(rs)]
+    cands.sort(key=lambda c: 0 if c.data.get("residence") is not None and not c.data.get("stub") else 1)
     delta = next((c for c in cands if not c.data.get("stub")), None) or next(iter(cands), None)
     base_id = delta.data.get("base") if delta is not None else None
     if base_id is None and delta is None and dest in schengen:
@@ -347,7 +429,7 @@ def resolve_rules(kb: VisaKb, destination: str, schengen: frozenset[str], kind: 
 
 def _cond(cond: Mapping[str, Any], t: Traveller, trip: TripFacts) -> bool:
     """The provisional `applies_when` vocabulary of the seed KB: age_min, age_max, purpose_in, residence_status_not,
-    prior_visas_present, any. An unknown key (for example `permit`, the free-text permit type is not used) is False."""
+    prior_visas_present, destination_in, any. An unknown key (for example `permit`, the free-text permit type is not used) is False."""
     for key, val in cond.items():
         if key == "age_min":
             ok = isinstance(val, int) and t.age >= val
@@ -357,6 +439,8 @@ def _cond(cond: Mapping[str, Any], t: Traveller, trip: TripFacts) -> bool:
             ok = trip.purpose in {str(x) for x in (val or [])}
         elif key == "residence_status_not":
             ok = trip.residence_status != str(val)
+        elif key == "destination_in":
+            ok = trip.destination.upper() in {str(x).upper() for x in (val or [])}
         elif key == "prior_visas_present":
             ok = bool(t.prior_visas) == bool(val)
         elif key == "any":
@@ -439,6 +523,14 @@ def _live_matches(
             if clean and clean.lower() not in seen and len(extras) < MAX_EXTRA_ITEMS:
                 seen.add(clean.lower())
                 extras.append(OfficialItem(text=clean[:300], fact=src.fact))
+    # A6.3b: draft documents confirmed on an official page found by search (researched, still drafts)
+    for doc_id, c in research.confirmed_docs.items():
+        live.setdefault(doc_id, _Live(c.text, c.fact))
+    for c in research.confirmed_extras:
+        clean = _URLISH.sub("", c.text).strip()
+        if clean and clean.lower() not in seen and len(extras) < MAX_EXTRA_ITEMS:
+            seen.add(clean.lower())
+            extras.append(OfficialItem(text=clean[:300], fact=c.fact))
     return live, extras
 
 
@@ -463,9 +555,11 @@ def build_checklist(
     checker_link: Link | None = None,
     official: OfficialDomains | None = None,
     stale_days: int | None = None,
+    appointment_lead_days: int = visa_deadlines.DEFAULT_LEAD_DAYS,
 ) -> ChecklistOutput:
     official = official or load_official_domains()
     schengen = official.schengen_members
+    kb = scrub_core_sources(kb, trip.destination, official)
     today = trip.today
     warnings: list[Warning_] = []
     changed: frozenset[str] = research.changed_refs() if research is not None else frozenset()
@@ -476,11 +570,11 @@ def build_checklist(
     if kb is not None:
         for kind in {classes[t.ref].checklist_kind for t in trip.travellers}:
             if kind in _DOC_CHECKLIST_KINDS:
-                rules_by_kind[kind] = resolve_rules(kb, trip.destination, schengen)
+                rules_by_kind[kind] = resolve_rules(kb, trip.destination, schengen, residence=trip.residence_country)
             elif kind in _KIND_ROUTES:
-                rules_by_kind[kind] = resolve_rules(kb, trip.destination, schengen, kind)
+                rules_by_kind[kind] = resolve_rules(kb, trip.destination, schengen, kind, residence=trip.residence_country)
     main_rules = rules_by_kind.get(ChecklistKind.CONSULAR_VISA) or rules_by_kind.get(ChecklistKind.UNKNOWN)
-    passport_rules = main_rules or (resolve_rules(kb, trip.destination, schengen) if kb is not None else None)
+    passport_rules = main_rules or (resolve_rules(kb, trip.destination, schengen, residence=trip.residence_country) if kb is not None else None)
     months, _pv_fact = _passport_months(passport_rules, kb, trip, schengen)
 
     # ---- documents per traveller
@@ -523,7 +617,7 @@ def build_checklist(
                     ptips.insert(0, "Your residence permit expires before your trip ends: renew it first.")
                 elif trip.permit_expiry < add_months(trip.end, 3):
                     ptips.insert(0, "Your permit expires within 3 months after your return: many consulates ask for a margin. Verify.")
-            if cap:
+            if cap and lv is None:  # A6.3a: a live or researched official match is not overridden by the cap
                 status = DocStatus.VERIFY
             if not trusted and lv is None:
                 stale_items += 1
@@ -543,7 +637,7 @@ def build_checklist(
     # ---- fees, processing time, timeline
     needs_visa = [t for t in trip.travellers if classes[t.ref].checklist_kind in _DOC_CHECKLIST_KINDS]
     fees = _fees(trip, classes, needs_visa, main_rules, research, today, stale_days, changed, warnings)
-    timeline, processing, short = _timeline(trip, needs_visa, classes, main_rules, today, stale_days, changed)
+    timeline, processing, short = _timeline(trip, needs_visa, classes, main_rules, today, stale_days, changed, appointment_lead_days)
     if needs_visa and main_rules is not None and processing is not None:
         processing = _confirm_processing(processing, main_rules, research)
 
@@ -562,6 +656,9 @@ def build_checklist(
 
     # ---- tips, funds, steps, per traveller
     tips = _tips(kb, trip, classes, today, stale_days)
+    ins_tip = _insurance_min_tip(main_rules, today, stale_days)
+    if ins_tip is not None and any(c.checklist_kind in _DOC_CHECKLIST_KINDS for c in classes.values()):
+        tips = [ins_tip, *tips]
     funds = _funds(trip, kb, main_rules, today, stale_days)
     steps = _steps(main_rules, step_links or {}, kb, today, stale_days, changed)
     per_traveler = [
@@ -683,7 +780,7 @@ def _fees(
 
 def _timeline(
     trip: TripFacts, needs_visa: Sequence[Traveller], classes: Mapping[str, TravellerClassification], rules: RuleView | None,
-    today: date, stale_days: int | None, changed: Collection[str],
+    today: date, stale_days: int | None, changed: Collection[str], lead_days: int = visa_deadlines.DEFAULT_LEAD_DAYS,
 ) -> tuple[list[VisaTimelineItem], ProcessingTime | None, bool]:
     win = rules.fact("apply_window") if rules is not None else None
     if not needs_visa or win is None:
@@ -703,11 +800,23 @@ def _timeline(
             kind=TimelineKind.EARLIEST, overdue=False, fact=fact,
         ))
     days_to_start = (trip.start - today).days
-    book = today if days_to_start <= APPOINTMENT_MARGIN_DAYS else trip.start - timedelta(days=APPOINTMENT_MARGIN_DAYS)
+    dl = visa_deadlines.compute(
+        trip.start, _num(dec.data.get("days")) if dec is not None else None, ext, today, lead_days=lead_days
+    )
+    book = max(dl.book_by, today)
+    if dl.book_by_passed:
+        label = (
+            f"Book your appointment now: the recommended date ({dl.book_by.isoformat()}) has already passed. "
+            f"Aim to submit by {dl.submit_by.isoformat()} if you still can; slots can be scarce, check availability early"
+        )
+    else:
+        label = (
+            f"Book your appointment (recommended; submit your file by {dl.submit_by.isoformat()}, which leaves room for the "
+            f"longest decision time of {dl.decision_days_used} days plus 7 days; a planning margin, not a rule; slots can be scarce)"
+        )
     out.append(VisaTimelineItem(
-        id="visa.book_appointment", date=book,
-        label=f"Book your appointment (a planning margin of {APPOINTMENT_MARGIN_DAYS} days, not a rule; slots can be scarce, check availability early)",
-        kind=TimelineKind.BOOK_APPOINTMENT, overdue=False, fact=rule_fact,
+        id="visa.book_appointment", date=book, label=label, kind=TimelineKind.BOOK_APPOINTMENT,
+        overdue=False, fact=rule_fact,
     ))
     latest = trip.start - timedelta(days=latest_d) if latest_d is not None else None
     if latest is not None:
@@ -719,7 +828,8 @@ def _timeline(
     out.append(VisaTimelineItem(id="visa.travel", date=trip.start, label="Travel starts", kind=TimelineKind.TRAVEL, overdue=False, fact=plan_fact))
     out.sort(key=lambda i: (i.date, i.id))
     processing = ProcessingTime(
-        typical_days_min=None, typical_days_max=_num(dec.data.get("days")) if dec is not None else None,
+        typical_days_min=_num(dec.data.get("days")) if dec is not None else None,
+        typical_days_max=(ext or _num(dec.data.get("days"))) if dec is not None else None,
         apply_earliest_days_before=(trip.start - earliest).days if earliest is not None else None, apply_latest_days_before=latest_d,
         note=(f"Normal decision time {_num(dec.data.get('days'))} days, up to {ext} days in some cases." if dec is not None and ext is not None else None),
         fact=_curated_fact(dec, today, stale_days, changed)[0] if dec is not None else fact,
@@ -846,6 +956,26 @@ def _tips(kb: VisaKb | None, trip: TripFacts, classes: Mapping[str, TravellerCla
     return out
 
 
+def _insurance_min_tip(rules: RuleView | None, today: date, stale_days: int | None) -> VisaTip | None:
+    """A7.7c. The minimum insurance cover is shown even while its entry is a draft: the fact carries `draft=True`, so
+    the page renders it with the amber 'Draft, awaiting review' badge instead of hiding it."""
+    e = rules.fact("insurance_min") if rules is not None else None
+    cover = e.data.get("min_cover") if e is not None else None
+    if e is None or not isinstance(cover, int) or isinstance(cover, bool):
+        return None
+    fact, _ = _curated_fact(e, today, stale_days, ())
+    links: list[Link] = []
+    if fact.source is not None:
+        ln = make_link(fact.source.url, fact.source.title or "Source", LinkKind.INFO)
+        if ln is not None:
+            links.append(ln)
+    return VisaTip(
+        id="g.insurance_min", title="Minimum insurance cover",
+        text=f"Travel medical insurance must cover at least {e.data.get('currency', 'EUR')} {cover:,} and be valid in the whole Schengen area for the whole stay.",
+        links=links, fact=fact,
+    )
+
+
 def notices_tip(research: VisaResearchResult | None) -> VisaTip | None:
     """'Latest official notices': links only (never fetched), found by an official-domain search."""
     if research is None or not research.notices:
@@ -879,9 +1009,22 @@ def _funds(trip: TripFacts, kb: VisaKb | None, rules: RuleView | None, today: da
                 fact = f
                 if ref_money.currency == trip.budget_currency.upper():
                     status = FundsStatus.MEETS if per >= ref_money.amount else FundsStatus.BELOW
+    daily: FundsDailyRule | None = None
+    if kb is not None:
+        rule = next((e for e in kb.collection("facts") if isinstance(e.data.get("funds_daily"), Mapping)
+                     and str(e.data.get("destination", "")).upper() == trip.destination.upper()), None)
+        if rule is not None:
+            fd_ = rule.data["funds_daily"]
+            f2, trusted2 = _curated_fact(rule, today, stale_days, ())
+            if trusted2 and fd_.get("amount") is not None and fd_.get("currency"):
+                amt = Money(amount=Decimal(str(fd_["amount"])), currency=str(fd_["currency"]))
+                daily = FundsDailyRule(amount=amt, per=str(fd_.get("per", "PERSON_DAY")), source=f2.source, last_checked=rule.last_checked)
+                if amt.currency == trip.budget_currency.upper() and ref_money is None:
+                    status = FundsStatus.MEETS if per >= amt.amount else FundsStatus.BELOW
+                    fact = f2
     return FundsCheck(
         plan_budget=Money(amount=total, currency=trip.budget_currency), per_person_per_day=Money(amount=per, currency=trip.budget_currency),
-        plan_estimate=None, reference=ref_money, status=status, fact=fact,
+        plan_estimate=None, reference=ref_money, status=status, fact=fact, daily_rule=daily,
     )
 
 
@@ -950,7 +1093,10 @@ def _traveler_visa(
     if cls.entry_type.value == "UNKNOWN":
         notes.append(cls.label + ".")
     if rules is not None and rules.stub:
-        notes.append("The document list for this destination is not curated yet: verify it on the official portal.")
+        if cls.entry_type.value == "UNKNOWN":  # A10.9b: the open question is the entry rule, not the list
+            notes.append("Entry rule not confirmed: these items apply only if a visa is required. Verify them on the official portal.")
+        else:
+            notes.append("The document list for this destination is not curated yet: verify it on the official portal.")
     notes.extend(cls.notes)
     ok: bool | None = None
     rule_text: str | None = None
@@ -1009,7 +1155,12 @@ def _summary(
     parts: list[str] = []
     verify = False
     for (etype, nat), c in distinct.items():
-        who = f"Holders of a {_country_name(nat)} passport" if nat else "Some travellers"
+        if not nat:
+            who = "Some travellers"
+        elif (dem := country_facts.demonym(nat)) is not None:
+            who = f"Holders of {_article(dem)} {dem} passport"  # 'a Lebanese passport', not 'a Lebanon passport'
+        else:
+            who = f"Holders of a passport from {_country_name(nat)}"
         if etype == "VISA_REQUIRED":
             vt = f" {c.visa_type}" if c.visa_type else ""
             parts.append(f"{who} need a{vt} visa for {dest}.".replace(" a Schengen C visa", " a Schengen short-stay (type C) visa"))
@@ -1047,6 +1198,8 @@ def _summary(
             parts.append("If a visa is required, the checklist shows what to prepare.")
     elif needs and not has_kb:
         parts.append("The curated checklist data is not available here: use the official links and verify every requirement.")
+    elif needs and all(c.entry_type.value == "UNKNOWN" for c in needs):
+        parts.append("Entry rule not confirmed: the items below apply only if a visa is required. Verify them on the official portal.")
     elif needs:
         parts.append("The document list for this destination is not curated yet: use the official portal and verify every requirement.")
     if not verify and not parts:

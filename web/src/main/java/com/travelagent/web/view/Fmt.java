@@ -39,6 +39,49 @@ public class Fmt {
         return humanize(enumValue);
     }
 
+    /**
+     * The one muted "Automatic check" line of the visa tab (A10 J2): why the automatic entry-rule check ended as it did,
+     * in words. Null when no row carries a reason. The reason is an enum from the agent; anything else is ignored.
+     */
+    public String researchReasonLine(java.util.List<com.travelagent.web.contract.PlanResult.EntryResearchInfo> rows) {
+        if (rows == null) {
+            return null;
+        }
+        for (var row : rows) {
+            if (row == null || row.reason() == null) {
+                continue;
+            }
+            String words = switch (row.reason()) {
+                case "NO_RESULTS" -> "no official page found";
+                case "FETCH_FAILED" -> "official page could not be read";
+                case "NO_MATCH" -> "page did not state the rule";
+                case "LLM_FAILED" -> "page could not be interpreted";
+                case "CACHED" -> "from a recent check";
+                default -> null;
+            };
+            if (words != null) {
+                return "Automatic check: " + words;
+            }
+        }
+        return null;
+    }
+
+    /** Restaurant price level; UNKNOWN is never shown as "Unknown". */
+    public String priceLevel(String level) {
+        if (level == null || level.isBlank()) {
+            return "";
+        }
+        return "UNKNOWN".equals(level) ? PRICE_NOT_LISTED : humanize(level);
+    }
+
+    /** Entry requirement in the traveler table: an unconfirmed rule never reads "Unknown". */
+    public String requirementLabel(String requirement) {
+        return requirement == null || requirement.isBlank() || "UNKNOWN".equals(requirement)
+                ? "Not confirmed" : humanize(requirement);
+    }
+
+    public static final String PRICE_NOT_LISTED = "Price not listed";
+
     /** 435 becomes "7h 15m". */
     public String duration(Integer minutes) {
         if (minutes == null || minutes < 0) {
@@ -62,6 +105,14 @@ public class Fmt {
         nf.setMaximumFractionDigits(2);
         String cur = m.currency() == null ? "" : m.currency() + " ";
         return cur + nf.format(m.amount());
+    }
+
+    /** Absolute amount: "Over budget by" never shows a minus sign (the contract keeps the signed difference). */
+    public String moneyAbs(Money m) {
+        if (m == null || m.amount() == null) {
+            return "—";
+        }
+        return money(new Money(m.amount().abs(), m.currency()));
     }
 
     public String number(BigDecimal n) {
@@ -151,6 +202,16 @@ public class Fmt {
         BigDecimal pct = part.amount().multiply(BigDecimal.valueOf(100))
                 .divide(whole.amount(), 0, RoundingMode.HALF_UP);
         return Math.max(0, Math.min(100, pct.intValue()));
+    }
+
+    /** Whole percentage of part relative to whole, NOT capped (4.5 times the budget reads 451). The bar keeps {@link #percent}. */
+    public int percentUncapped(Money part, Money whole) {
+        if (part == null || whole == null || part.amount() == null || whole.amount() == null
+                || whole.amount().signum() <= 0) {
+            return 0;
+        }
+        return Math.max(0, part.amount().multiply(BigDecimal.valueOf(100))
+                .divide(whole.amount(), 0, RoundingMode.HALF_UP).intValue());
     }
 
     public String who(Map<String, String> names, String ref) {

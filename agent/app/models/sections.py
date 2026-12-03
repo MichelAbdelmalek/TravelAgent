@@ -90,6 +90,33 @@ class FlightLabel(StrEnum):
     PREFERRED_AIRLINE = "PREFERRED_AIRLINE"
     ALTERNATIVE_DATES = "ALTERNATIVE_DATES"
     MOST_COMFORTABLE = "MOST_COMFORTABLE"
+    OTHER = "OTHER"  # contract 1.6: default for an option without a computed label
+
+
+class FigureBasis(StrEnum):
+    """Contract 1.6. Where a flight option's single price figure comes from. Server-set."""
+
+    QUOTED = "QUOTED"
+    OBSERVED = "OBSERVED"
+    FLOOR = "FLOOR"
+
+
+class ItemKind(StrEnum):
+    """Contract 1.6. Kind of itinerary item. Server-set."""
+
+    SIGHT = "SIGHT"
+    TRANSFER = "TRANSFER"
+    LOGISTICS = "LOGISTICS"
+    MEAL = "MEAL"
+    FREE_TIME = "FREE_TIME"
+    EVENT = "EVENT"  # contract 1.8: a dated event or anchor from the curated seasonal file
+
+
+class BudgetLineKind(StrEnum):
+    """Contract 1.6. STANDARD lines come from the section/table; INTERCITY is travel between stay cities."""
+
+    STANDARD = "STANDARD"
+    INTERCITY = "INTERCITY"
 
 
 class OfferKind(StrEnum):
@@ -175,6 +202,44 @@ class EstimateKind(StrEnum):
     DISTANCE = "DISTANCE"  # rough, distance-based flight estimate
 
 
+class CostTier(StrEnum):
+    """Contract 1.5. The cost-table tier a budget was computed at."""
+
+    BUDGET = "BUDGET"
+    MID = "MID"
+    HIGH = "HIGH"
+
+
+class TierReason(StrEnum):
+    STARS = "STARS"  # the traveller gave a star preference
+    HOSTEL_ONLY = "HOSTEL_ONLY"  # only hostels were selected
+    BUDGET_LEVEL = "BUDGET_LEVEL"  # derived from the ground budget per person-night after flights (LOW/MID)
+    DEFAULT = "DEFAULT"  # nothing to derive from; MID
+
+
+class DateEvidence(StrEnum):
+    """Contract 1.5. Whether a price observation is tied to the trip dates."""
+
+    DATED = "DATED"
+    ROUTE_MINIMUM = "ROUTE_MINIMUM"  # any-date teaser ("from $X"); never the sole budget figure
+
+
+class ChannelOrigin(StrEnum):
+    CURATED = "CURATED"
+    OFFICIAL_PAGE = "OFFICIAL_PAGE"  # named on a fetched official government page; not a confirmation
+    SEARCH = "SEARCH"
+
+
+class LeanTradeOffCode(StrEnum):
+    HOSTEL_BED = "HOSTEL_BED"
+    CHEAPEST_FLIGHT = "CHEAPEST_FLIGHT"
+    ACTIVITIES_DROPPED = "ACTIVITIES_DROPPED"
+    CHEAP_FOOD = "CHEAP_FOOD"
+    DAY_TRIPS_LIMITED = "DAY_TRIPS_LIMITED"
+    NO_CHANGE_DATES = "NO_CHANGE_DATES"
+    TRANSPORT_EXCLUDED = "TRANSPORT_EXCLUDED"
+
+
 class ConnectivityType(StrEnum):
     ESIM = "ESIM"
     LOCAL_SIM = "LOCAL_SIM"
@@ -191,6 +256,108 @@ class TimelineCategory(StrEnum):
     DOCUMENTS = "DOCUMENTS"
     PACKING = "PACKING"
     OTHER = "OTHER"
+
+
+# ----------------------------------------------------------------------------- research (contract 1.4)
+
+
+class EntryResearchOutcome(StrEnum):
+    FOUND_OFFICIAL = "FOUND_OFFICIAL"
+    FOUND_SECONDARY = "FOUND_SECONDARY"  # reserved, not produced (A6.D: no secondary entry-type source)
+    NOT_FOUND = "NOT_FOUND"
+    SKIPPED = "SKIPPED"
+    TIMEOUT = "TIMEOUT"
+
+
+class EntryResearchReason(StrEnum):
+    """Contract 1.8. Why a pair's automatic check ended as it did (enum only, never free text)."""
+
+    NO_RESULTS = "NO_RESULTS"
+    FETCH_FAILED = "FETCH_FAILED"
+    NO_MATCH = "NO_MATCH"
+    LLM_FAILED = "LLM_FAILED"
+    CACHED = "CACHED"
+
+
+class EntryResearchInfo(_Lenient):
+    """Contract 1.4. Outcome of the entry-type research for one pair. ISO2 codes only."""
+
+    nationality: str = Field(pattern=r"^[A-Z]{2}$")
+    destination: str = Field(pattern=r"^[A-Z]{2}$")
+    outcome: EntryResearchOutcome
+    reason: EntryResearchReason | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.8
+
+
+class ProvenanceSummary(_Lenient):
+    """Contract 1.4. Counts of checklist items per provenance level (server-built)."""
+
+    official_today: int = 0
+    curated: int = 0
+    researched_official: int = 0
+    researched_secondary: int = 0
+    draft: int = 0
+
+
+class VerifyStatus(StrEnum):
+    VERIFIED = "VERIFIED"
+    NOT_FOUND = "NOT_FOUND"
+    UNCHECKED = "UNCHECKED"
+    DISTRICT = "DISTRICT"  # contract 1.7: a generic district name ("Old Town"); not checked, not "may not exist"
+
+
+class PlaceVerification(_Lenient):
+    """Contract 1.4. Result of the server's place check (OpenStreetMap / own website). Never set by the LLM."""
+
+    status: VerifyStatus = VerifyStatus.UNCHECKED
+    checked_on: dt.date | None = None
+    sources: Annotated[list[Source], BeforeValidator(_cap(3))] = Field(default_factory=list)
+    osm_link: Link | None = None
+    matched_name: Short | None = None
+    diet_evidence: Annotated[list[Short], BeforeValidator(_cap(4))] = Field(default_factory=list)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    # contract 1.6 (server-only): first of leisure|historic|tourism|amenity|place|highway as key=value
+    osm_class: Annotated[str, BeforeValidator(_truncating(40))] | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+
+
+class MenuMethod(StrEnum):
+    RULE = "RULE"
+    LLM = "LLM"
+
+
+class MenuDish(_Lenient):
+    name: Short
+    fits: list[str] = Field(default_factory=list)
+    quote: str = Field(max_length=160)
+
+
+class RestaurantMenu(_Lenient):
+    """Contract 1.4. Read from the restaurant's own menu page (server-built, quotes verified)."""
+
+    source: Source
+    dishes: Annotated[list[MenuDish], BeforeValidator(_cap(4))] = Field(default_factory=list)
+    mentions: Annotated[list[Short], BeforeValidator(_cap(4))] = Field(default_factory=list)
+    price_min: Money | None = None
+    price_max: Money | None = None
+    method: MenuMethod = MenuMethod.RULE
+
+
+class ReviewPoint(_Lenient):
+    text: str = Field(max_length=120)
+    quote: str = Field(max_length=160)
+    source: Source
+
+
+class MealSlot(StrEnum):
+    LUNCH = "LUNCH"
+    DINNER = "DINNER"
+
+
+class DayMeal(_Lenient):
+    slot: MealSlot
+    restaurant_id: str
+    walk_minutes: int | None = None
+    near_item_id: str | None = None
 
 
 # ----------------------------------------------------------------------------- VISA
@@ -245,6 +412,10 @@ class VisaApplication(_Lenient):
         default_factory=list, json_schema_extra=SERVER_ONLY
     )
     channel_confirmed: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    # contract 1.5 (server-set)
+    channel_origin: ChannelOrigin | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    channel_quote: str | None = Field(default=None, max_length=240, json_schema_extra=SERVER_ONLY)
+    channel_checked_on: dt.date | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class VisaStep(_Lenient):
@@ -316,6 +487,15 @@ class VisaTip(_Lenient):
     fact: FactRef | None = None
 
 
+class FundsDailyRule(_Lenient):
+    """Contract 1.5. A sourced per-person daily funds rule for the destination (curated, never from the model)."""
+
+    amount: Money
+    per: str = "PERSON_DAY"
+    source: Source | None = None
+    last_checked: dt.date | None = None
+
+
 class FundsCheck(_Lenient):
     """Contract 1.3. Plan budget against the plan's own estimate; VERIFY unless a sourced figure exists."""
 
@@ -325,6 +505,7 @@ class FundsCheck(_Lenient):
     reference: Money | None = None
     status: FundsStatus = FundsStatus.VERIFY
     fact: FactRef | None = None
+    daily_rule: FundsDailyRule | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5
 
 
 class OfficialItem(_Lenient):
@@ -373,6 +554,11 @@ class VisaSection(_Lenient):
     explanation: Txt | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
     kb_version: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # contract 1.4 (server-set)
+    provenance_summary: ProvenanceSummary | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    entry_research: Annotated[list[EntryResearchInfo], BeforeValidator(_cap(3))] | None = Field(
+        default=None, json_schema_extra=SERVER_ONLY
+    )
 
 
 # ----------------------------------------------------------------------------- FLIGHTS
@@ -417,6 +603,7 @@ class PriceObservation(_Lenient):
     extraction: ExtractionMethod = ExtractionMethod.SNIPPET_REGEX
     context: _Ctx = ""
     outlier: bool = False
+    date_evidence: DateEvidence = Field(default=DateEvidence.DATED, json_schema_extra=SERVER_ONLY)  # 1.5
 
 
 class FlightPicks(_Lenient):
@@ -449,7 +636,7 @@ class RouteFacts(_Lenient):
 
 class FlightOption(_Lenient):
     id: str = ""
-    label: FlightLabel = FlightLabel.ALTERNATIVE_DATES
+    label: FlightLabel = FlightLabel.OTHER
     price: Money | None = None
     price_scope: PriceScope = PriceScope.TOTAL_ALL_TRAVELERS
     total_duration_minutes: int | None = None
@@ -476,6 +663,8 @@ class FlightOption(_Lenient):
     price_basis: PriceBasis = Field(default=PriceBasis.OBSERVED_UNVERIFIED, json_schema_extra=SERVER_ONLY)
     price_low: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     price_high: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    price_max_seen: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5: largest non-outlier DATED amount
+    price_figure: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5: the one figure every surface shows
     price_observations: list[PriceObservation] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
     price_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     duration_score: Score | None = Field(default=None, json_schema_extra=SERVER_ONLY)
@@ -485,6 +674,11 @@ class FlightOption(_Lenient):
     reasons: list[Txt] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
     missing: list[Short] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
     violates_prefs: list[Short] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    # ---- 1.6 additive, server-only
+    figure_basis: FigureBasis | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    return_stops: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)  # null = not checked
+    # ---- 1.8 additive, server-only: lowest round-trip teaser x season factor (only beside a FLOOR figure)
+    figure_low: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
     @field_validator("carriers", mode="before")
     @classmethod
@@ -524,6 +718,7 @@ class FlightSection(_Lenient):
     research: FlightResearch | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     scoring: FlightScoring | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     route_facts: RouteFacts | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    open_jaw_suggestion: Txt | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
 
 
 # ----------------------------------------------------------------------------- HOTELS
@@ -547,6 +742,8 @@ class HotelRecommendation(_Lenient):
     # ---- 1.2 additive, server-only
     ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
     verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    # ---- 1.4 additive, server-only
+    verification: PlaceVerification | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class CityStay(_Lenient):
@@ -556,6 +753,7 @@ class CityStay(_Lenient):
     nights: int
     recommendations: list[HotelRecommendation] = Field(default_factory=list, description="At most 4")
     search_links: list[Link] = Field(default_factory=list)
+    coverage_note: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
 
 
 class HotelSection(_Lenient):
@@ -597,6 +795,15 @@ class ItineraryItem(_Lenient):
     # ---- 1.2 additive, server-only
     ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
     verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    # ---- 1.4 additive, server-only
+    verification: PlaceVerification | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.5 additive, server-only
+    day_trip: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    distance_km: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)
+    # ---- 1.6 additive, server-only
+    item_kind: ItemKind | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.8 additive, server-only: the organiser's page for a seasonal EVENT / ANCHOR item
+    event_source: Source | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class ItineraryDay(_Lenient):
@@ -606,6 +813,9 @@ class ItineraryDay(_Lenient):
     theme: Short | None = None
     items: list[ItineraryItem] = Field(default_factory=list)
     restaurant_ids: list[str] = Field(default_factory=list)
+    meals: Annotated[list[DayMeal], BeforeValidator(_cap(2))] = Field(  # contract 1.4, server-set
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 class ItinerarySection(_Lenient):
@@ -614,6 +824,9 @@ class ItinerarySection(_Lenient):
     local_transport_tips: list[Txt] = Field(default_factory=list)
     attribution: str | None = None
     content_origin: ContentOrigin = Field(default=ContentOrigin.RULES, json_schema_extra=SERVER_ONLY)
+    interest_tags: Annotated[list[str], BeforeValidator(_cap(8))] = Field(  # 1.5, closed vocabulary only
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 # ----------------------------------------------------------------------------- DINING
@@ -637,6 +850,15 @@ class Restaurant(_Lenient):
     # ---- 1.2 additive, server-only
     ai_generated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
     verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    # ---- 1.4 additive, server-only
+    verification: PlaceVerification | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    menu: RestaurantMenu | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    review_points: Annotated[list[ReviewPoint], BeforeValidator(_cap(3))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    review_links: Annotated[list[Link], BeforeValidator(_cap(3))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 class Phrase(_Lenient):
@@ -665,6 +887,9 @@ class BudgetLine(_Lenient):
     basis: Basis
     in_scope: bool
     estimate_kind: EstimateKind = Field(default=EstimateKind.SECTION, json_schema_extra=SERVER_ONLY)  # 1.2
+    tier: CostTier | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5
+    unit_note: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5
+    line_kind: BudgetLineKind | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
 
 
 class FxRate(_Lenient):
@@ -682,6 +907,65 @@ class UserBudget(_Lenient):
     covers: list[BudgetItem] = Field(default_factory=list)
 
 
+class LeanTradeOff(_Lenient):
+    code: LeanTradeOffCode
+    text: Annotated[str, BeforeValidator(_truncating(200))]
+    saving: Money | None = None
+
+
+class LeanItem(_Lenient):
+    source_item_id: str | None = None  # id of the itinerary item this was kept from; None for generic free time
+    title: Short
+    time_of_day: TimeOfDay = TimeOfDay.MORNING
+    place_name: Short | None = None
+    estimated_cost: Money | None = None
+    day_trip: bool = False
+    distance_km: int | None = None
+    rule_based: bool = False
+    cost_unknown: bool = False  # 1.6
+    # ---- 1.7 additive, server-only
+    neutral: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    not_priced: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+
+
+class LeanDay(_Lenient):
+    day_number: int
+    date: dt.date
+    city: Short
+    kind: str = "FULL"  # ARRIVAL | FULL | TRANSFER | DEPARTURE
+    items: Annotated[list[LeanItem], BeforeValidator(_cap(5))] = Field(default_factory=list)
+    dropped_item_ids: list[str] = Field(default_factory=list)
+
+
+class ShorterTrip(_Lenient):
+    nights_cut: int
+    new_nights: int
+    suggested_end_date: dt.date
+    total_in_scope: Money
+    fits: bool
+    note: Short = ""
+
+
+class LeanPlan(_Lenient):
+    """Contract 1.5, server-built. A rebuilt, deterministic low-cost variant of the whole trip. Dates never change."""
+
+    status: BudgetStatus | None = None
+    fits: bool = False
+    lines: list[BudgetLine] = Field(default_factory=list)
+    total_estimated: Money
+    total_in_scope: Money
+    difference: Money  # signed: budget - total
+    share_of_budget_pct: int | None = Field(default=None, ge=0)
+    flight_option_id: str | None = None
+    trade_offs: Annotated[list[LeanTradeOff], BeforeValidator(_cap(8))] = Field(default_factory=list)
+    days: Annotated[list[LeanDay], BeforeValidator(_cap(30))] = Field(default_factory=list)
+    shorter_trip: ShorterTrip | None = None
+    true_minimum_statement: Txt | None = None
+    intro_text: Txt | None = None
+    intro_ai_generated: bool = False
+    notes: Annotated[list[Short], BeforeValidator(_cap(4))] = Field(default_factory=list)
+
+
 class BudgetSection(_Lenient):
     currency: str
     user_budget: UserBudget
@@ -695,6 +979,16 @@ class BudgetSection(_Lenient):
     fx_rates_used: list[FxRate] = Field(default_factory=list)
     savings_tips: list[str] = Field(default_factory=list)
     not_estimated: list[BudgetItem] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)  # 1.2
+    # ---- 1.5 additive, server-only
+    cost_tier: CostTier | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    tier_reason: TierReason | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    share_of_budget_pct: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)  # uncapped
+    fit_explanation: Txt | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    minimum_estimate: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    minimum_note: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    lean_plan: LeanPlan | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.7 additive, server-only
+    intercity_at_risk: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
 
 
 # ----------------------------------------------------------------------------- ESSENTIALS
@@ -756,6 +1050,17 @@ class EmergencyNumber(_Lenient):
     number: Short
 
 
+class TransitPass(_Lenient):
+    """Contract 1.7. Server-built from a curated, sourced row; never set by the LLM."""
+
+    name: Short
+    price: Money
+    period: Short = "CALENDAR_MONTH"
+    coverage: Txt
+    source: Source
+    last_checked: dt.date
+
+
 class EssentialsSection(_Lenient):
     insurance: Insurance | None = None
     connectivity: Connectivity | None = None
@@ -769,6 +1074,7 @@ class EssentialsSection(_Lenient):
     language_tips: list[Txt] = Field(default_factory=list)
     other_entry_requirements: list[Txt] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
+    transit_pass: TransitPass | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.7
 
 
 # ----------------------------------------------------------------------------- CHECKLIST

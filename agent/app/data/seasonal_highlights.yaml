@@ -1,0 +1,70 @@
+# Curated seasonal highlights (A10.6). Every row was read on its OFFICIAL page on the date in last_checked. The app never
+# fetches these URLs: they are shown as links only. A row whose page no longer states the value is removed, never edited from
+# memory. Extend only with rows verified the same way (H7). Regenerate CHECKSUMS after any change.
+# `weekday` is set only when the organiser's own page states the weekday (Bloemencorso: "every year on a Saturday", re-read
+# 2026-12-02); the 2027 parade date itself is not stated. `in_city` marks an ANCHOR that is inside its stay city (Pergamonmuseum).
+# Not included because no official page states it: the Bloemencorso parade day, a Keukenhof ticket price, Tollwood.
+version: 1
+rows:
+  - id: nl.keukenhof
+    country: NL
+    city: Amsterdam
+    kind: ANCHOR
+    name: Keukenhof
+    geocode: "Keukenhof, Lisse, Netherlands"
+    match_names: [keukenhof]
+    tags: [flowers_gardens]
+    date_from: 2027-03-18
+    date_to: 2027-05-09
+    time_text: "8:00 to 19:00"
+    note: Spring flower park; open daily in these dates as stated by Keukenhof.
+    official_url: https://keukenhof.nl/en/
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+  - id: nl.bloemencorso_bollenstreek
+    country: NL
+    city: Amsterdam
+    kind: EVENT
+    name: Bloemencorso Bollenstreek (flower parade festival)
+    geocode: "Noordwijk, Netherlands"
+    match_names: [bloemencorso]
+    tags: [flowers_gardens]
+    date_from: 2027-04-14
+    date_to: 2027-04-18
+    weekday: 6
+    note: Flower parade festival days as stated by the organiser; the 2027 parade day is not stated yet. The parade runs from Noordwijk to Haarlem.
+    suggested_base: Haarlem
+    official_url: https://bloemencorso-bollenstreek.nl/en/
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+  - id: de.pergamonmuseum_reopening
+    country: DE
+    city: Berlin
+    kind: ANCHOR
+    name: Pergamonmuseum (reopened North Wing and central building)
+    geocode: "Pergamonmuseum, Berlin, Germany"
+    match_names: [pergamonmuseum, pergamon museum]
+    tags: [museums, history]
+    date_from: 2027-06-04
+    date_to: null
+    in_city: true
+    note: Reopens on 4 June 2027 as stated by the Staatliche Museen zu Berlin.
+    official_url: https://www.smb.museum/en/whats-new/detail/the-pergamonmuseum-returns-opening-on-june-4th-2027/
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+  - id: de.fete_de_la_musique_berlin
+    country: DE
+    city: Berlin
+    kind: EVENT
+    name: Fête de la Musique
+    geocode: "Berlin, Germany"
+    match_names: [fete de la musique]
+    tags: [nightlife]
+    date_from: 2027-06-21
+    date_to: 2027-06-21
+    time_text: "14:00 to 22:00"
+    free: true
+    note: Free open-air music across the city as stated by berlin.de.
+    official_url: https://www.berlin.de/en/events/2102143-2842498-fete-de-la-musique.en.html
+    last_checked: 2026-12-02
+    checked_by: agent_curation

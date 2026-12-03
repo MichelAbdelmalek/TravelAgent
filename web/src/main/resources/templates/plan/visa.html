@@ -34,6 +34,9 @@
       <span class="badge" th:classappend="${fmt.badge(v.confidence())}" th:text="${fmt.label(v.confidence())}">High</span>
     </div>
     <div class="mb-4 ta-lead" th:if="${v.summary() != null}" th:utext="${md.toHtml(v.summary())}">Summary</div>
+    <th:block th:with="line=${fmt.researchReasonLine(v.entryResearch())}">
+      <p class="small text-body-secondary mb-3 ta-auto-check" th:if="${line != null}" th:text="${line}">Automatic check: page did not state the rule</p>
+    </th:block>
 
     <h3 class="h5 section-title"><i class="bi bi-people" aria-hidden="true"></i>Requirement per traveler</h3>
     <div class="table-responsive mb-4">
@@ -45,7 +48,7 @@
         <tbody>
           <tr th:each="tv : ${v.perTraveler()}">
             <td class="fw-semibold" th:text="${fmt.who(names, tv.travelerRef())}">Traveler</td>
-            <td><span class="badge" th:classappend="${fmt.badge(tv.requirement())}" th:text="${fmt.label(tv.requirement())}">Visa required</span></td>
+            <td><span class="badge" th:classappend="${fmt.badge(tv.requirement())}" th:text="${fmt.requirementLabel(tv.requirement())}">Visa required</span></td>
             <td>
               <span th:text="${tv.visaType()}">Schengen C</span>
               <div class="small text-body-secondary" th:if="${tv.basis() != null}" th:text="${tv.basis()}">Basis</div>
@@ -69,10 +72,15 @@
       <div class="card-body">
         <h3 class="h5 section-title"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Where and how to apply</h3>
         <dl class="row mb-2">
-          <dt class="col-sm-3" th:if="${app.channel() != null}" th:text="${app.channelConfirmed() == null or app.channelConfirmed()} ? 'Channel' : 'Likely channel (not confirmed)'">Channel</dt>
-          <dd class="col-sm-9" th:if="${app.channel() != null}">
+          <dt class="col-sm-3" th:if="${app.channel() != null and !vv.channelUnknown()}" th:text="${app.channelConfirmed() == null or app.channelConfirmed()} ? 'Channel' : 'Likely channel (not confirmed)'">Channel</dt>
+          <dd class="col-sm-9" th:if="${app.channel() != null and !vv.channelUnknown()}">
             <span th:text="${fmt.label(app.channel())}">TLScontact</span>
             <span th:if="${app.providerName() != null}" th:text="'(' + ${app.providerName()} + ')'">provider</span>
+          </dd>
+          <dt class="col-sm-3" th:if="${app.channelOrigin() == 'OFFICIAL_PAGE'}">Source of this channel</dt>
+          <dd class="col-sm-9 channel-official-page" th:if="${app.channelOrigin() == 'OFFICIAL_PAGE'}">
+            <span th:text="'Named on the official page' + (${app.channelCheckedOn() != null} ? ' (checked ' + ${fmt.date(app.channelCheckedOn())} + ')' : '') + ', verify'">Named on the official page (checked 2 Dec 2026), verify</span>
+            <div class="small fst-italic text-body-secondary" th:if="${app.channelQuote() != null}" th:text="'&quot;' + ${app.channelQuote()} + '&quot;'">quote</div>
           </dd>
           <dt class="col-sm-3" th:if="${app.jurisdictionNote() != null}">Where to apply</dt>
           <dd class="col-sm-9" th:if="${app.jurisdictionNote() != null}" th:text="${app.jurisdictionNote()}">Note</dd>
@@ -83,6 +91,10 @@
           <dt class="col-sm-3" th:if="${links.visa(app.appointmentLink()) != null}">Book an appointment</dt>
           <dd class="col-sm-9" th:if="${links.visa(app.appointmentLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.appointmentLink())})}"></th:block></dd>
         </dl>
+        <p class="small channel-unknown-note" th:if="${vv.channelUnknown()}">
+          <span th:text="${vv.channelUnknownLead()}">We could not confirm which centre handles France visas in Lebanon.</span>
+          <th:block th:if="${vv.portal() != null}">The official portal names it: <th:block th:replace="~{fragments/link :: ext(${vv.portal()})}"></th:block>.</th:block>
+        </p>
         <div class="alert alert-warning small py-2 channel-unconfirmed" th:if="${app.channelConfirmed() != null and !app.channelConfirmed()}">
           The application centre is not confirmed. The providers below were found for this route but are only candidates:
           the official portal tells you which one applies to you. Check it before you book or pay.
@@ -136,6 +148,7 @@
 
     <div class="mb-4 visa-checklist" th:if="${!vv.checklists().isEmpty()}">
       <h3 class="h5 section-title"><i class="bi bi-card-checklist" aria-hidden="true"></i>Documents checklist</h3>
+      <th:block th:replace="~{fragments/provenance-note :: note(${vv.provenance()})}"></th:block>
       <p class="small text-body-secondary mb-2" th:unless="${print}">
         Tick items off as you collect them. Ticks are saved in this browser only and never sent to the server.
         <button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-clear-ticks="data-clear-ticks">Clear my ticks</button>
@@ -193,7 +206,7 @@
         <div class="card section-card h-100"><div class="card-body">
           <h3 class="h6 section-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Processing time</h3>
           <p class="fs-5 mb-1" th:if="${v.processingTime().typicalDaysMin() != null or v.processingTime().typicalDaysMax() != null}"
-             th:text="${v.processingTime().typicalDaysMin()} + ' to ' + ${v.processingTime().typicalDaysMax()} + ' days'">15 to 45 days</p>
+             th:text="${v.processingTime().typicalDaysMin() != null and v.processingTime().typicalDaysMax() != null} ? ${v.processingTime().typicalDaysMin()} + ' to ' + ${v.processingTime().typicalDaysMax()} + ' days' : (${v.processingTime().typicalDaysMax() != null} ? 'Up to ' + ${v.processingTime().typicalDaysMax()} + ' days' : 'About ' + ${v.processingTime().typicalDaysMin()} + ' days')">15 to 45 days</p>
           <p class="small mb-1" th:if="${v.processingTime().applyEarliestDaysBefore() != null}"
              th:text="'Apply at the earliest ' + ${v.processingTime().applyEarliestDaysBefore()} + ' days before departure'">Earliest</p>
           <p class="small mb-1" th:if="${v.processingTime().applyLatestDaysBefore() != null}"
@@ -236,10 +249,15 @@
           <dt class="col-sm-4">Your plan budget</dt><dd class="col-sm-8" th:text="${fu.budget()}">EUR 6,000</dd>
           <dt class="col-sm-4">Per person per day</dt><dd class="col-sm-8" th:text="${fu.perPersonPerDay()}">EUR 300</dd>
           <dt class="col-sm-4">Estimated plan cost</dt><dd class="col-sm-8" th:text="${fu.estimate()}">EUR 5,400</dd>
+          <dt class="col-sm-4" th:if="${fu.dailyRule() != null}">Official daily rule</dt>
+          <dd class="col-sm-8 funds-daily-rule" th:if="${fu.dailyRule() != null}">
+            <span th:text="${fu.dailyRule()}">EUR 55 per person per day (checked 2 Dec 2026)</span>
+            <th:block th:if="${fu.dailyRuleLink() != null}"><th:block th:replace="~{fragments/link :: ext(${fu.dailyRuleLink()})}"></th:block></th:block>
+          </dd>
           <dt class="col-sm-4" th:if="${fu.sourced()}">Official reference</dt><dd class="col-sm-8" th:if="${fu.sourced()}" th:text="${fu.reference()}">EUR 65 per day</dd>
         </dl>
         <span class="badge funds-status" th:classappend="${fu.statusClass()}" th:text="${fu.statusLabel()}">Verify with the official source</span>
-        <p class="small text-body-secondary mt-2 mb-1" th:unless="${fu.sourced()}">
+        <p class="small text-body-secondary mt-2 mb-1" th:unless="${fu.sourced() or fu.dailyRule() != null}">
           No official funds figure was found for this route, so this is only a comparison with your own plan.
           Verify the required funds on the official source.
         </p>
@@ -285,7 +303,9 @@
 
     <div class="mb-4 visa-live" th:if="${!vv.live().isEmpty()}">
       <h3 class="h6 section-title"><i class="bi bi-broadcast" aria-hidden="true"></i>Live source check</h3>
-      <p class="small text-body-secondary mb-1">Official pages are read again on every request. This is the result for each source.</p>
+      <p class="small text-body-secondary mb-1" th:if="${vv.anyReadLive()}">Official pages are read again on every request. This is the result for each source.</p>
+      <p class="small text-body-secondary mb-1" th:if="${!vv.anyReadLive() and vv.entryReadLive()}">The entry rule above was read from an official page for this plan. The checklist sources below were not read automatically: open the links to check them yourself.</p>
+      <p class="small text-body-secondary mb-1" th:if="${!vv.anyReadLive() and !vv.entryReadLive()}">No official page was read automatically this time: open the links to check them yourself.</p>
       <ul class="small mb-0 list-unstyled">
         <li class="mb-1" th:each="r : ${vv.live()}" th:attr="data-live-status=${r.statusKey()}">
           <th:block th:replace="~{fragments/link :: ext(${r.link()})}"></th:block>

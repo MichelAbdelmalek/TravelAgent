@@ -16,7 +16,10 @@
 
     <div class="alert alert-secondary ta-empty" th:if="${!fmt.notEmpty(it.days())}">No day-by-day plan could be built. Use the map links in the Hotels and Food tabs to explore.</div>
 
-    <div class="card section-card day-card mb-4" th:each="d : ${it.days()}">
+    <p class="small text-body-secondary ta-no-restaurant-note" th:if="${itineraryView.noRestaurantNote() != null}"
+       th:text="${itineraryView.noRestaurantNote()}">On 3 day(s) no researched restaurant is within walking distance of the plan; see the dining tab.</p>
+
+    <div class="card section-card day-card mb-4" th:each="d, ds : ${it.days()}">
       <div class="card-header d-flex flex-wrap align-items-center gap-2 ta-day-head">
         <span class="day-badge" th:text="'Day ' + ${d.dayNumber()}">Day 1</span>
         <strong th:text="${fmt.date(d.date())}">12 May 2027</strong>
@@ -25,14 +28,27 @@
       </div>
       <div class="card-body">
         <ul class="timeline mb-0">
-          <li th:each="i : ${d.items()}">
+          <li th:each="row : ${itineraryView.day(ds.index).rows()}" th:with="i=${row.item()}" th:classappend="${row.meal() != null} ? 'ta-meal-row'">
+            <div class="small ta-meal" th:if="${row.meal() != null}">
+              <i class="bi bi-cup-hot" aria-hidden="true"></i>
+              <span class="fw-semibold" th:text="${row.meal().text()}">Lunch: Cafe, about 6 min walk (straight-line estimate)</span>
+              <th:block th:if="${row.meal().mapLink() != null}"><th:block th:replace="~{fragments/link :: ext(${row.meal().mapLink()})}"></th:block></th:block>
+            </div>
+            <th:block th:if="${row.item() != null}">
             <div>
               <span class="time-label" th:if="${i.startTime() != null}" th:text="${i.startTime()}">09:00</span>
               <span class="badge text-bg-light border" th:if="${i.timeOfDay() != null}" th:text="${fmt.label(i.timeOfDay())}">Morning</span>
+              <i class="bi bi-train-front transfer-icon" th:if="${i.itemKind() == 'TRANSFER'}" aria-hidden="true"></i>
               <strong th:text="${i.title()}">Visit</strong>
-              <th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(i.aiGenerated())})}"></th:block>
+              <span class="badge text-bg-light border" th:if="${i.itemKind() == 'TRANSFER'}">Transfer, rough planning figure</span>
+              <span class="badge text-bg-light border" th:if="${i.itemKind() == 'EVENT'}">Event</span>
+              <th:block th:replace="~{fragments/ai-label :: item(${ai.showItemNote(i.aiGenerated(), i.verification())})}"></th:block>
+              <th:block th:replace="~{fragments/ai-label :: place(${i.verification()})}"></th:block>
             </div>
             <p class="small mb-1" th:if="${i.description() != null}" th:text="${i.description()}">Description</p>
+            <div class="small text-body-secondary" th:if="${i.eventSource() != null and links.source(i.eventSource(), false) != null}">
+              Organiser's page: <th:block th:replace="~{fragments/link :: ext(${links.source(i.eventSource(), false)})}"></th:block>
+            </div>
             <div class="small text-body-secondary" th:if="${i.place() != null}">
               <i class="bi bi-geo-alt" aria-hidden="true"></i>
               <span th:text="${i.place().name()}">Place</span>
@@ -61,6 +77,7 @@
               <span th:if="${i.transportToNext().note() != null}" th:text="'- ' + ${i.transportToNext().note()}">note</span>
               <th:block th:replace="~{fragments/link :: ext(${links.view(i.transportToNext().directionsLink())})}"></th:block>
             </div>
+            </th:block>
           </li>
         </ul>
 
@@ -69,7 +86,8 @@
           <ul class="small mb-0">
             <li th:each="r : ${fmt.restaurantsFor(plan, d.restaurantIds())}">
               <strong th:text="${r.name()}">Restaurant</strong>
-              <th:block th:replace="~{fragments/ai-label :: item(${ai.isAi(r)})}"></th:block>
+              <th:block th:replace="~{fragments/ai-label :: item(${ai.showItemNote(r)})}"></th:block>
+              <th:block th:replace="~{fragments/ai-label :: place(${r.verification()})}"></th:block>
               <span th:if="${r.cuisine() != null}" th:text="'(' + ${r.cuisine()} + ')'">cuisine</span>
               <span th:if="${fmt.notEmpty(r.dietTags())}" th:text="'- ' + ${fmt.join(r.dietTags())}">diet</span>
               <th:block th:replace="~{fragments/link :: ext(${links.view(r.mapLink())})}"></th:block>
@@ -83,6 +101,7 @@
       <h3 class="h6 section-title"><i class="bi bi-train-front" aria-hidden="true"></i>Getting around</h3>
       <ul><li th:each="t : ${it.localTransportTips()}" th:text="${t}">Tip</li></ul>
     </div>
+    <th:block th:replace="~{fragments/ai-label :: osm-attribution(${ai.osmItinerary(it)})}"></th:block>
     <p class="small text-body-secondary ta-attribution" th:if="${it.attribution() != null}" th:text="${it.attribution()}">Contains data from Google Maps</p>
   </th:block>
 </div>

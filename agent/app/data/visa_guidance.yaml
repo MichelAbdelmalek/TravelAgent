@@ -30,7 +30,7 @@ tips:
   - id: g.refundable
     trigger: always
     text: Use reservations or refundable bookings until the visa is issued. Do not buy non-refundable tickets first.
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Provider FAQ to confirm"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: OPTIONAL
@@ -58,14 +58,14 @@ tips:
   - id: g.minors
     trigger: minor
     text: For travellers under 18, prepare both parents' consent and IDs, the birth certificate, and the form signed by a parent or guardian.
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Minors"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: OPTIONAL
   - id: g.translation
     trigger: always
     text: Documents not in an accepted language may need a certified translation. Civil-status documents may need legalisation or an apostille. Check which apply.
-    sources: [{url: "https://france-visas.gouv.fr/", ref: "Document list"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: VERIFY
@@ -79,7 +79,7 @@ tips:
   - id: g.official_only
     trigger: always
     text: Apply only on the official portal or through the authorised provider it names. Never pay unofficial sites for appointments or forms.
-    sources: [{url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}]
+    sources: [{url: "https://home-affairs.ec.europa.eu/policies/schengen/visa-policy/applying-schengen-visa_en", ref: "General guidance (draft, to confirm)"}]
     last_checked: null
     confidence: LOW
     status_default: OPTIONAL

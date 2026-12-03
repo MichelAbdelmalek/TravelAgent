@@ -1,6 +1,6 @@
 # Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
 # One key per line: scripts/probe_visa_sources.py --update-hashes edits content_hash / hash_checked lines in place.
-# fetch: true only after the V3 probe read the page. Provider pages (VFS, TLScontact, BLS) are link-only: fetch false, always.
+# fetch: true only after the V3 probe read the page. The 2026-12-02 DE and NL entries were read by hand and stay fetch: false until an extraction profile is validated. Provider pages (VFS, TLScontact, BLS) are link-only: fetch false, always.
 # content_hash = sha256 of the extractor's normalised block (app/tools/visa_extract.block_hash); null until a page is hashed.
 schema: 1
 sources:
@@ -14,7 +14,7 @@ sources:
     lang: en
     fetch: true
     content_hash: ba887333382ab530de8c49d2fe76346f82b3629187c58dd590dc5bf8bb0475f8
-    hash_checked: 2026-12-01
+    hash_checked: 2026-12-02
     last_checked: 2026-12-01
     checked_by: agent_curation
     confidence: HIGH
@@ -29,7 +29,7 @@ sources:
     lang: en
     fetch: true
     content_hash: 4836d064821717a2285410432a13845505111dfa90c79ca8d7bb856f02756bf8
-    hash_checked: 2026-12-01
+    hash_checked: 2026-12-02
     last_checked: 2026-12-01
     checked_by: agent_curation
     confidence: HIGH
@@ -44,7 +44,7 @@ sources:
     lang: fr
     fetch: true
     content_hash: 34030ea8e090431157412518564bcca10534b785bcf5dab823603f352ada0a8c
-    hash_checked: 2026-12-01
+    hash_checked: 2026-12-02
     last_checked: 2026-12-01
     checked_by: agent_curation
     confidence: MEDIUM
@@ -140,6 +140,124 @@ sources:
     url: https://visa.vfsglobal.com/lbn/en/fra
     title: "VFS Global: France visa from Lebanon (provider, link only)"
     pair: {destination: FR, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: src.de.lb_tourism
+    url: https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734
+    title: "German Embassy Beirut: Merkblatt Schengen visa, tourism (residents of Lebanon)"
+    pair: {destination: DE, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: '(?i)^allgemeine unterlagen'
+    container: list_after_heading
+    lang: de
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.de.lb_visit
+    url: https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548728-2548728
+    title: "German Embassy Beirut: Merkblatt Schengen visa, visit (residents of Lebanon)"
+    pair: {destination: DE, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: '(?i)^allgemeine unterlagen'
+    container: list_after_heading
+    lang: de
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.nl.lb_apply
+    url: https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon
+    title: "Netherlands Worldwide: apply for a Schengen visa in Lebanon"
+    pair: {destination: NL, residence: 'LB'}
+    kind: PROCESSING
+    anchor: '(?i)^apply'
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.nl.lb_appointment
+    url: https://www.netherlandsworldwide.nl/making-appointment/lebanon
+    title: "Netherlands Worldwide: making an appointment in Lebanon"
+    pair: {destination: NL, residence: 'LB'}
+    kind: notices
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: OPTIONAL
+  - id: src.nl.checklist_tourism
+    url: https://www.netherlandsworldwide.nl/visa-the-netherlands/checklist-schengen-visa-tourism
+    title: "Netherlands Worldwide: checklist Schengen visa for tourism (general)"
+    pair: {destination: NL, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: '(?i)^(documents|you will need)'
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.nl.lb_fees
+    url: https://www.netherlandsworldwide.nl/consular-fees/lebanon
+    title: "Netherlands Worldwide: consular fees, Lebanon"
+    pair: {destination: NL, residence: 'LB'}
+    kind: FEES
+    anchor: '(?i)fee'
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: 2026-12-02
+    checked_by: agent_curation
+    confidence: MEDIUM
+    status_default: REQUIRED
+  - id: src.lb.vfs_de
+    url: https://www.vfsglobal.com/germany/lebanon
+    title: "VFS Global: Germany visa from Lebanon (provider, link only)"
+    pair: {destination: DE, residence: 'LB'}
+    kind: DOC_LIST
+    anchor: ''
+    container: list_after_heading
+    lang: en
+    fetch: false
+    content_hash: null
+    hash_checked: null
+    last_checked: null
+    confidence: LOW
+    status_default: VERIFY
+  - id: src.lb.vfs_nl
+    url: https://visa.vfsglobal.com/lbn/en/nld
+    title: "VFS Global: Netherlands visa from Lebanon (provider, link only)"
+    pair: {destination: NL, residence: 'LB'}
     kind: DOC_LIST
     anchor: ''
     container: list_after_heading

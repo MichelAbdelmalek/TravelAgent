@@ -91,6 +91,15 @@ def host_matches(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
+def official_sites_by_role(dest: str, official: OfficialDomains) -> list[str]:
+    """A10.1. The destination's government domains, the official application portal's host first, then the rest in
+    sorted order. Only hosts from `by_country[dest]`; a missing portal means plain sorted order."""
+    domains = sorted(official.by_country.get(dest.upper(), ()))
+    portal_host = host_of(official.portals.get(dest.upper(), "") or "")
+    first = [d for d in domains if portal_host and host_matches(portal_host, d)][:1]
+    return [*first, *[d for d in domains if d not in first]]
+
+
 # ----------------------------------------------------------------------------- classification
 
 
@@ -104,6 +113,14 @@ class OfficialDomains:
     schengen_members: frozenset[str] = frozenset()
     portals: dict[str, str] = field(default_factory=dict)
     embassy_subdomain_domains: frozenset[str] = frozenset()
+    # Contract 1.4 / A6: hosts fetched only by fixed pipelines with their own allowlist policy. They grant no
+    # trust (classify() keeps them UNKNOWN) and no visa-fetch rights.
+    secondary: frozenset[str] = frozenset()
+    # Review platforms: deep links only, rejected by every fetch path.
+    never_fetch: frozenset[str] = frozenset()
+    # A8.4/A8.8: airline sites and national rail operators are link-only (never fetched, never link-checked).
+    airlines: frozenset[str] = frozenset()
+    rail_operators: dict[str, dict[str, str]] = field(default_factory=dict)  # ISO2 -> {name, domain, url}
 
     @property
     def all_government(self) -> frozenset[str]:
@@ -127,9 +144,16 @@ def load_official_domains() -> OfficialDomains:
         government_global=frozenset(raw.get("government_global", [])),
         by_country={k: frozenset(v) for k, v in raw.get("by_country", {}).items()},
         providers=frozenset(raw.get("providers", [])),
-        commercial=frozenset(raw.get("commercial", [])) | frozenset(raw.get("airlines", [])),
+        commercial=frozenset(raw.get("commercial", [])) | frozenset(raw.get("airlines", []))
+        | frozenset(str(v["domain"]).lower() for v in (raw.get("rail_operators") or {}).values()),
+        airlines=frozenset(str(d).lower() for d in raw.get("airlines", [])),
+        rail_operators={
+            str(k).upper(): {kk: str(vv) for kk, vv in v.items()} for k, v in (raw.get("rail_operators") or {}).items()
+        },
         fetch_extra=frozenset(raw.get("fetch_extra", [])),
         embassy_subdomain_domains=frozenset(raw.get("embassy_subdomain_domains", [])),
+        secondary=frozenset(str(k).lower() for k in (raw.get("secondary_sources") or {})),
+        never_fetch=frozenset(str(d).lower() for d in (raw.get("review_platforms_never_fetch") or [])),
         schengen_members=frozenset(hints.get("schengen_members", [])),
         portals={k: v.get("official_portal", "") for k, v in hints.get("countries", {}).items()},
     )
@@ -160,6 +184,24 @@ def classify(url: str, official: OfficialDomains | None = None) -> Trust:
     if any(host_matches(host, d) for d in official.commercial):
         return Trust.COMMERCIAL
     return Trust.UNKNOWN
+
+
+def is_never_fetch(url_or_host: str, official: OfficialDomains | None = None) -> bool:
+    """True for review platforms (Google Maps, TripAdvisor, Yelp, ...): deep links only, never fetched."""
+    official = official or load_official_domains()
+    host = host_of(url_or_host) if "://" in url_or_host else url_or_host.lower()
+    return any(host_matches(host, d) for d in official.never_fetch)
+
+
+def is_link_check_excluded(url_or_host: str, official: OfficialDomains | None = None) -> bool:
+    """Never contacted by the link checker (A8.4): review platforms, authorized providers, airline sites and rail
+    operators. They stay NOT_CHECKED."""
+    official = official or load_official_domains()
+    if is_never_fetch(url_or_host, official):
+        return True
+    host = host_of(url_or_host) if "://" in url_or_host else url_or_host.lower()
+    rail = {v.get("domain", "").lower() for v in official.rail_operators.values()}
+    return any(host_matches(host, d) for d in (*official.providers, *official.airlines, *rail) if d)
 
 
 def looks_diplomatic(host: str) -> bool:

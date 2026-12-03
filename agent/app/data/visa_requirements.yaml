@@ -1,5 +1,8 @@
 # Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
 #
+# A8 (2026-12-02): AI review (not a person) of GB, US and CA against official pages read that day is recorded in each note; Schengen could not be
+# verified (EUR-Lex gave no text). last_checked stays null and confidence LOW on purpose: every entry is still a DRAFT until a person confirms it.
+#
 # V2, 2026-12-01: ALL entries below are DRAFTS (last_checked null, shown as VERIFY). They are plan seeds. The legal text
 # (EUR-Lex) returned no readable body to the maintainer's automated client, and the gov.uk, travel.state.gov and canada.ca
 # result pages are interactive or were not read. A maintainer with a browser must confirm each pair, set last_checked and
@@ -13,7 +16,7 @@ requirements:
     requirement: VISA_REQUIRED
     visa_type: Schengen C
     max_stay: {days: 90, period_days: 180}
-    note: SEED, to confirm. Lebanese nationals need a Schengen visa for a short stay (listed in Annex I of Regulation (EU) 2018/1806). One shared entry for all Schengen destinations.
+    note: DRAFT, reviewed by AI, not by a person. AI check attempt 2026-12-02 of Annex I of Regulation (EU) 2018/1806 on EUR-Lex returned no readable text (blocked or empty, not bypassed), so this is NOT verified. A person must confirm Lebanon is listed in Annex I.
     sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I"}]
     last_checked: null
     confidence: LOW
@@ -24,8 +27,8 @@ requirements:
     purpose: SHORT_STAY
     requirement: VISA_REQUIRED
     visa_type: Standard Visitor
-    note: SEED, to confirm on the official check-UK-visa result for a Lebanese passport.
-    sources: [{url: "https://www.gov.uk/check-uk-visa", ref: "Result for Lebanon"}]
+    note: DRAFT, reviewed by AI, not by a person. AI check 2026-12-02 of the UK government visitor visa national list (immigration rules, Appendix Visitor) found Lebanon listed, so a visa is needed before travel. A person must confirm.
+    sources: [{url: "https://www.gov.uk/check-uk-visa", ref: "Result for Lebanon"}, {url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-visitor-visa-national-list", ref: "Visa national list, Lebanon listed (read 2026-12-02)"}]
     last_checked: null
     confidence: LOW
     status_default: REQUIRED
@@ -35,8 +38,8 @@ requirements:
     purpose: SHORT_STAY
     requirement: VISA_REQUIRED
     visa_type: B-1/B-2
-    note: SEED, to confirm. Lebanon is not on the Visa Waiver Program country list; confirm against the official list.
-    sources: [{url: "https://travel.state.gov/content/travel/en/us-visas/tourism-visit/visa-waiver-program.html", ref: "VWP countries"}]
+    note: DRAFT, reviewed by AI, not by a person. AI check 2026-12-02 of the DHS Visa Waiver Program page found that Lebanon is not among the listed countries. The US State Department page refused automated access (not bypassed). A person must confirm.
+    sources: [{url: "https://travel.state.gov/content/travel/en/us-visas/tourism-visit/visa-waiver-program.html", ref: "VWP countries"}, {url: "https://www.dhs.gov/visa-waiver-program", ref: "VWP country list, Lebanon not listed (read 2026-12-02)"}]
     last_checked: null
     confidence: LOW
     status_default: REQUIRED
@@ -46,7 +49,7 @@ requirements:
     purpose: SHORT_STAY
     requirement: VISA_REQUIRED
     visa_type: Visitor visa
-    note: SEED, to confirm on the official entry requirements by country page.
+    note: DRAFT, reviewed by AI, not by a person. AI check 2026-12-02 of the Canada visit entry requirements by country page found that Lebanon is on the visitor-visa list and not on an eTA list. A person must confirm.
     sources: [{url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada/entry-requirements-country.html", ref: "Lebanon"}]
     last_checked: null
     confidence: LOW

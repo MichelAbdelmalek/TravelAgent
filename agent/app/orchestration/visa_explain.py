@@ -4,24 +4,26 @@ The model only turns server-built facts into 3 to 5 plain sentences. It never se
 fetched page or free text from the user. Its output is accepted only if ALL of these hold, otherwise the rule-based
 text (built by `visa_checklist.document_pack_summary`) stays and the INFO warning VISA_EXPLAIN_RULE_BASED is added:
 
-1. no URL or domain in the raw text, and `clean_llm_text` leaves at least 20 characters;
+0. no internal document id: a sent id is replaced by its name, any other id-shaped token rejects (A12.1);
+1. no URL or domain in the text, and `clean_llm_text` leaves at least 20 characters;
 2. every number appears in the facts (`numbers_grounded`);
 3. no new requirement: no document or requirement term (EN and FR, from the catalogue aliases plus a list of
    requirement words) that is absent from the document names of the facts;
 4. no promise wording (guarantee, 100%, will be approved, chances of approval, bribe, ... and French forms);
-5. `priority_ids` is cut to the ids that were sent (at most 5; unknown ids are dropped).
+5. date roles: no written-month date, and a date is not described with a word that gives it another role (A9.10b);
+6. `priority_ids` is cut to the ids that were sent (at most 5; unknown ids are dropped).
 """
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.agents.base import _load_prompt
 from app.agents.runtime import extract_json
-from app.models.common import ContentOrigin, DocGroup, DocStatus
+from app.models.common import ContentOrigin, DocGroup, DocStatus, TimelineKind
 from app.models.request import PlanRequest
 from app.models.sections import RequiredDocument, VisaSection
 from app.orchestration.synthesizer import _DOMAIN_RE, _URL_RE, clean_llm_text, numbers_grounded
@@ -52,12 +54,50 @@ _BANDS = (("under_6", 0, 5), ("age_6_11", 6, 11), ("age_12_17", 12, 17), ("age_1
 _FIRM = {DocStatus.REQUIRED: 0, DocStatus.LIKELY: 1, DocStatus.OPTIONAL: 2, DocStatus.VERIFY: 3}
 
 
+# A9.10a: the key says what the date means (a recommendation is not an opening date)
+_DATE_KEYS = {
+    TimelineKind.EARLIEST: "earliest_application_date",
+    TimelineKind.BOOK_APPOINTMENT: "recommended_book_appointment_by",
+    TimelineKind.LATEST: "latest_application_date",
+    TimelineKind.TRAVEL: "travel_start_date",
+}
+_MONTHS = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
+_WRITTEN_DATE_RE = re.compile(
+    rf"(?i)\b\d{{1,2}}\s+{_MONTHS}\s+\d{{4}}\b|\b{_MONTHS}\s+\d{{1,2}},?\s+\d{{4}}\b"
+)
+_ISO_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_BAD_BEFORE = {
+    "recommended_book_appointment_by": re.compile(r"(?i)\b(from|after|opens?|opening|bookable|available|earliest|starting|start)\b"),
+    "earliest_application_date": re.compile(r"(?i)\b(by|before|deadline|latest|until|no later)\b"),
+    "latest_application_date": re.compile(r"(?i)\b(from|after|opens?|earliest|starting)\b"),
+}
+
+
+def date_roles_ok(text: str, payload: dict[str, Any]) -> bool:
+    """A9.10b. No written-month dates; an ISO date with exactly one role may not follow a word that gives it another."""
+    if _WRITTEN_DATE_RE.search(text):
+        return False
+    roles: dict[str, list[str]] = {}
+    for key, value in (payload.get("dates") or {}).items():
+        roles.setdefault(str(value), []).append(key)
+    for m in _ISO_RE.finditer(text):
+        keys = roles.get(m.group(0), [])
+        if len(keys) != 1 or keys[0] not in _BAD_BEFORE:
+            continue
+        sentence_start = max(text.rfind(c, 0, m.start()) for c in ".!?;\n") + 1
+        before = " ".join(text[sentence_start : m.start()].split()[-8:])
+        if _BAD_BEFORE[keys[0]].search(before):
+            return False
+    return True
+
+
 @dataclass(frozen=True)
 class ExplainFacts:
     payload: dict[str, Any]
     json_text: str
     doc_ids: frozenset[str]
     names_text: str  # folded document names and visa type: the only document vocabulary the text may use
+    id_names: dict[str, str] = field(default_factory=dict)  # sent document id -> its document name (A7.8-4)
 
 
 @dataclass(frozen=True)
@@ -108,12 +148,13 @@ def explain_facts(section: VisaSection, req: PlanRequest, warning_codes: list[st
         "document_count": len(docs),
         "status_counts": status_counts,
         "documents": [[d.id, d.name[:45], d.status.value if d.status else "VERIFY"] for d in docs],  # [id, name, status]
-        "dates": {t.kind.value.lower(): t.date.isoformat() for t in section.timeline},
+        "dates": {_DATE_KEYS[t.kind]: t.date.isoformat() for t in section.timeline if t.kind in _DATE_KEYS},
+        "book_by_passed": any(t.kind is TimelineKind.BOOK_APPOINTMENT and t.overdue for t in section.timeline),
         "warnings": sorted(set(warning_codes))[:6],
     }
     text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     names = fold(" ".join([d.name for d in docs] + vtypes))
-    return ExplainFacts(payload, text, frozenset(d.id for d in docs if d.id), names)
+    return ExplainFacts(payload, text, frozenset(d.id for d in docs if d.id), names, {d.id: d.name for d in docs if d.id})
 
 
 def build_prompt(req: PlanRequest, facts: ExplainFacts, today: str) -> tuple[str, str]:
@@ -137,22 +178,93 @@ def _has(term: str, text: str) -> bool:
     return re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", text) is not None
 
 
-def validate(raw: str, facts: ExplainFacts, kb: VisaKb | None | Any = "auto") -> ExplainResult:
+_ID_RE = re.compile(r"(?i)(?<![A-Za-z0-9_.])[a-z]{2,}\.[a-z0-9_]{2,}(?![A-Za-z0-9_])")
+
+
+def _id_table(facts: ExplainFacts) -> dict[str, str]:
+    table: dict[str, str] = {}
+    for doc_id, name in facts.id_names.items():
+        low = doc_id.lower()
+        table[low] = name
+        table[low.replace("_", "")] = name
+    return table
+
+
+def _collapse_echo(text: str, name: str) -> str:
+    """"application form (Schengen visa application form (Germany))" -> the name once. Pure. The words before the
+    parenthesis must be a suffix of the name (or of its core without the country), otherwise the text is unchanged."""
+    core = re.sub(r"\s*\([^)]*\)\s*$", "", name)
+    fcore, fname = fold(core), fold(name)
+    pat = re.compile(r"\(\s*" + re.escape(name) + r"\s*\)")
+    out = text
+    pos = 0
+    while True:
+        m = pat.search(out, pos)
+        if m is None:
+            return out
+        prefix = out[: m.start()].rstrip()
+        words = prefix.split()
+        done = False
+        for j in range(min(6, len(words)), 0, -1):
+            tail = " ".join(words[-j:])
+            ft = fold(tail)
+            if len(ft) >= 4 and (fcore.endswith(ft) or fname.endswith(ft)):
+                if prefix.endswith(tail):
+                    start = len(prefix) - len(tail)
+                    out = out[:start] + name + out[m.end():]
+                    pos = start + len(name)
+                    done = True
+                break
+        if not done:
+            pos = m.end()
+
+
+def _replace_doc_ids(text: str, facts: ExplainFacts) -> str | None:
+    """An internal document id ("schengen.passport", "de.form") must never reach the user: a sent id becomes its
+    document name (also in the form the text cleaner leaves, without underscores); any other id-shaped token rejects
+    the text. A name followed by its own id is not doubled."""
+    table = _id_table(facts)
+    bad = False
+
+    def sub(m: re.Match[str]) -> str:
+        nonlocal bad
+        name = table.get(m.group(0).lower())
+        if name is None:
+            bad = True
+            return m.group(0)
+        return name
+
+    out = _ID_RE.sub(sub, text)
+    if bad:
+        return None
+    for name in dict.fromkeys(facts.id_names.values()):
+        out = _collapse_echo(out, name)
+    return out
+
+
+def validate(raw: str, facts: ExplainFacts, kb: VisaKb | None | Any = "auto", *, keep_cjk: bool = False) -> ExplainResult:
     """Accept the model reply only if every check of A3.5 passes."""
     data = extract_json(raw)
     if not isinstance(data, dict):
         return ExplainResult(False, "NOT_JSON")
     text_raw = str(data.get("summary") or "")
-    if _URL_RE.search(text_raw) or _DOMAIN_RE.search(text_raw):
+    replaced = _replace_doc_ids(text_raw, facts)
+    if replaced is None:  # an unknown id-shaped token; a real URL or domain keeps its own reason
+        return ExplainResult(False, "URL" if _URL_RE.search(text_raw) or _DOMAIN_RE.search(text_raw) else "DOC_ID")
+    if _URL_RE.search(replaced) or _DOMAIN_RE.search(replaced):
         return ExplainResult(False, "URL")
-    clean = clean_llm_text(text_raw, MAX_SUMMARY_CHARS)
+    clean = clean_llm_text(replaced, MAX_SUMMARY_CHARS, keep_cjk=keep_cjk)
     if len(clean) < _MIN_CHARS:
         return ExplainResult(False, "TOO_SHORT")
+    if _ID_RE.search(clean):
+        return ExplainResult(False, "DOC_ID")
     folded = fold(clean)
     if _DENY_RE.search(folded) or re.search(r"100\s?%", clean):
         return ExplainResult(False, "PROMISE_WORDING")
-    if not numbers_grounded(clean, facts.json_text):
+    if not numbers_grounded(clean, facts.json_text + " " + " ".join(facts.id_names.values())):
         return ExplainResult(False, "UNGROUNDED_NUMBER")
+    if not date_roles_ok(clean, facts.payload):
+        return ExplainResult(False, "DATE_ROLE")
     kb_ = get_kb() if kb == "auto" else kb
     for term in _catalogue_terms(kb_):
         if _has(term, folded) and not _has(term, facts.names_text):

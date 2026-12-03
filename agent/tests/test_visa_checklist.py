@@ -75,9 +75,9 @@ def test_lb_to_fr_with_kb_fills_the_section():
     assert kinds == [TimelineKind.EARLIEST, TimelineKind.BOOK_APPOINTMENT, TimelineKind.LATEST, TimelineKind.TRAVEL]
     d = {i.kind: i.date for i in s.timeline}
     assert d[TimelineKind.TRAVEL] == dt.date(2027, 5, 1) and d[TimelineKind.LATEST] == dt.date(2027, 4, 16)
-    assert d[TimelineKind.EARLIEST] == dt.date(2026, 11, 1) and d[TimelineKind.BOOK_APPOINTMENT] == dt.date(2027, 3, 2)
+    assert d[TimelineKind.EARLIEST] == dt.date(2026, 11, 1) and d[TimelineKind.BOOK_APPOINTMENT] == dt.date(2027, 2, 17)
     assert "planning margin" in next(i for i in s.timeline if i.kind is TimelineKind.BOOK_APPOINTMENT).label
-    assert s.processing_time is not None and s.processing_time.typical_days_max == 15 and s.processing_time.apply_latest_days_before == 15
+    assert s.processing_time is not None and s.processing_time.typical_days_min == 15 and s.processing_time.typical_days_max == 45 and s.processing_time.apply_latest_days_before == 15
     # clean template step titles (never search titles), in order, with kinds
     titles = [st.title for st in s.steps]
     assert titles[0] == "Check that you need a visa" and len(s.steps) == 7
@@ -118,7 +118,7 @@ def test_unknown_entry_type_lists_the_consular_documents_capped_at_verify():
     t = s.per_traveler[0]
     assert t.requirement is Requirement.UNKNOWN and t.checklist_kind is ChecklistKind.UNKNOWN
     assert "If a visa is required, prepare the following" in (t.notes or "")
-    assert "Not found, verify at the official source" in (t.notes or "")
+    assert "Entry rule not confirmed, check the official source" in (t.notes or "")
     assert s.documents and {d.status for d in s.documents} == {DocStatus.VERIFY}
     assert "ENTRY_DATA_UNAVAILABLE" in codes(w)  # dataset absent: degrade, never fail
     assert "could not confirm" in s.summary.lower()
@@ -177,10 +177,13 @@ def test_live_page_confirms_matched_documents_and_lists_the_rest():
     assert s.extra_official_items[0].fact.origin is FactOrigin.FETCHED
 
 
-def test_live_confirmation_never_lifts_the_unknown_cap():
+def test_unknown_cap_caps_only_items_without_a_live_match():
+    """A6.3a: a live official match is not overridden by the cap; every other item stays VERIFY."""
     research = VisaResearchResult(sources=[live_source("src.fr.france_visas", "https://france-visas.gouv.fr/", LiveStatus.OK_UNCHANGED, items=["Passeport valide"])])
     s, _ = build(make_req(nats=("BR",)), research=research)
-    assert {d.status for d in s.documents} == {DocStatus.VERIFY}
+    live = [d for d in s.documents if d.fact.origin is FactOrigin.FETCHED]
+    assert live and all(d.status is not DocStatus.VERIFY for d in live)
+    assert {d.status for d in s.documents if d.fact.origin is not FactOrigin.FETCHED} == {DocStatus.VERIFY}
 
 
 def test_dataset_entry_type_never_raises_a_document_and_is_labelled_indicative():
@@ -316,11 +319,31 @@ def test_other_entry_kinds_have_no_invented_checklist():
 
 def test_stub_destinations_cap_everything_at_verify_and_say_so():
     kb = kb_with_fresh_requirement()
-    s, _ = build(make_req(dest="DE"), kb=kb)
+    s, _ = build(make_req(dest="IT"), kb=kb)
     assert s.documents and {d.status for d in s.documents} == {DocStatus.VERIFY}
     assert "not curated yet" in (s.per_traveler[0].notes or "")
     gb, _ = build(make_req(dest="GB"), kb=kb_with_fresh_requirement(dest="GB"))
     assert gb.documents == [] and gb.fees == []  # a link-only stub holds no document list
+
+
+def test_embassy_lists_for_lebanon_apply_only_to_residents_of_lebanon():
+    kb = real_kb()
+    schengen = frozenset({"FR", "DE", "NL", "IT"})
+    for dest, doc in (("DE", "de.insurance"), ("NL", "nl.insurance")):
+        lb = vc.resolve_rules(kb, dest, schengen, residence="LB")
+        assert lb is not None and not lb.stub and doc in lb.doc_ids and "schengen.insurance" not in lb.doc_ids
+        other = vc.resolve_rules(kb, dest, schengen, residence="EG")
+        assert other is not None and other.stub and doc not in other.doc_ids
+        assert vc.resolve_rules(kb, dest, schengen) is not None and vc.resolve_rules(kb, dest, schengen).stub
+
+
+def test_de_nl_lebanon_documents_are_dated_medium_and_carry_provenance():
+    kb = real_kb()
+    for e in kb.collection("documents"):
+        if e.id.startswith(("de.", "nl.")):
+            assert e.last_checked == dt.date(2026, 12, 2) and e.confidence.value == "MEDIUM", e.id
+            assert e.data["retrieved"] == dt.date(2026, 12, 2) and e.data["source_version"], e.id
+            assert all(("diplo.de" in x.url or "netherlandsworldwide.nl" in x.url) for x in e.sources), e.id
 
 
 # ------------------------------------------------------------------ funds and budget
@@ -467,3 +490,19 @@ def test_agentic_finalize_merges_the_kb_and_caps_model_claims():
     assert out.timeline and out.tips and out.kb_version and out.documents[0].id  # KB output merged
     assert out.confidence is Confidence.LOW  # the KB could not decide; the model claim is not trusted
     assert agent._kb_warnings is not None
+
+
+def test_demonym_lebanese():
+    s, _ = build(make_req(nats=("LB",), dest="FR"))
+    assert "Holders of a Lebanese passport" in s.summary and "Lebanon passport" not in s.summary
+    s2, _ = build(make_req(nats=("EG",), dest="FR"))
+    assert "Lebanese" not in s2.summary
+
+
+def test_unknown_requirement_note_wording():
+    s, _ = build(make_req(dest="IT", nats=("EG",)), kb=real_kb())
+    t = s.per_traveler[0]
+    assert t.requirement is Requirement.UNKNOWN
+    note = t.notes or ""
+    assert "Entry rule not confirmed: these items apply only if a visa is required" in note and "not curated yet" not in note
+    # a known requirement on a stub destination keeps the curated-missing wording (test_stub_destinations...)

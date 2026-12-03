@@ -1,5 +1,6 @@
 package com.travelagent.web.view;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -91,6 +92,27 @@ class UiSnapshotTest extends AbstractWebTest {
                 b.putArray("not_estimated");
             }
             return AgentJson.lenient().treeToValue(root, PlanResult.class);
+        }
+    }
+
+    @Test
+    void verifiedPlaceEvidenceLinkHasNoWarningBadge() throws Exception {
+        String full = plan(fixture("plan-result-v14.json"), false);
+        int a = full.indexOf("id=\"tab-itinerary\"");
+        int b = full.indexOf("id=\"tab-budget\"");
+        assertTrue(a > 0 && b > a);
+        String html = full.substring(a, b); // the itinerary and food tabs
+        int from = 0;
+        int seen = 0;
+        while ((from = html.indexOf("place-verified", from)) >= 0) {
+            int end = html.indexOf("</li>", from);
+            assertFalse(html.substring(from, end).contains("text-bg-warning"), "OSM evidence must not look like a warning");
+            from = end;
+            seen++;
+        }
+        assertTrue(seen >= 1);
+        if (full.contains("passportindex.org")) { // the checker keeps its non-official badge
+            assertTrue(full.contains("Not an official site"));
         }
     }
 

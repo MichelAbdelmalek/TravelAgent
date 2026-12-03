@@ -205,7 +205,7 @@ async def test_web_search_failure_is_graceful(toolkit):
 
 # ----------------------------------------------------------------- fetch_raw + allowlist policy (flight research)
 
-ALLOW = FetchPolicy("allowlist", frozenset({"airline.example", "en.wikipedia.org"}))
+ALLOW = FetchPolicy("allowlist", frozenset({"airline.example", "partner-airline.example"}))
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1/", "http://10.1.2.3/", "http://[::1]/", "http://ollama:11434/api/tags", "http://searxng:8080/", "http://localhost/", "file:///etc/passwd", "http://user:pw@airline.example/"])
@@ -238,7 +238,7 @@ async def test_fetch_raw_redirect_to_169_254_literal_blocked(toolkit, resolver):
 
 async def test_allowlist_rejects_other_hosts(toolkit, resolver):
     for url in ("https://www.booking.com/", "https://evil.example.com/", "https://airline.example.evil.io/", "https://notairline.example/", "https://www.google.com/travel/flights"):
-        with respx.mock, pytest.raises(netguard.BlockedURL, match="not on the allowlist"):
+        with respx.mock, pytest.raises(netguard.BlockedURL, match="domain not allowed"):
             await toolkit.fetch_raw(url, ALLOW)
 
 
@@ -256,12 +256,12 @@ async def test_allowlist_enforced_on_every_redirect_hop(toolkit, resolver):
 
 @respx.mock
 async def test_allowlist_follows_redirect_within_allowlist_and_sends_honest_ua(toolkit, resolver):
-    route = respx.get(f"https://{PUBLIC_IP}/a").respond(301, headers={"location": "https://en.wikipedia.org/b"})
+    route = respx.get(f"https://{PUBLIC_IP}/a").respond(301, headers={"location": "https://www.partner-airline.example/b"})
     respx.get(f"https://{PUBLIC_IP}/b").respond(200, content=HTML, headers={"content-type": "text/html"})
     from app.tools.web import FLIGHT_RESEARCH_USER_AGENT
 
     r = await toolkit.fetch_raw("https://www.airline.example/a", ALLOW, headers={"User-Agent": FLIGHT_RESEARCH_USER_AGENT})
-    assert r.status == 200 and r.url == "https://en.wikipedia.org/b" and r.body == HTML
+    assert r.status == 200 and r.url == "https://www.partner-airline.example/b" and r.body == HTML
     ua = route.calls[0].request.headers["user-agent"]
     assert ua == "TravelAgentBot/1.0 (+self-hosted trip planner)" and "@" not in ua and "Mozilla" not in ua
 
@@ -288,9 +288,30 @@ async def test_airline_domains_rejected_under_visa_official_policy_via_fetch_raw
             await toolkit.fetch_raw(url, FetchPolicy("official"))
 
 
-async def test_flight_allowlist_has_airlines_and_wikipedia_but_no_ota():
+async def test_flight_allowlist_has_airlines_but_no_ota_and_no_wikipedia():
     from app.tools.flight_research import NEVER_FETCH, build_flight_allowlist
 
     allow = build_flight_allowlist()
-    assert "en.wikipedia.org" in allow and "emirates.com" in allow
+    assert "emirates.com" in allow
+    assert not any("wikipedia" in a or "wikivoyage" in a for a in allow)
     assert not any(a == n or a.endswith("." + n) for a in allow for n in NEVER_FETCH)
+
+
+@respx.mock
+async def test_search_results_server_cap(toolkit, settings):
+    """A12.3b: the server-only read cap lets search_results read 20 of the same response; the LLM tool schema stays at 10."""
+    from pydantic import ValidationError
+
+    from app.tools.web import SEARCH_RESULTS_SERVER_MAX, WebSearchIn
+
+    items = [{"url": f"https://site{k}.example/x", "title": f"T{k}", "content": "c"} for k in range(25)]
+    route = respx.get(f"{settings.searxng_url.rstrip('/')}/search").respond(200, json={"results": items})
+    got = await toolkit.search_results("q x", max_results=20)
+    assert got is not None and len(got) == 20 and route.call_count == 1
+    assert len(await toolkit.search_results("q x", max_results=8) or []) == 8
+    with pytest.raises(ValueError):
+        await toolkit.search_results("q x", max_results=SEARCH_RESULTS_SERVER_MAX + 1)
+    with pytest.raises(ValueError):
+        await toolkit.search_results("q x", max_results=0)
+    with pytest.raises(ValidationError):
+        WebSearchIn(query="q x", max_results=11)

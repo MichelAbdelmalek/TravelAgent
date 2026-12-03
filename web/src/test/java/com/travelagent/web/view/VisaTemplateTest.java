@@ -100,6 +100,18 @@ class VisaTemplateTest extends AbstractWebTest {
     // ------------------------------------------------------------------ rich 1.3 example
 
     @Test
+    void automaticCheckReasonShowsOneMutedLineAndNothingWithoutAReason() throws Exception {
+        PlanResult plan = fixture("plan-result-v18.json");
+        String tab = visaTab(render(plan, "10.60.0.41"));
+        assertTrue(tab.contains("Automatic check: page did not state the rule"), tab);
+        assertEquals(1, tab.split("Automatic check:", -1).length - 1, "one line only");
+        // the 1.7 example has no reason: no line
+        assertFalse(visaTab(render(fixture("plan-result-v17.json"), "10.60.0.42")).contains("Automatic check:"));
+        // print view follows
+        assertTrue(renderPrint(plan, "10.60.0.43").contains("Automatic check: page did not state the rule"));
+    }
+
+    @Test
     void richExampleShowsEveryBlock() throws Exception {
         String tab = visaTab(render(shared("plan-result.json"), "10.60.0.1"));
 
@@ -223,8 +235,8 @@ class VisaTemplateTest extends AbstractWebTest {
         ((ObjectNode) root.get("visa").get("per_traveler").get(1)).putNull("max_stay_days");
         ((ObjectNode) root.get("visa").get("per_traveler").get(1)).set("by_nationality", AgentJson.lenient().createArrayNode());
         String row = entryRow(visaTab(render(fromTree(root), "10.60.0.5")), "t2");
-        assertTrue(row.contains("Not determined"));
-        assertTrue(row.contains("Not determined, verify at the official source"));
+        assertFalse(row.contains("Not determined"));
+        assertTrue(row.contains("We could not confirm the entry rule for"), row);
         assertFalse(row.contains("Visa free"));
     }
 
@@ -317,8 +329,8 @@ class VisaTemplateTest extends AbstractWebTest {
     void oldDocumentsWithoutStatusFallBackToRequiredOrOptional() throws Exception {
         String tab = visaTab(render(resource("plan-result.json"), "10.62.0.1"));
         assertTrue(tab.contains("doc-status-required") || tab.contains("doc-status-optional"));
-        assertTrue(tab.contains("No source recorded"), "old items without a fact say so");
-        assertTrue(tab.contains("unverified, check the source"));
+        assertFalse(tab.contains("No source recorded"));
+        assertFalse(tab.contains("unverified, check the source"), "no fact means no per-item unverified claim");
     }
 
     @Test
@@ -392,9 +404,9 @@ class VisaTemplateTest extends AbstractWebTest {
         assertEquals("eVisa or eTA", VisaView.classify("ETA_REQUIRED").label());
         assertEquals("Embassy visa", VisaView.classify("VISA_REQUIRED").label());
         assertEquals("No admission", VisaView.classify("NO_ADMISSION").label());
-        assertEquals("Not determined", VisaView.classify("UNKNOWN").label());
-        assertEquals("Not determined", VisaView.classify(null).label());
-        assertEquals("Not determined", VisaView.classify("<script>").label());
+        assertEquals("Not confirmed", VisaView.classify("UNKNOWN").label());
+        assertEquals("Not confirmed", VisaView.classify(null).label());
+        assertEquals("Not confirmed", VisaView.classify("<script>").label());
     }
 
     @Test
@@ -438,5 +450,179 @@ class VisaTemplateTest extends AbstractWebTest {
         f.put("status", "MEETS");
         var again = VisaView.of(fromTree(root), Map.of(), null, helper, fmt).funds();
         assertEquals("Verify with the official source", again.statusLabel(), "MEETS without a sourced reference stays verify");
+    }
+
+    // ------------------------------------------------------------------ contract 1.4 labels
+
+    /** Visible text only: tags removed and whitespace collapsed. */
+    private static String text(String html) {
+        return html.replaceAll("(?s)<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([,.:])", "$1");
+    }
+
+    private static String docRow(String tab, String name) {
+        int a = tab.indexOf(name);
+        assertTrue(a > 0, name + " not found");
+        int b = tab.indexOf("</li>", a);
+        return tab.substring(a, b);
+    }
+
+    @Test
+    void factLabelsPerOrigin() throws Exception {
+        String tab = visaTab(render(resource("plan-result-v14.json"), "10.80.0.1"));
+        String fetched = docRow(tab, "Fetched item");
+        assertFalse(fetched.contains("fact-origin"), "FETCHED has no per-item badge");
+        assertTrue(fetched.contains("Checked today"), fetched);
+
+        String curated = docRow(tab, "Travel medical insurance");
+        assertFalse(curated.contains("fact-origin"), "fresh CURATED has no badge");
+        assertTrue(curated.contains("From our reviewed list, checked 10 Nov 2026"), curated);
+        assertFalse(curated.contains("fact-unverified"));
+
+        String ro = docRow(tab, "Researched official item");
+        assertTrue(ro.contains("Found on official page 2 Dec 2026"), ro);
+        assertFalse(ro.contains(">Official<"), "RESEARCHED never gets the green Official badge");
+        assertFalse(ro.contains("fact-unverified"), ro);
+        assertFalse(ro.contains("fact-draft"));
+
+        String rs = docRow(tab, "Researched secondary item");
+        assertTrue(rs.contains("Researched (unverified)"), rs);
+        assertTrue(rs.contains("Not an official site"), rs);
+
+        String search = docRow(tab, "Search item");
+        assertTrue(search.contains("Found by web search on 2 Dec 2026"), search);
+        assertFalse(search.contains("Web search, verify"));
+
+        String draft = docRow(tab, "Draft curated item");
+        assertTrue(draft.contains("Draft, awaiting review"), draft);
+        assertFalse(draft.contains("fact-unverified"));
+
+        String researchedDraft = docRow(tab, "Bank statements");
+        assertTrue(researchedDraft.contains("Found on official page 2 Dec 2026"), researchedDraft);
+        assertTrue(researchedDraft.contains("Draft, awaiting review"), researchedDraft);
+        assertFalse(tab.contains("No source recorded"));
+    }
+
+    @Test
+    void unknownEntryTypeGetsTheFriendlyTextWithThePortalLink() throws Exception {
+        String tab = visaTab(render(resource("plan-result-v14.json"), "10.80.0.2"));
+        String row = entryRow(tab, "t2");
+        assertTrue(row.contains("We could not confirm the entry rule for Egypt (EG) passport holders visiting France (FR)."), row);
+        assertTrue(row.contains("Check it here:"), row);
+        assertTrue(row.contains("href=\"https://france-visas.gouv.fr/\""), row);
+        assertTrue(text(row).contains("or ask the France (FR) embassy in United Arab Emirates (AE)."), text(row));
+        assertFalse(row.contains("Not determined"));
+        assertFalse(tab.contains("Not determined"));
+        assertFalse(tab.contains("Unknown"));
+    }
+
+    @Test
+    void unknownEntryTypeWithoutAPortalAsksTheEmbassy() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ((ObjectNode) root.get("visa").get("application")).putNull("official_info_link");
+        String row = entryRow(visaTab(render(fromTree(root), "10.80.0.3")), "t2");
+        assertFalse(row.contains("Check it here"), row);
+        assertTrue(text(row).contains("Ask the France (FR) embassy in United Arab Emirates (AE)."), text(row));
+    }
+
+    @Test
+    void channelRowIsHiddenWhenUnknownAndReplacedByTheFriendlyText() throws Exception {
+        String known = visaTab(render(resource("plan-result-v14.json"), "10.80.0.4"));
+        assertTrue(known.contains(">Likely channel (not confirmed)<") || known.contains(">Channel<"));
+        assertFalse(known.contains("channel-unknown-note"));
+
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ((ObjectNode) root.get("visa").get("application")).put("channel", "UNKNOWN");
+        String tab = visaTab(render(fromTree(root), "10.80.0.5"));
+        assertFalse(tab.contains(">Channel<") || tab.contains("Likely channel"), "channel row hidden");
+        assertTrue(text(tab).contains("We could not confirm which centre handles France (FR) visas in United Arab Emirates (AE)."));
+        assertTrue(text(tab).contains("The official portal names it:"));
+        assertFalse(tab.contains("Unknown"), tab.substring(Math.max(0, tab.indexOf("Unknown") - 300), tab.indexOf("Unknown") + 100));
+    }
+
+    @Test
+    void stayLimitAndLiveRowWording() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ((ObjectNode) root.get("visa").get("per_traveler").get(0)).putNull("max_stay_days");
+        String tab = visaTab(render(fromTree(root), "10.80.0.6"));
+        assertTrue(tab.contains("Stay limit not confirmed: check the official page"), tab);
+        assertFalse(tab.contains("verify the length of stay"));
+        assertFalse(tab.contains("Not read live"));
+        assertFalse(tab.contains("Verify it yourself."));
+    }
+
+    @Test
+    void provenanceNoteIsRenderedOnceAtTheTopOfTheChecklist() throws Exception {
+        String tab = visaTab(render(resource("plan-result-v14.json"), "10.80.0.7"));
+        assertEquals(1, tab.split("provenance-note\"", -1).length - 1, "exactly one note");
+        assertTrue(tab.contains("1 item confirmed on official pages today \u00b7 2 from our reviewed list "
+                + "\u00b7 1 found on official pages automatically \u00b7 1 draft awaiting review. "
+                + "Badges mark only the last two kinds."), tab);
+        assertTrue(tab.indexOf("provenance-note") < tab.indexOf("visa-doc"), "note above the items");
+    }
+
+    @Test
+    void provenanceNoteIsOmittedWhenAbsentOrAllZero() throws Exception {
+        assertFalse(visaTab(render(resource("plan-result.json"), "10.80.0.8")).contains("provenance-note"));
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ObjectNode ps = (ObjectNode) root.get("visa").get("provenance_summary");
+        for (String k : new String[] {"official_today", "curated", "researched_official", "researched_secondary", "draft"}) {
+            ps.put(k, 0);
+        }
+        assertFalse(visaTab(render(fromTree(root), "10.80.0.9")).contains("provenance-note"));
+        ((ObjectNode) root.get("visa")).putNull("provenance_summary");
+        assertFalse(visaTab(render(fromTree(root), "10.80.0.10")).contains("provenance-note"));
+    }
+
+    // ---- A7 (contract 1.5)
+
+    @Test
+    void processingDaysRenderAsARangeAndNeverAsNull() throws Exception {
+        ObjectNode root = (ObjectNode) sharedTree("plan_result_1_5.json");
+        ObjectNode pt = (ObjectNode) root.get("visa").get("processing_time");
+        pt.put("typical_days_min", 15);
+        pt.put("typical_days_max", 45);
+        assertTrue(visaTab(render(fromTree(root), "10.92.0.1")).contains("15 to 45 days"));
+        pt.putNull("typical_days_min");
+        String only = visaTab(render(fromTree(root), "10.92.0.2"));
+        assertTrue(only.contains("Up to 45 days") && !only.contains("null"));
+    }
+
+    @Test
+    void officialPageChannelDailyFundsRuleAndLiveCopy() throws Exception {
+        String tab = visaTab(render(shared("plan_result_1_5.json"), "10.92.0.3"));
+        assertTrue(tab.contains("Named on the official page (checked 2 Dec 2026), verify"), tab);
+        assertTrue(tab.contains("Applications are handled by the TLScontact application centre in Dubai."));
+        assertTrue(tab.contains("EUR 65 per person per day (checked 2 Dec 2026)"));
+        assertFalse(tab.contains("No official funds figure was found"), "the fallback text is only for a missing rule");
+        ObjectNode root = (ObjectNode) sharedTree("plan_result_1_5.json");
+        ((ObjectNode) root.get("visa").get("funds_check")).putNull("daily_rule");
+        assertTrue(visaTab(render(fromTree(root), "10.92.0.4")).contains("No official funds figure was found"));
+    }
+
+    @Test
+    void liveCheckCopyIsConditionalOnAnySourceReadLive() throws Exception {
+        ObjectNode root = (ObjectNode) sharedTree("plan_result_1_5.json");
+        String tab = visaTab(render(fromTree(root), "10.92.0.5"));
+        if (tab.contains("Live source check")) {
+            assertTrue(tab.contains("Official pages are read again on every request.") != tab.contains("No official page was read automatically"));
+        }
+    }
+
+    @Test
+    void liveCheckSentenceWhenEntryRead() throws Exception {
+        ObjectNode root;
+        try (InputStream in = VisaTemplateTest.class.getResourceAsStream("/fixtures/plan-result-v18.json")) {
+            root = (ObjectNode) AgentJson.lenient().readTree(in);
+        }
+        ObjectNode row = (ObjectNode) root.get("visa").get("entry_research").get(0);
+        row.put("outcome", "FOUND_OFFICIAL").putNull("reason");
+        String tab = visaTab(render(fromTree(root), "10.92.0.11"));
+        assertFalse(tab.contains("No official page was read automatically"), tab);
+        if (tab.contains("Live source check") && !tab.contains("Official pages are read again on every request.")) {
+            assertTrue(tab.contains("The entry rule above was read from an official page for this plan."), tab);
+        }
+        row.put("outcome", "NOT_FOUND").put("reason", "NO_MATCH");
+        String other = visaTab(render(fromTree(root), "10.92.0.12"));
+        assertFalse(other.contains("The entry rule above was read from an official page"));
     }
 }

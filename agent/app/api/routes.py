@@ -15,6 +15,7 @@ from app.models.common import JobStatus
 from app.models.request import PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
+from app.services.passport_index import entry_table_status
 
 v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
 health = APIRouter()
@@ -90,4 +91,6 @@ async def capabilities(request: Request) -> JSONResponse:
 
 @health.get("/healthz")
 async def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    """Liveness plus the state of the optional offline entry-type table (missing is expected until the dataset
+    licence is approved; entry rules are then researched on official pages)."""
+    return {"status": "ok", "entry_table": entry_table_status()}

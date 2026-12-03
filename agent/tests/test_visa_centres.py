@@ -100,3 +100,15 @@ def test_generic_provider_page_goes_to_sources_not_candidates():
 def test_candidates_capped_at_four():
     many = [(f"https://visa.vfsglobal.com/lbn/en/fra/page{i}", "t") for i in range(6)] + [(TLS, "t"), ("https://visas-fr.tlscontact.com/visa/lb/lbBEY2fr/x", "t")]
     assert len(res(results=many).candidates) <= 4
+
+
+def test_centre_eg_nl_row_loads():
+    from app.services.visa_kb import get_kb
+
+    kb = get_kb()
+    assert kb is not None
+    e = kb.centre("EG", "NL")
+    assert e is not None and e.id == "centre.eg.nl" and str(e.data["channel"]) == "VFS_GLOBAL"
+    assert "mfaservices.nl" in str(e.data["form_url"]) and e.last_checked == date(2026, 12, 2)
+    assert e.checked_by == "agent_curation" and e.confidence is Confidence.MEDIUM  # not human-confirmed
+    assert [s.url for s in e.sources] == ["https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-egypt"]

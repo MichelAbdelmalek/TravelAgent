@@ -17,7 +17,7 @@ from .test_budget import FakeFx
 
 
 def setup(settings, *, named=False, cities=("Paris",), nights=7, **kw):
-    s = settings.model_copy(update={"llm_allow_named_places": named})
+    s = settings.model_copy(update={"llm_allow_named_places": named, "hotels_named": named})  # A9.5: both flags
     req = make_req(cities=cities, nights=nights, **kw)
     brief = make_brief(req)
     return req, brief, tabs.hotels_plan(req, brief, s), fallbacks.hotels_fallback(req, brief, OFFICIAL)
@@ -138,3 +138,85 @@ async def test_budget_still_uses_the_cost_table_for_ai_stays(settings):
     acc = [ln for ln in budget.lines if ln.category.value == "ACCOMMODATION"]
     assert acc and all(ln.estimate_kind.value == "COST_TABLE" for ln in acc)  # AI entries never carry a price
     assert "Hotel Fictif" not in " ".join(ln.description for ln in acc)
+
+
+# ----------------------------------------------------------------------------- A8.5
+
+
+def _two_city(settings):
+    from .tabs_fixtures import make_brief, make_req
+
+    req = make_req(cities=("Berlin", "Munich"), nights=8)
+    brief = make_brief(req)
+    s = settings.model_copy(update={"llm_allow_named_places": True})
+    return req, brief, tabs.hotels_plan(req, brief, s), fallbacks.hotels_fallback(req, brief, OFFICIAL)
+
+
+def test_munchen_maps_to_munich(settings):
+    from .tabs_fixtures import hotels_json, named_hotels
+
+    _, brief, plan, base = _two_city(settings)
+    munich = next(s.city for s in plan.stays if s.city == "Munich")
+    raw = hotels_json([named_hotels("München", "Hotel Beispiel Eins")])
+    res = tabs.validate_hotels(raw, plan, OFFICIAL, base)
+    assert res.ok
+    stay = next(s for s in res.section.city_stays if s.city == munich)
+    assert [r.name for r in stay.recommendations] == ["Hotel Beispiel Eins"]  # the DE alias table maps it
+
+
+def test_stay_index_wins(settings):
+    from .tabs_fixtures import hotels_json, named_hotels
+
+    _, _, plan, base = _two_city(settings)
+    entry = named_hotels("Totally Wrong Spelling", "Hotel Beispiel Zwei")
+    entry["stay"] = 2
+    res = tabs.validate_hotels(hotels_json([entry]), plan, OFFICIAL, base)
+    assert res.ok and [r.name for r in next(s for s in res.section.city_stays if s.city == plan.stays[1].city).recommendations] == ["Hotel Beispiel Zwei"]
+
+
+def test_prefix_match(settings):
+    from .tabs_fixtures import hotels_json, named_hotels
+
+    _, _, plan, base = _two_city(settings)
+    res = tabs.validate_hotels(hotels_json([named_hotels("Munich, Germany", "Hotel Beispiel Drei")]), plan, OFFICIAL, base)
+    assert res.ok and res.kept == 1
+
+
+def test_uncovered_stay_gets_areas_and_note(settings):
+    from .tabs_fixtures import hotels_json, named_hotels
+
+    _, _, plan, base = _two_city(settings)
+    res = tabs.validate_hotels(hotels_json([named_hotels("Berlin", "Hotel Beispiel Vier")]), plan, OFFICIAL, base)
+    sec = res.section
+    urls, warns = tabs.ensure_hotel_coverage(sec, OFFICIAL)
+    munich = next(s for s in sec.city_stays if s.city == "Munich")
+    assert [r.name for r in munich.recommendations] == ["City centre", "Near the main railway station"]
+    assert all(not r.ai_generated and r.map_link is not None for r in munich.recommendations) and munich.coverage_note
+    assert [w.code for w in warns] == [tabs.CODE_HOTELS_UNCOVERED] and len(urls) == 2
+    berlin = next(s for s in sec.city_stays if s.city == "Berlin")
+    assert berlin.coverage_note is None
+    assert tabs.ensure_hotel_coverage(sec, OFFICIAL) == ([], [])  # idempotent
+
+
+def test_rejected_tab_still_covers_every_stay(settings):
+    _, _, plan, base = _two_city(settings)
+    urls, warns = tabs.ensure_hotel_coverage(base, OFFICIAL)
+    assert len(warns) == 2 and all(s.recommendations and s.coverage_note for s in base.city_stays)
+
+
+def test_prompt_lists_stay_numbers_and_schema_requires_them(settings):
+    _, _, plan, _ = _two_city(settings)
+    assert [s["stay"] for s in plan.payload()["stays"]] == [1, 2]
+    assert "stay" in tabs.hotels_schema(True)["properties"]["cities"]["items"]["required"]
+
+
+def test_unmatched_cities_logged_as_a_count_only(settings, caplog):
+    import logging
+
+    from .tabs_fixtures import hotels_json, named_hotels
+
+    _, _, plan, base = _two_city(settings)
+    with caplog.at_level(logging.INFO, logger="app.orchestration.tabs"):
+        tabs.validate_hotels(hotels_json([named_hotels("Berlin", "Hotel Beispiel Fuenf"), named_hotels("Atlantis", "Hotel Nirgendwo")]), plan, OFFICIAL, base)
+    msgs = [r.getMessage() for r in caplog.records if "hotels_city_unmatched" in r.getMessage()]
+    assert msgs == ["hotels_city_unmatched n=1"] and "Atlantis" not in caplog.text and "Nirgendwo" not in caplog.text

@@ -1,0 +1,57 @@
+# Small per-country facts for wording and the plug-adapter line (A8.10). Integrity is pinned in CHECKSUMS and verified at
+# load; a mismatch disables the table (fail closed: callers fall back to generic wording).
+#
+# PROVENANCE, retrieved 2026-12-02: reviewed by AI, NOT by a person, and NOT backed by an opened source page.
+#  - plug_types: NO ROW IS SHIPPED. The IEC World Plugs pages (iec.ch/world-plugs) answered HTTP 403 to automated
+#    access and were not bypassed; no other source of record was opened. Without a row the app prints the generic line
+#    "Check whether you need a plug adapter". Add rows as `plug_types: [C, F]` only with a cited IEC (or equivalent) page.
+#  - demonym, languages (ISO 639-1, FIRST = the phrase language), city_aliases (local spelling -> the plan's English
+#    spelling): written from general knowledge. The CIA World Factbook, planned as the source, had sunset on 2026-12-02.
+#    Countries with several official languages (BE, CH) have no `languages` row on purpose: no phrase is shown.
+#  - DE transit_pass (A9.9): Deutschlandticket row from https://www.bahn.de/angebot/regio/deutschland-ticket, opened and read
+#    on 2026-12-02: EUR 63 per month now, EUR 66.80 per month from 1 January 2027, monthly cancellable until the 10th,
+#    not valid on DB Fernverkehr (IC, EC, ICE). Optional rows `emergency_numbers`, `border_note` (and a `groups.SCHENGEN`
+#    block) are supported by the loader but NO ROW IS SHIPPED (human tasks H3, H4); each needs `source` (official host) and
+#    `last_checked`.
+# A missing key is never filled with a guess.
+version: 1
+retrieved: "2026-12-02"
+review: "reviewed by AI, not by a person"
+countries:
+  LB: {demonym: Lebanese, languages: [ar]}
+  EG: {demonym: Egyptian, languages: [ar]}
+  FR: {demonym: French, languages: [fr]}
+  DE:
+    demonym: German
+    languages: [de]
+    city_aliases: {"München": Munich, "Köln": Cologne, "Nürnberg": Nuremberg}
+    transit_pass:
+      name: Deutschlandticket
+      price: {amount: "66.80", currency: EUR}
+      valid_from: "2027-01-01"
+      previous_price: {amount: "63.00", currency: EUR}
+      period: CALENDAR_MONTH
+      coverage: "Local and regional public transport in Germany; not valid on IC, EC or ICE trains."
+      subscription_note: "Monthly subscription; cancellable until the 10th of each month (as stated by the operator)."
+      source: https://www.bahn.de/angebot/regio/deutschland-ticket
+      last_checked: "2026-12-02"
+  NL: {demonym: Dutch, languages: [nl], city_aliases: {"Den Haag": The Hague}}
+  IT:
+    demonym: Italian
+    languages: [it]
+    city_aliases: {Roma: Rome, Milano: Milan, Firenze: Florence, Venezia: Venice, Napoli: Naples, Torino: Turin}
+  ES: {demonym: Spanish, languages: [es], city_aliases: {Sevilla: Seville}}
+  PT: {demonym: Portuguese, languages: [pt], city_aliases: {Lisboa: Lisbon}}
+  GR: {demonym: Greek, city_aliases: {"Athína": Athens, "Αθήνα": Athens}}
+  CH: {demonym: Swiss, city_aliases: {"Zürich": Zurich, "Genève": Geneva}}
+  GB: {demonym: British, languages: [en]}
+  US: {demonym: American, languages: [en]}
+  TR: {demonym: Turkish, languages: [tr]}
+  AE: {demonym: Emirati, languages: [ar]}
+  JO: {demonym: Jordanian, languages: [ar]}
+  JP: {demonym: Japanese}
+  TH: {demonym: Thai}
+  AT: {demonym: Austrian, languages: [de], city_aliases: {Wien: Vienna}}
+  BE: {demonym: Belgian, city_aliases: {Brussel: Brussels, Bruxelles: Brussels, Antwerpen: Antwerp, Gent: Ghent}}
+  CZ: {demonym: Czech, city_aliases: {Praha: Prague}}
+  PL: {demonym: Polish, city_aliases: {"Kraków": Krakow, Warszawa: Warsaw, "Gdańsk": Gdansk}}

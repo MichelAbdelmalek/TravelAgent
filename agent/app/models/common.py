@@ -260,6 +260,33 @@ class FactOrigin(StrEnum):
     PLAN = "PLAN"
     SEARCH = "SEARCH"
     AI_EXPLANATION = "AI_EXPLANATION"
+    RESEARCHED = "RESEARCHED"  # contract 1.4: found automatically this job on a page, not reviewed
+
+
+class FactSourceKind(StrEnum):
+    """Contract 1.4. For FactOrigin.RESEARCHED: kind of page the fact was found on."""
+
+    OFFICIAL = "OFFICIAL"
+    SECONDARY = "SECONDARY"
+
+
+class FactMethod(StrEnum):
+    """Contract 1.4. How a RESEARCHED fact was extracted."""
+
+    TABLE = "TABLE"
+    TEXT_RULE = "TEXT_RULE"
+    LLM = "LLM"
+
+
+class LinkCheck(StrEnum):
+    """Contract 1.4. Result of the server's link check. NOT_CHECKED is neither good nor bad."""
+
+    OK = "OK"
+    FAILED = "FAILED"  # legacy (contract 1.4/1.5); the server no longer emits it from 1.6
+    NOT_CHECKED = "NOT_CHECKED"
+    BROKEN = "BROKEN"  # contract 1.6: 404/410 or another error status
+    BLOCKED = "BLOCKED"  # contract 1.6: the site refuses automatic checks (401/403/429/451/503, challenge)
+    UNREACHABLE = "UNREACHABLE"  # contract 1.6: no response (timeout, DNS, TLS)
 
 
 class ChecklistKind(StrEnum):
@@ -385,6 +412,7 @@ class Link(_Lenient):
     trust: Trust = Trust.UNKNOWN
     from_tool: bool = False
     verified: bool = False
+    check_status: LinkCheck = LinkCheck.NOT_CHECKED  # contract 1.4
 
 
 class Source(_Lenient):
@@ -409,6 +437,11 @@ class FactRef(_Lenient):
     last_checked: date | None = None
     confidence: Confidence = Confidence.LOW
     stale: bool = False
+    # contract 1.4 (server-set)
+    source_kind: FactSourceKind | None = None
+    method: FactMethod | None = None
+    quote: str | None = Field(default=None, max_length=240)
+    draft: bool = False
 
 
 class Warning_(_Lenient):  # noqa: N801  (avoid clashing with builtin Warning)
@@ -427,4 +460,4 @@ class Usage(BaseModel):
 
 
 # Fields that only the server may set; stripped from tool schemas (see app.llm.schema).
-SERVER_ONLY_LINK_FIELDS = ("domain", "trust", "from_tool", "verified", "accessed_at")
+SERVER_ONLY_LINK_FIELDS = ("domain", "trust", "from_tool", "verified", "accessed_at", "check_status")

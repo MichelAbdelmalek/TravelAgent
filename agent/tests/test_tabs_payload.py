@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from app.orchestration import tabs
 from app.orchestration.deadline import estimate_tokens
 
@@ -78,22 +76,21 @@ def test_payload_sizes_for_a_14_night_4_city_trip(settings):
     assert len(ip.days) == 15  # the rest keep the rule-based day
 
 
-@pytest.mark.parametrize(
-    ("ratio", "level"),
-    [(0.5, "LOW"), (0.69, "LOW"), (0.7, "MID"), (1.0, "MID"), (1.6, "MID"), (1.61, "HIGH"), (3.0, "HIGH")],
-)
-def test_budget_level_thresholds(ratio, level):
-    assert tabs.budget_level_value(ratio * 100, 100) == level
+def test_budget_level_is_the_resolved_tier(settings):
+    """A8.1: budget_level is exactly resolve_tier (so stars reach the model); the budget never derives HIGH."""
+    from app.services import budget_tier as bt
 
-
-def test_budget_level_from_request(settings):
-    req = make_req(budget=7 * 2 * 100)  # 2 travelers, 7 nights: 100 USD per person-night
+    req = make_req(budget=7 * 2 * 100)  # 2 travelers, 7 nights: 100 USD per person-night, no flights in scope? (covers all)
     brief = make_brief(req)
-    assert tabs.budget_level(req, brief, 1.0, hotel_night_usd=200) == "LOW"  # ratio 0.5
-    assert tabs.budget_level(req, brief, 1.0, hotel_night_usd=100) == "MID"
-    assert tabs.budget_level(req, brief, 1.0, hotel_night_usd=50) == "HIGH"  # ratio 2.0
-    assert tabs.budget_level(req, brief, None, hotel_night_usd=100) == "MID"  # no FX rate: neutral default
-    assert tabs.budget_level(req, brief, 1.0, hotel_night_usd=0) == "MID"
+    for rate in (1.0, 0.1, 50.0):
+        tier, _ = bt.resolve_tier(req, brief, rate)
+        assert tabs.budget_level(req, brief, rate) == {"budget": "LOW", "mid": "MID", "high": "HIGH"}[tier.value]
+    acc = req.preferences.accommodation
+    assert (acc.min_stars or acc.max_stars) and tabs.budget_level(req, brief, 0.0001) == "HIGH"  # the example asks for 4 stars: stars win
+    no_stars = req.model_copy(update={"preferences": req.preferences.model_copy(update={"accommodation": acc.model_copy(update={"min_stars": None, "max_stars": None})})})
+    assert tabs.budget_level(no_stars, brief, 50.0) == "MID"  # a huge budget is MID, never HIGH
+    assert tabs.budget_level(no_stars, brief, 0.0001) == "LOW"
+    assert tabs.budget_level(no_stars, brief, None) == "MID"  # no FX rate: neutral default
 
 
 def test_day_kinds_and_server_dates(settings):
@@ -111,7 +108,7 @@ def test_token_formulas(settings):
     assert ip.n_gen == 8 and ip.items_per_day == 3
     assert ip.max_tokens == 732  # min(900, 60 + 8 * (12 + 3 * 24))
     assert dp.max_tokens == 420 and dp.ideas_per_city == 4  # one city
-    assert hp.max_tokens == 175
+    assert hp.max_tokens == 190  # A8.5: 40 + 1 city x HOTELS_TOKENS_PER_CITY (150)
     req = make_req(pace="PACKED")
     assert tabs.itinerary_plan(req, make_brief(req), settings).items_per_day == 4
     req = make_req(pace="RELAXED")

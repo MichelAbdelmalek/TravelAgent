@@ -21,6 +21,9 @@ airlines:
   - {code: TK, name: Turkish Airlines, domains: [turkishairlines.com]}
   - {code: PC, name: Pegasus Airlines, domains: [flypgs.com]}
   - {code: CY, name: Cyprus Airways, domains: [cyprusairways.com]}
+  - {code: J9, name: Jazeera Airways, domains: [jazeeraairways.com]}
+  - {code: SM, name: Air Cairo, domains: [aircairo.com]}
+  - {code: XQ, name: SunExpress, domains: [sunexpress.com]}
   # Europe
   - {code: A3, name: Aegean Airlines, domains: [aegeanair.com]}
   - {code: AF, name: Air France, domains: [airfrance.com]}
@@ -49,6 +52,13 @@ airlines:
   - {code: FI, name: Icelandair, domains: [icelandair.com]}
   - {code: EI, name: Aer Lingus, domains: [aerlingus.com]}
   - {code: TO, name: Transavia France, domains: [transavia.com]}
+  - {code: HV, name: Transavia, domains: [transavia.com]}
+  - {code: V7, name: Volotea, domains: [volotea.com]}
+  - {code: BT, name: airBaltic, domains: [airbaltic.com]}
+  - {code: DE, name: Condor, domains: [condor.com]}
+  - {code: LS, name: Jet2, domains: [jet2.com]}
+  - {code: KM, name: KM Malta Airlines, domains: [kmmaltairlines.com]}
+  - {code: LG, name: Luxair, domains: [luxair.lu]}
   - {code: EW, name: Eurowings, domains: [eurowings.com]}
   - {code: VS, name: Virgin Atlantic, domains: [virginatlantic.com]}
   # Africa

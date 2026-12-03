@@ -40,6 +40,11 @@ class BlockedURL(Exception):
     """The URL was rejected by the SSRF guard or the per-agent policy."""
 
 
+class RequestFailed(BlockedURL):
+    """The request was allowed but got no answer (timeout, DNS, TLS, connection). Every SSRF refusal stays a plain
+    BlockedURL; this subclass only lets callers tell 'we never contacted it' from 'it did not respond' (A8.4)."""
+
+
 class ResponseTooLarge(BlockedURL):
     pass
 
@@ -197,5 +202,5 @@ async def safe_request(
                         headers={k.lower(): v for k, v in resp.headers.items()},
                     )
         except (httpx.HTTPError, TimeoutError) as exc:
-            raise BlockedURL(f"request failed: {type(exc).__name__}") from exc
+            raise RequestFailed(f"request failed: {type(exc).__name__}") from exc
     raise BlockedURL("too many redirects")

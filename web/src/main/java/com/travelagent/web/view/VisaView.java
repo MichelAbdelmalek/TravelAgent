@@ -45,12 +45,19 @@ public record VisaView(
         String explanationOrigin,
         String kbVersion,
         boolean kbWarning,
-        FactView processingFact) {
+        FactView processingFact,
+        // ---- 1.4 ----
+        ProvenanceNote provenance,
+        boolean channelUnknown,
+        String channelUnknownLead,
+        LinkView portal,
+        // ---- A11.1d ----
+        boolean entryReadLive) {
 
     public static final String DATASET_ATTRIBUTION = "Entry-type data: passport-index-dataset (MIT licence), derived "
             + "from Passport Index (passportindex.org). Indicative only; official sources prevail.";
     public static final String CHECKER_LABEL = "Check on Passport Index visa checker (indicative, not official)";
-    public static final String NOT_DETERMINED = "Not determined, verify at the official source";
+    public static final String NOT_CONFIRMED = "Not confirmed, check the official source";
     public static final String GUIDANCE_NOTE = "The app gives guidance, not legal advice, and cannot promise a visa.";
     public static final String TICKS_NOTE = "Ticks are saved in this browser only and never sent to the server";
 
@@ -78,7 +85,7 @@ public record VisaView(
 
     public static final VisaView EMPTY = new VisaView(false, List.of(), false, null, List.of(), false, List.of(),
             List.of(), List.of(), List.of(), List.of(), false, List.of(), List.of(), null, List.of(), List.of(),
-            null, "AI_DRAFT", null, false, null);
+            null, "AI_DRAFT", null, false, null, null, false, null, null, false);
 
     // ------------------------------------------------------------------ view records
 
@@ -89,7 +96,18 @@ public record VisaView(
             LinkView source,
             String dateText,
             boolean stale,
-            boolean unverified) {
+            boolean unverified,
+            boolean draft,
+            String note) {
+        /** Pre-1.4 shape. */
+        public FactView(String originLabel, String originClass, LinkView source, String dateText, boolean stale,
+                        boolean unverified) {
+            this(originLabel, originClass, source, dateText, stale, unverified, false, "");
+        }
+    }
+
+    /** The one calm note above the checklist (server counts, A6.3c). */
+    public record ProvenanceNote(String text) {
     }
 
     public record NatRow(String code, String name, String label, String css, String limit, boolean best) {
@@ -113,7 +131,10 @@ public record VisaView(
             String destination,
             LinkView checker,
             List<String> notes,
-            boolean notDetermined) {
+            boolean notDetermined,
+            String unknownLead,
+            String unknownEmbassy,
+            LinkView portal) {
     }
 
     public record EntryDataView(
@@ -161,7 +182,12 @@ public record VisaView(
 
     public record FundsView(
             String budget, String perPersonPerDay, String estimate, String reference, String statusLabel,
-            String statusClass, boolean sourced, FactView fact) {
+            String statusClass, boolean sourced, FactView fact, String dailyRule, LinkView dailyRuleLink) {
+    }
+
+    /** True when at least one official source was read live in this request (the live-check copy depends on it). */
+    public boolean anyReadLive() {
+        return live != null && live.stream().anyMatch(r -> r.checkedLive() != null && !r.checkedLive().isEmpty());
     }
 
     public record LiveRow(LinkView link, String statusKey, String statusLabel, String statusClass,
@@ -212,12 +238,63 @@ public record VisaView(
                     w -> "VISA_KB_STALE".equals(w.code()) || "VISA_KB_UNAVAILABLE".equals(w.code()));
             String co = v.contentOrigin();
             List<Checklist> cls = checklists(entry);
+            boolean chUnknown = app != null && "UNKNOWN".equals(app.channel());
+            LinkView portal = app == null ? null : links.visa(app.officialInfoLink());
+            String chLead = "We could not confirm which centre handles " + countryName(v.destinationCountry())
+                    + " visas in " + countryName(v.residenceCountry()) + ".";
             return new VisaView(true, entry, datasetUsed, dataInfo(), notices(), showCandidates && !confirmed,
                     candidates, steps(), fees(), timeline(), cls, cls.size() > 1, tips(),
                     extraItems(), funds(), liveRows(), officialNotices(),
                     blankToNull(v.explanation()), "RULES".equals(co) ? "RULES" : "AI_DRAFT",
                     blankToNull(v.kbVersion()), kbWarning, v.processingTime() == null ? null
-                            : fact(v.processingTime().fact()));
+                            : fact(v.processingTime().fact()),
+                    provenance(v.provenanceSummary()), chUnknown, chLead, portal, entryReadLive());
+        }
+
+        /** A11.1d: the entry rule was read from an official page in this run (found, and not served from a cache). */
+        private boolean entryReadLive() {
+            return v.entryResearch() != null && v.entryResearch().stream().anyMatch(
+                    r -> r != null && "FOUND_OFFICIAL".equals(r.outcome()) && r.reason() == null);
+        }
+
+        private static ProvenanceNote provenance(PlanResult.ProvenanceSummary p) {
+            if (p == null) {
+                return null;
+            }
+            int today = n(p.officialToday());
+            int curated = n(p.curated());
+            int ro = n(p.researchedOfficial());
+            int rs = n(p.researchedSecondary());
+            int dr = n(p.draft());
+            List<String> parts = new ArrayList<>();
+            if (today > 0) {
+                parts.add(today + (today == 1 ? " item" : " items") + " confirmed on official pages today");
+            }
+            if (curated > 0) {
+                parts.add(curated + " from our reviewed list");
+            }
+            if (ro > 0) {
+                parts.add(ro + " found on official pages automatically");
+            }
+            if (rs > 0) {
+                parts.add(rs + " researched from non-official sources (unverified)");
+            }
+            if (dr > 0) {
+                parts.add(dr + (dr == 1 ? " draft" : " drafts") + " awaiting review");
+            }
+            if (parts.isEmpty()) {
+                return null;
+            }
+            String text = String.join(" \u00b7 ", parts) + ".";
+            if (ro + rs + dr > 0) {
+                text += rs > 0 ? " Badges mark only the researched and draft items."
+                        : " Badges mark only the last two kinds.";
+            }
+            return new ProvenanceNote(text);
+        }
+
+        private static int n(Integer i) {
+            return i == null || i < 0 ? 0 : i;
         }
 
         // ---------------- entry at a glance
@@ -244,11 +321,11 @@ public record VisaView(
             String dateText = "";
             if (cat.key().equals("unknown")) {
                 kind = "NONE";
-                text = NOT_DETERMINED;
+                text = NOT_CONFIRMED;
             } else if ("DATASET".equals(origin)) {
                 kind = "DATASET";
                 String date = v.entryData() != null && notBlank(v.entryData().dataDate())
-                        ? fmt.date(v.entryData().dataDate()) : (f.lastChecked() != null ? fmt.date(f.lastChecked()) : "unknown");
+                        ? fmt.date(v.entryData().dataDate()) : (f.lastChecked() != null ? fmt.date(f.lastChecked()) : "date not stated");
                 text = "Indicative: Passport Index dataset (" + licence() + "), last updated " + date;
                 css = "text-bg-secondary origin-dataset";
             } else if ("CURATED".equals(origin) || "FETCHED".equals(origin)) {
@@ -259,9 +336,26 @@ public record VisaView(
                 if (source == null) {
                     text = "Source not recorded, verify at the official source";
                 }
+            } else if ("RESEARCHED".equals(origin)) {
+                boolean official = "OFFICIAL".equals(f.sourceKind());
+                kind = official ? "RESEARCHED_OFFICIAL" : "RESEARCHED_SECONDARY";
+                source = f.source() == null ? null : links.source(f.source(), true);
+                String d = f.lastChecked() == null || f.lastChecked().isBlank() ? "" : fmt.date(f.lastChecked());
+                text = official ? "Found on official page" + (d.isEmpty() ? "" : " " + d) : "Researched (unverified)";
+                css = official ? "text-bg-light border" : "text-bg-secondary";
             } else {
                 kind = "OTHER";
-                text = "No recorded source, verify at the official source";
+                text = "Source not listed, check the official source";
+            }
+            if (f != null && !cat.key().equals("unknown")) {
+                if (Boolean.TRUE.equals(f.draft())) {
+                    // A8.10: a draft fact is never shown as "Curated from the official source", whatever its origin
+                    text = "Draft, verify at the official source";
+                    css = "text-bg-warning";
+                } else if ("CURATED".equals(origin) && "LOW".equals(f.confidence())) {
+                    text = "Curated (low confidence), verify";
+                    css = "text-bg-warning";
+                }
             }
             boolean stale = (f != null && Boolean.TRUE.equals(f.stale()))
                     || ("DATASET".equals(kind) && v.entryData() != null && Boolean.TRUE.equals(v.entryData().stale()));
@@ -283,7 +377,24 @@ public record VisaView(
             return new EntryRow(tv.travelerRef(), fmt.who(names, tv.travelerRef()), cat.key(), cat.label(),
                     cat.css(), limit(cat, tv.maxStayDays()), kind, text, css, source, dateText, stale, nats,
                     String.join(", ", codes), countryName(v.destinationCountry()), checker,
-                    rowNotes(tv.travelerRef()), cat.key().equals("unknown"));
+                    rowNotes(tv.travelerRef()), cat.key().equals("unknown"), unknownLead(codes), unknownEmbassy(),
+                    portal());
+        }
+
+        private String unknownLead(List<String> codes) {
+            String nat = codes.isEmpty() ? "your" : codes.stream().map(VisaView::countryName)
+                    .collect(java.util.stream.Collectors.joining(" or "));
+            return "We could not confirm the entry rule for " + nat + (codes.isEmpty() ? " passport" : " passport holders")
+                    + " visiting " + countryName(v.destinationCountry()) + ".";
+        }
+
+        private String unknownEmbassy() {
+            String res = countryName(v.residenceCountry());
+            return "the " + countryName(v.destinationCountry()) + " embassy" + (res.isEmpty() ? "" : " in " + res);
+        }
+
+        private LinkView portal() {
+            return v.application() == null ? null : links.visa(v.application().officialInfoLink());
         }
 
         private String licence() {
@@ -346,43 +457,65 @@ public record VisaView(
 
         FactView fact(FactRef f) {
             if (f == null) {
-                return new FactView("No source recorded", "text-bg-secondary", null, "", false, true);
+                return new FactView("", "", null, "", false, false);
             }
             String origin = f.origin() == null ? "" : f.origin();
-            String label;
+            boolean draft = Boolean.TRUE.equals(f.draft());
+            boolean stale = Boolean.TRUE.equals(f.stale());
+            String label = "";
             String css = "text-bg-light border";
+            String note = "";
+            boolean unverified = false;
+            boolean hasDate = f.lastChecked() != null && !f.lastChecked().isBlank();
+            String d = hasDate ? fmt.date(f.lastChecked()) : "";
+            String date = "";
+            LinkView src = "DATASET".equals(origin) || f.source() == null ? null : links.source(f.source(), true);
             switch (origin) {
-                case "CURATED" -> label = "Curated";
-                case "FETCHED" -> label = "Read from the official page";
+                case "CURATED" -> date = hasDate && !draft ? "From our reviewed list, checked " + d
+                        : (draft ? "" : "From our reviewed list");
+                case "FETCHED" -> date = "Checked today";
                 case "DATASET" -> {
                     label = "Indicative dataset, not official";
                     css = "text-bg-secondary origin-dataset";
+                    date = hasDate ? "Checked " + d : "";
                 }
-                case "RULE" -> label = "Calculated rule";
-                case "PLAN" -> label = "From your plan";
+                case "RULE" -> {
+                    label = "Calculated rule";
+                    date = hasDate ? "Checked " + d : "";
+                }
+                case "PLAN" -> {
+                    label = "From your plan";
+                    date = hasDate ? "Checked " + d : "";
+                }
+                case "RESEARCHED" -> {
+                    if ("OFFICIAL".equals(f.sourceKind())) {
+                        label = hasDate ? "Found on official page " + d : "Found on an official page";
+                    } else {
+                        // SECONDARY or an unknown kind: never presented as official
+                        label = "Researched (unverified)";
+                        css = "text-bg-secondary";
+                        note = "Not an official site";
+                        unverified = true;
+                        date = hasDate ? "Checked " + d : "";
+                    }
+                }
                 case "SEARCH" -> {
-                    label = "Web search, verify";
-                    css = "text-bg-warning";
+                    label = hasDate ? "Found by web search on " + d : "Found by web search";
+                    unverified = true;
                 }
                 case "AI_EXPLANATION" -> {
                     label = AiLabels.HEADER_BADGE;
                     css = "text-bg-warning";
+                    unverified = true;
+                    date = hasDate ? "Checked " + d : "";
                 }
                 default -> {
-                    label = "No source recorded";
+                    label = "Source not listed";
                     css = "text-bg-secondary";
+                    date = hasDate ? "Checked " + d : "";
                 }
             }
-            LinkView src = "DATASET".equals(origin) || f.source() == null ? null : links.source(f.source(), true);
-            String date = "";
-            if (f.lastChecked() != null && !f.lastChecked().isBlank()) {
-                date = ("FETCHED".equals(origin) ? "Read from the official page on " : "Checked ")
-                        + fmt.date(f.lastChecked());
-            }
-            boolean needsSource = Set.of("CURATED", "FETCHED", "SEARCH", "AI_EXPLANATION", "").contains(origin);
-            boolean unverified = needsSource && src == null
-                    || "SEARCH".equals(origin) || "AI_EXPLANATION".equals(origin);
-            return new FactView(label, css, src, date, Boolean.TRUE.equals(f.stale()), unverified);
+            return new FactView(label, css, src, date, stale, unverified, draft, note);
         }
 
         // ---------------- steps, fees, timeline, tips, extras, funds
@@ -466,9 +599,17 @@ public record VisaView(
                 label = "Below the sourced reference: verify";
                 css = "text-bg-warning";
             }
+            String daily = null;
+            LinkView dailyLink = null;
+            var dr = f.dailyRule();
+            if (dr != null && dr.amount() != null) {
+                daily = fmt.money(dr.amount()) + " per person per day"
+                        + (dr.lastChecked() == null || dr.lastChecked().isBlank() ? "" : " (checked " + fmt.date(dr.lastChecked()) + ")");
+                dailyLink = dr.source() == null ? null : links.source(dr.source(), true);
+            }
             return new FundsView(fmt.money(f.planBudget()), fmt.money(f.perPersonPerDay()),
                     fmt.money(f.planEstimate()), f.reference() == null ? "" : fmt.money(f.reference()), label, css,
-                    sourced, fv);
+                    sourced, fv, daily, dailyLink);
         }
 
         // ---------------- live-check status per source
@@ -523,16 +664,16 @@ public record VisaView(
                     key = "SKIPPED";
                     label = "Skipped: link only";
                     css = "text-bg-secondary";
-                    detail = "Not read live; open it yourself.";
+                    detail = "Not read automatically (link only); open it yourself.";
                 } else if (unavailable) {
                     key = "UNAVAILABLE";
                     label = "Blocked or unreachable";
                     css = "text-bg-warning";
                     detail = "The page could not be read live. " + (f != null && f.lastChecked() != null
-                            ? "Curated list last checked " + fmt.date(f.lastChecked()) + "." : "Verify it yourself.");
+                            ? "Curated list last checked " + fmt.date(f.lastChecked()) + "." : "");
                 } else {
                     key = "NOT_READ";
-                    label = "Not read live";
+                    label = "Not read automatically (link only)";
                     css = "text-bg-secondary";
                     detail = f != null && f.lastChecked() != null
                             ? "Curated list last checked " + fmt.date(f.lastChecked()) + "." : "";
@@ -684,7 +825,7 @@ public record VisaView(
             case "EVISA", "ETA_REQUIRED" -> new Cat("evisa", "eVisa or eTA", "entry-evisa");
             case "VISA_REQUIRED" -> new Cat("visa", "Embassy visa", "entry-visa");
             case "NO_ADMISSION" -> new Cat("noadm", "No admission", "entry-noadm");
-            default -> new Cat("unknown", "Not determined", "entry-unknown");
+            default -> new Cat("unknown", "Not confirmed", "entry-unknown");
         };
     }
 
@@ -695,7 +836,7 @@ public record VisaView(
         if (days != null && days >= 1 && days <= 3650) {
             return "up to " + days + " days";
         }
-        return "verify the length of stay";
+        return "Stay limit not confirmed: check the official page";
     }
 
     static String countryName(String code) {

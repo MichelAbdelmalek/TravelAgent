@@ -46,21 +46,24 @@ from app.models.sections import (
     VisaSection,
 )
 from app.orchestration import fallbacks
-from app.orchestration.deadline import DeadlineScheduler
+from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
 from app.orchestration.enrich import TAB_STEPS, Enricher, Overview
 from app.orchestration.hybrid import build_visa_hybrid_with_warnings
 from app.orchestration.planner import PlannerAgent
 from app.orchestration.postprocess import assemble
 from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
 from app.orchestration.tabs import SECTION_FOR_STEP
-from app.services.budget import BudgetCalculator
+from app.services.budget import BudgetCalculator, budget_warnings
 from app.services.cache import ResultCache, cache_key
 from app.services.fx import FxService
+from app.services.lean_plan import LeanParams
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import OfficialDomains, iter_links
 from app.services.usage import TokenBudgetExceeded
+from app.services.visa_checklist import W_FUNDS
 from app.services.visa_checklist import apply_budget as apply_visa_budget
 from app.tools.amadeus import AmadeusClient
+from app.tools.entry_parse import LLM_SCHEMA as ENTRY_LLM_SCHEMA
 from app.tools.places import PlacesClient
 from app.tools.web import WebToolkit
 
@@ -148,6 +151,8 @@ class Orchestrator:
         Then the optional LLM enrichment steps (hybrid only), each gated by the deadline scheduler."""
         st = self.store
         deadline = time.monotonic() + self.settings.job_timeout_seconds
+        sched = DeadlineScheduler(self.settings, deadline=deadline)
+        ctx.entry_llm = self._entry_llm(ctx, sched) if self.settings.pipeline_mode == PipelineMode.HYBRID else None
         st.update_agent(job, AgentName.PLANNER, AgentStatus.RUNNING, "Planning the trip")
         brief = fallbacks.deterministic_brief(req, self.svc.official)
         job.brief = brief
@@ -172,7 +177,7 @@ class Orchestrator:
         else:
             st.update_agent(job, AgentName.SYNTHESIZER, AgentStatus.RUNNING, "Building the summary")
         usd = await self._usd_rate(req.budget.currency) if use_llm and _has_tab_step(self.settings, req) else None
-        enriched = await Enricher(ctx, DeadlineScheduler(self.settings, deadline=deadline)).run(
+        enriched = await Enricher(ctx, sched).run(
             req,
             brief,
             dict(s),
@@ -182,7 +187,12 @@ class Orchestrator:
             mode_allows_llm=use_llm,
             on_section=lambda section, model, urls, warning: self._publish_tab(job, section, model, urls, warning),
             usd_per_unit=usd,
+            fx=self.svc.fx,
+            refresh_budget=(lambda: self._budget(job, req, quiet=True)) if budget is not None else None,
         )
+        final_budget = enriched.budget or budget
+        if final_budget is not budget:
+            self._adopt_final_budget(job, budget, final_budget)
         if self.settings.pipeline_mode == PipelineMode.DETERMINISTIC:
             enriched.warnings = [w for w in enriched.warnings if w.code != "AI_SUMMARY_UNAVAILABLE"]
         ov = enriched.overview
@@ -201,12 +211,33 @@ class Orchestrator:
             req=req,
             brief=brief,
             sections=job.sections,
-            budget=budget,
+            budget=final_budget,
             synth=draft,
             official=self.svc.official,
             extra_warnings=enriched.warnings,
         )
         await self._finish(job, result)
+
+    def _entry_llm(self, ctx: AgentContext, sched: DeadlineScheduler):  # type: ignore[no-untyped-def]
+        """LLM fallback of the entry-type research (A6.2 Step 3). Returns None (no call) when the switch is off or the job
+        deadline does not leave ENTRY_RESEARCH_LLM_TIMEOUT_S plus the reserve; otherwise one short schema-forced call."""
+        settings = self.settings
+
+        async def call(system: str, user: str) -> str | None:
+            if not settings.entry_research_llm:
+                return None
+            need = settings.entry_research_llm_timeout_s
+            if sched.budget_s() < need or not sched.decide(estimate_tokens(system) + estimate_tokens(user), 120).run:
+                return None
+            return await asyncio.wait_for(
+                ctx.runtime.complete_text(
+                    model=settings.llm_model_specialist, system=system, user_content=user, max_tokens=120,
+                    json_schema=ENTRY_LLM_SCHEMA, schema_name="entry_extract",
+                ),
+                need,
+            )
+
+        return call
 
     def _visa_budget_info(self, job: Job, budget: BudgetSection | None) -> None:
         """The visa funds check shows the plan's own cost estimate next to the declared budget (information only)."""
@@ -275,7 +306,9 @@ class Orchestrator:
         warnings: list[Warning_] = []
         if cls is VisaAgent:
             progress("Checking the official visa pages")
-            model, warnings = await build_visa_hybrid_with_warnings(ctx.web, req, brief, official, trace)
+            model, warnings = await build_visa_hybrid_with_warnings(
+                ctx.web, req, brief, official, trace, entry_llm=ctx.entry_llm, cache=self.svc.cache
+            )
         else:
             progress("Preparing links")
             model = fallbacks.section_fallback(cls.section, req, brief, official)
@@ -369,15 +402,27 @@ class Orchestrator:
             self.svc.cache.put(section.value, key, res.section_model)
         st.update_agent(job, name, AgentStatus.SUCCEEDED, "Section ready")
 
-    async def _budget(self, job: Job, req: PlanRequest) -> BudgetSection | None:
+    def _adopt_final_budget(self, job: Job, first: BudgetSection | None, final: BudgetSection | None) -> None:
+        """The enrichment refreshed the budget from the sections the user will see (A7.12): the visa funds check and the
+        budget warnings follow the final figures. Stale ones from the first budget are replaced, never doubled."""
+        job.warnings[:] = [w for w in job.warnings if w.code not in ("BUDGET_INCOMPLETE", W_FUNDS)]
+        if final is not None:
+            job.warnings.extend(budget_warnings(final))
+            self._visa_budget_info(job, final)
+
+    async def _budget(self, job: Job, req: PlanRequest, *, quiet: bool = False) -> BudgetSection | None:
+        """Costs for the plan as written plus the lean variant. `quiet` (refresh after a tab step) changes no agent
+        status and adds no warnings; it does no network beyond the cached FX."""
         if Section.BUDGET not in req.options.sections:
             return None
         assert job.brief is not None
         st = self.store
-        st.update_agent(job, AgentName.BUDGET, AgentStatus.RUNNING, "Calculating costs")
+        if not quiet:
+            st.update_agent(job, AgentName.BUDGET, AgentStatus.RUNNING, "Calculating costs")
         s = job.sections
         try:
-            budget, budget_warns = await BudgetCalculator(self.svc.fx).compute_with_warnings(
+            calc = BudgetCalculator(self.svc.fx, lean=LeanParams.from_settings(self.settings))
+            budget, budget_warns = await calc.compute_with_warnings(
                 req,
                 job.brief,
                 visa=_as(s.get(Section.VISA), VisaSection),
@@ -389,9 +434,13 @@ class Orchestrator:
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("budget_failed", extra={"event": "budget_failed", "agent": "BUDGET", "reason": type(exc).__name__})
+            if quiet:
+                return None
             job.section_status[Section.BUDGET] = SectionStatus.FAILED
             st.update_agent(job, AgentName.BUDGET, AgentStatus.FAILED, "Cost estimate unavailable", AgentErrorCode.INTERNAL)
             return None
+        if quiet:
+            return budget
         job.warnings.extend(budget_warns)
         job.section_status[Section.BUDGET] = SectionStatus.OK
         st.update_agent(job, AgentName.BUDGET, AgentStatus.SUCCEEDED, "Costs calculated")

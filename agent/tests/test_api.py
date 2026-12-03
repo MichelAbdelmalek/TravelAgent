@@ -22,7 +22,7 @@ def _wait_done(api, job_id, timeout=5.0):
 
 def test_healthz_needs_no_auth(api):
     r = api.c.get("/healthz")
-    assert r.status_code == 200 and r.json() == {"status": "ok"}
+    assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["entry_table"] in {"ok", "missing"}
 
 
 def test_submit_status_result_delete(api, plan_request_json):
@@ -112,3 +112,19 @@ def test_queue_full_is_503(settings, plan_request_json):
         assert api.request("POST", "/v1/plans", plan_request_json).status_code == 202
         r = api.request("POST", "/v1/plans", plan_request_json)
         assert r.status_code == 503 and r.json()["error"]["code"] == "QUEUE_FULL"
+
+
+def test_healthz_reports_the_entry_table_in_both_states(api, monkeypatch):
+    client = api.c
+    from app.api import routes
+
+    monkeypatch.setattr(routes, "entry_table_status", lambda: "missing")
+    assert client.get("/healthz").json() == {"status": "ok", "entry_table": "missing"}
+    monkeypatch.setattr(routes, "entry_table_status", lambda: "ok")
+    assert client.get("/healthz").json() == {"status": "ok", "entry_table": "ok"}
+
+
+def test_entry_table_status_is_missing_while_the_dataset_is_not_shipped():
+    from app.services.passport_index import entry_table_status
+
+    assert entry_table_status() == "missing"  # dataset licence not approved (A7.D-1)

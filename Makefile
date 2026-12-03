@@ -10,7 +10,7 @@ COMPOSE_HOST := docker compose -f docker-compose.yml -f docker-compose.host-llm.
 MAVEN_IMAGE  ?= maven:3.9.11-eclipse-temurin-21
 REPO         := $(CURDIR)
 
-.PHONY: help init check-env build up up-gpu up-hostllm pull-models logs ps down clean \
+.PHONY: help init check-env build up health-note up-gpu up-hostllm pull-models logs ps down clean \
         test test-py test-java lint audit lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb
 
 help: ## list targets
@@ -27,6 +27,17 @@ build: check-env ## build all images
 
 up: check-env ## start everything in Docker (CPU Ollama)  ->  http://127.0.0.1:8080
 	$(COMPOSE) up --build -d
+	@$(MAKE) --no-print-directory health-note
+
+health-note: ## print a warning (never fails) when the agent reports the offline entry-type table as missing
+	@out=""; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do \
+	  out=$$($(COMPOSE) exec -T agent python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).read().decode())" 2>/dev/null) && break; \
+	  out=""; sleep 5; \
+	done; \
+	case "$$out" in \
+	  *entry_table*missing*) echo "WARNING: entry_table is missing: the offline entry-type table is not bundled (dataset licence not approved). Entry rules are researched on official pages instead." ;; \
+	  "") echo "note: agent /healthz not reachable yet; run 'make ps' and check again" ;; \
+	esac
 
 up-gpu: check-env ## start everything in Docker with NVIDIA GPU for Ollama
 	$(COMPOSE_GPU) up --build -d

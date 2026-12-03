@@ -21,7 +21,7 @@ by_country:   # target-country official visa domains (extend over time)
   DE: [auswaertiges-amt.de, diplo.de, digital.diplo.de]
   IT: [vistoperitalia.esteri.it, esteri.it]
   ES: [exteriores.gob.es]
-  NL: [netherlandsworldwide.nl]
+  NL: [netherlandsworldwide.nl, mfaservices.nl, ind.nl]
   CH: [sem.admin.ch, eda.admin.ch]
   GB: [gov.uk]
   US: [travel.state.gov, ceac.state.gov, usembassy.gov, esta.cbp.dhs.gov]
@@ -47,4 +47,21 @@ providers: [vfsglobal.com, tlscontact.com, blsinternational.com]
 fetch_extra: [iatatravelcentre.com]
 commercial: [google.com, booking.com, skyscanner.com, skyscanner.net, kayak.com, momondo.com, cheapflights.com, expedia.com, kiwi.com, roame.travel, amadeus.com, tripadvisor.com, passportindex.org]
 # Airline carrier sites (flights research). COMMERCIAL: never allowed for visa fetches. Keep in sync with airlines.yaml.
-airlines: [emirates.com, qatarairways.com, etihad.com, omanair.com, gulfair.com, kuwaitairways.com, saudia.com, flynas.com, flydubai.com, airarabia.com, rj.com, egyptair.com, elal.com, mea.com.lb, turkishairlines.com, flypgs.com, cyprusairways.com, aegeanair.com, airfrance.com, klm.com, britishairways.com, lufthansa.com, swiss.com, austrian.com, brusselsairlines.com, iberia.com, vueling.com, aireuropa.com, flytap.com, ita-airways.com, flysas.com, finnair.com, norwegian.com, ryanair.com, easyjet.com, wizzair.com, lot.com, csa.cz, tarom.ro, airserbia.com, croatiaairlines.com, icelandair.com, aerlingus.com, transavia.com, eurowings.com, virginatlantic.com, royalairmaroc.com, tunisair.com, airalgerie.dz, ethiopianairlines.com, kenya-airways.com, flysaa.com, aa.com, delta.com, united.com, aircanada.com, aeromexico.com, latamairlines.com, avianca.com, copaair.com, singaporeair.com, cathaypacific.com, qantas.com, airnewzealand.com, jal.com, ana.co.jp, koreanair.com, airindia.com, goindigo.in, thaiairways.com, malaysiaairlines.com, garuda-indonesia.com, airchina.com, ceair.com, csair.com, evaair.com]
+airlines: [emirates.com, qatarairways.com, etihad.com, omanair.com, gulfair.com, kuwaitairways.com, saudia.com, flynas.com, flydubai.com, airarabia.com, rj.com, egyptair.com, elal.com, mea.com.lb, turkishairlines.com, flypgs.com, cyprusairways.com, aegeanair.com, airfrance.com, klm.com, britishairways.com, lufthansa.com, swiss.com, austrian.com, brusselsairlines.com, iberia.com, vueling.com, aireuropa.com, flytap.com, ita-airways.com, flysas.com, finnair.com, norwegian.com, ryanair.com, easyjet.com, wizzair.com, lot.com, csa.cz, tarom.ro, airserbia.com, croatiaairlines.com, icelandair.com, aerlingus.com, transavia.com, eurowings.com, virginatlantic.com, royalairmaroc.com, tunisair.com, airalgerie.dz, ethiopianairlines.com, kenya-airways.com, flysaa.com, aa.com, delta.com, united.com, aircanada.com, aeromexico.com, latamairlines.com, avianca.com, copaair.com, singaporeair.com, cathaypacific.com, qantas.com, airnewzealand.com, jal.com, ana.co.jp, koreanair.com, airindia.com, goindigo.in, thaiairways.com, malaysiaairlines.com, garuda-indonesia.com, airchina.com, ceair.com, csair.com, evaair.com, jazeeraairways.com, volotea.com, airbaltic.com, condor.com, aircairo.com, jet2.com, sunexpress.com, kmmaltairlines.com, luxair.lu]
+
+# A6 (research). Hosts below are UNKNOWN trust: no "Official" badge, never part of the visa fetch allowlist. They are
+# fetched only by the fixed place_verify pipeline with its own allowlist policy (A6.D: no Wikipedia/Wikivoyage here).
+secondary_sources:
+  nominatim.openstreetmap.org: {purpose: places, licence: "ODbL"}
+  overpass-api.de: {purpose: places, licence: "ODbL"}
+# A8.8: national rail operators, link-only (never fetched, never link-checked), classified COMMERCIAL (no "Official" badge).
+# Each home page was opened on 2026-12-02 and showed the operator's own branding (cycle 2 research). FR, ES, CH and BE are
+# left out on purpose: their sites refused automated access or returned nothing, so nothing was confirmed; those countries
+# fall back to "compare train, bus and flights". The url is a fixed home page; no dates or city names go into it.
+rail_operators:
+  DE: {name: "Deutsche Bahn", domain: bahn.de, url: "https://www.bahn.de/"}
+  NL: {name: "NS", domain: ns.nl, url: "https://www.ns.nl/"}
+  IT: {name: "Trenitalia", domain: trenitalia.com, url: "https://www.trenitalia.com/"}
+  AT: {name: "OeBB", domain: oebb.at, url: "https://www.oebb.at/"}
+# Deep links only. Every fetch path (WebToolkit, link checker) refuses these hosts. No scraping, no bot-detection evasion.
+review_platforms_never_fetch: [google.com, maps.google.com, tripadvisor.com, yelp.com, thefork.com, opentable.com, zomato.com]

@@ -9,6 +9,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import math
+import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -110,6 +112,50 @@ def get_airport(iata: str | None) -> Airport | None:
     if not iata:
         return None
     return load_airports().get(iata.strip().upper())
+
+
+_GENERIC_NAME_RE = re.compile(
+    r"(?i)\b(?:airport\s+of|international|airport|aeroport|a\u00e9roport|flughafen)\b"
+)
+
+
+def airport_short_name(iata: str | None) -> str | None:
+    """Airport name without the generic words, e.g. 'Berlin Brandenburg Airport' -> 'Berlin Brandenburg'.
+    None when the airport is unknown or nothing is left."""
+    a = get_airport(iata)
+    if a is None:
+        return None
+    name = _GENERIC_NAME_RE.sub(" ", a.name)
+    name = re.sub(r"[^\w\s-]", " ", name)
+    name = re.sub(r"\s+", " ", name).strip(" -")
+    return name or None
+
+
+def city_coords(city: str, country: str, iata: str | None = None) -> tuple[float, float] | None:
+    """(lat, lon) of a stay city from airports.csv: the given airport, else the first airport of the same folded
+    city name and country. None when unknown (never a guess)."""
+    a = get_airport(iata)
+    if a is not None:
+        return a.lat, a.lon
+    want = _fold(city)
+    for ap in load_airports().values():
+        if ap.country.upper() == (country or "").upper() and _fold(ap.city) == want:
+            return ap.lat, ap.lon
+    return None
+
+
+def city_airport(city: str, country: str) -> Airport | None:
+    """The first airport of airports.csv with the same folded city and country (None when unknown)."""
+    want = _fold(city)
+    for ap in load_airports().values():
+        if ap.country.upper() == (country or "").upper() and _fold(ap.city) == want:
+            return ap
+    return None
+
+
+def _fold(text: str) -> str:
+    n = unicodedata.normalize("NFKD", text or "")
+    return "".join(ch for ch in n if not unicodedata.combining(ch)).casefold().strip()
 
 
 def get_airline(code: str | None) -> Airline | None:

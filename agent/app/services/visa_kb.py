@@ -263,6 +263,15 @@ def _entry(file: str, coll: str, raw: Any, seen: set[str]) -> KbEntry:
         for u in raw.get(k) or []:
             _check_url(u, f"{where}.{k}", scope=pair)
 
+    walk_in = raw.get("walk_in")
+    if walk_in is not None:
+        if coll != "centres" or not isinstance(walk_in, dict):
+            raise VisaKbError(f"{where}: walk_in is only valid on a centre and must be a mapping")
+        wtext = walk_in.get("text")
+        if not isinstance(wtext, str) or not wtext.strip() or len(wtext) > 120:
+            raise VisaKbError(f"{where}: walk_in.text must be 1 to 120 characters")
+        _check_url(walk_in.get("source"), f"{where}.walk_in.source", scope=pair)
+
     srcs_raw = raw.get("sources")
     srcs: list[KbSource] = []
     if isinstance(srcs_raw, list):

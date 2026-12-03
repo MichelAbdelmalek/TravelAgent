@@ -9,7 +9,7 @@ from app.agents.runtime import LLMUnreachable
 from app.models.common import ContentOrigin, Section
 from app.orchestration import tabs
 
-from .tabs_fixtures import SENTINELS, itin_day, itin_json, make_req
+from .tabs_fixtures import SENTINELS, itin_day, itin_json, make_brief, make_req
 from .test_enrich_tabs import GARBAGE, FakeRuntime, chunk_days, codes, good_scripts, run_enrich, valid_itin
 
 FAST = {"llm_expected_gen_tps": 500.0, "llm_expected_prompt_tps": 500.0}
@@ -29,7 +29,7 @@ async def test_ten_days_make_four_calls_with_the_right_day_numbers_and_one_publi
     events: list = []
     res, sections, originals, *_ = await run_enrich(settings, rt, req=TEN_DAYS, llm_enrich_steps="ITINERARY", events=events, **FAST)
     assert [chunk_days(c) for c in itin_calls(rt)] == [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10]]
-    assert events.count(("section", "ITINERARY")) == 1 and events[-1] == ("section", "ITINERARY")
+    assert events.count(("section", "ITINERARY")) == 1 and events[-2:] == [("section", "ITINERARY"), ("warning", "ITINERARY_AI_WRITTEN")]
     sec = sections[Section.ITINERARY]
     assert [d.day_number for d in sec.days] == list(range(1, 11)) and rule_day_numbers(sec) == []
     assert sec.content_origin == ContentOrigin.AI_DRAFT and res.ai_tabs == {"ITINERARY"}
@@ -47,7 +47,7 @@ async def test_one_failed_chunk_gives_a_partial_ai_itinerary_with_rule_based_fil
     assert sec is not originals[Section.ITINERARY] and sec.content_origin == ContentOrigin.AI_DRAFT
     assert rule_day_numbers(sec) == [4, 5, 6] and res.itinerary_rule_days == [4, 5, 6]
     assert all(d.items[0].ai_generated for d in sec.days if d.day_number not in (4, 5, 6))
-    assert events == [("call", "ITINERARY")] * 4 + [("section", "ITINERARY")]
+    assert [e for e in events if e[0] != "warning"] == [("call", "ITINERARY")] * 4 + [("section", "ITINERARY")]
     by_code = {w.code: w for w in res.warnings}
     assert "ITINERARY_AI_WRITTEN" in by_code and "ITINERARY_RULE_BASED" not in by_code
     assert "rule-based" in by_code["ITINERARY_PARTIAL_AI"].message and "4, 5, 6" in by_code["ITINERARY_PARTIAL_AI"].message
@@ -127,14 +127,15 @@ async def test_the_scheduler_stops_new_chunks_and_never_exceeds_the_budget(setti
         settings, rt, req=TEN_DAYS, clock=clock, remaining=300.0, llm_enrich_steps="ITINERARY", llm_phase_cutoff_s=1e9, **FAST
     )
     assert len(rt.calls) == 1 and clock() - t0 <= 300
-    assert sections[Section.ITINERARY] is originals[Section.ITINERARY]  # 3 of 10 days: below 70%
-    assert "ITINERARY_RULE_BASED" in codes(res)
+    # A11.4: the scheduler stopped the step for time and no chunk was invalid, so the 3-day partial is published
+    assert sections[Section.ITINERARY] is not originals[Section.ITINERARY]
+    assert "ITINERARY_PARTIAL_AI" in codes(res) and rule_day_numbers(sections[Section.ITINERARY]) == list(range(4, 11))
 
 
 async def test_chunk_payload_has_no_pii_or_free_text(settings):
     rt = FakeRuntime({"ITINERARY": valid_itin()})
     await run_enrich(settings, rt, req=TEN_DAYS, llm_enrich_steps="ITINERARY", **FAST)
-    allowed = {"destination", "return_days", "days", "pace", "styles", "party", "budget_level", "items_per_day", "output_language", "earlier_themes"}
+    allowed = {"destination", "return_days", "days", "pace", "styles", "party", "budget_level", "items_per_day", "output_language", "earlier_themes", "interest_tags", "nearby_candidates", "earlier_places"}
     for c in itin_calls(rt):
         blob = c.system + c.user
         for needle in [*SENTINELS.values(), "http", "passport", "nationality", "birth", "wheelchair", "VEGETARIAN", "allerg"]:
@@ -186,3 +187,80 @@ def test_chunk_helpers(settings):
     assert tabs.chunk_max_tokens(plan, [1, 2, 3], settings.model_copy(update={"itinerary_chunk_max_tokens": 200})) == 200
     assert settings.itinerary_chunk_days == 3 and settings.itinerary_chunk_max_tokens == 520 and settings.llm_expected_gen_tps == 5
     assert itin_json  # fixture import sanity
+
+
+# ------------------------------------------------------------------ A10.3 per-day fallback and the re-export
+
+
+def test_itinerary_fallback_one_day_per_date():
+    import datetime as dt
+
+    from app.orchestration import fallbacks
+
+    from .tabs_fixtures import OFFICIAL, make_brief
+
+    req = make_req(nights=7)
+    sec = fallbacks.itinerary_fallback(req, make_brief(req), OFFICIAL)
+    assert [d.day_number for d in sec.days] == list(range(1, 9))
+    assert [d.date for d in sec.days] == [dt.date(2027, 5, 1) + dt.timedelta(days=i) for i in range(8)]
+    assert len(sec.days[0].items) == 1 and len(sec.days[-1].items) == 1
+    assert all(len(d.items) >= 2 for d in sec.days[1:-1]) and {d.city for d in sec.days} == {"Paris"}
+
+
+def test_itinerary_fallback_two_cities():
+    from app.orchestration import fallbacks
+    from app.services.day_plan import day_infos
+
+    from .tabs_fixtures import OFFICIAL, make_brief
+
+    req = make_req(cities=("Berlin", "Munich"), nights=8)
+    brief = make_brief(req)
+    sec = fallbacks.itinerary_fallback(req, brief, OFFICIAL)
+    assert len(sec.days) == 9
+    assert [d.city for d in sec.days] == [i.city for i in day_infos(brief)] and {"Berlin", "Munich"} <= {d.city for d in sec.days}
+
+
+def test_rule_day_reexport():
+    from app.orchestration import fallbacks
+
+    assert tabs.rule_day is fallbacks.rule_day and tabs._maps_link is fallbacks._maps_link
+
+
+# ---- A11.4: one retry with one-day chunks when the scheduler refuses a chunk
+def _fake_decide(monkeypatch, settings_, rule):
+    from app.orchestration import deadline
+
+    seen = {"accepted": 0}
+
+    def decide(self, prompt_tokens, max_tokens):
+        ok = rule(max_tokens, seen)
+        if ok:
+            seen["accepted"] += 1
+        return deadline.Decision(run=ok, estimate_s=1.0, remaining_s=999.0)
+
+    monkeypatch.setattr(deadline.DeadlineScheduler, "decide", decide)
+
+
+async def test_first_chunk_refused_retries_one_day_chunks(settings, monkeypatch):
+    one = tabs.chunk_max_tokens(tabs.itinerary_plan(TEN_DAYS, make_brief(TEN_DAYS), settings), [1], settings)
+    _fake_decide(monkeypatch, settings, lambda mt, seen: mt <= one)
+    rt = FakeRuntime({"ITINERARY": valid_itin()})
+    res, sections, *_ = await run_enrich(settings, rt, req=TEN_DAYS, llm_enrich_steps="ITINERARY", **FAST)
+    assert len(itin_calls(rt)) == 10
+    assert "ITINERARY_PARTIAL_AI" not in codes(res) and "ITINERARY" in res.ai_tabs
+
+
+async def test_one_day_chunks_until_time_runs_out(settings, monkeypatch):
+    one = tabs.chunk_max_tokens(tabs.itinerary_plan(TEN_DAYS, make_brief(TEN_DAYS), settings), [1], settings)
+    _fake_decide(monkeypatch, settings, lambda mt, seen: mt <= one and seen["accepted"] < 2)
+    rt = FakeRuntime({"ITINERARY": valid_itin()})
+    res, sections, *_ = await run_enrich(settings, rt, req=TEN_DAYS, llm_enrich_steps="ITINERARY", **FAST)
+    assert len(itin_calls(rt)) == 2
+    assert "ITINERARY_PARTIAL_AI" in codes(res) and res.itinerary_rule_days == list(range(3, 11))
+
+
+async def test_refuses_everything_as_today(settings, monkeypatch):
+    _fake_decide(monkeypatch, settings, lambda mt, seen: False)
+    rt = FakeRuntime({"ITINERARY": valid_itin()})
+    res, sections, originals, *_ = await run_enrich(settings, rt, req=TEN_DAYS, llm_enrich_steps="ITINERARY", **FAST)
+    assert sections[Section.ITINERARY] is originals[Section.ITINERARY] and "ITINERARY" in res.steps_skipped
