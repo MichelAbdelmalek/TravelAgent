@@ -21,6 +21,18 @@ requirements:
     last_checked: null
     confidence: LOW
     status_default: REQUIRED
+  - id: req.eg.schengen
+    nationality: EG
+    destination_group: SCHENGEN
+    purpose: SHORT_STAY
+    requirement: VISA_REQUIRED
+    visa_type: Schengen C
+    max_stay: {days: 90, period_days: 180}
+    note: DRAFT, reviewed by AI, not by a person. Written from general knowledge (A14.1); NOT checked against Annex I of Regulation (EU) 2018/1806 on EUR-Lex (no readable text was available to automated access). A person must confirm Egypt is listed in Annex I.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I"}]
+    last_checked: null
+    confidence: LOW
+    status_default: REQUIRED
   - id: req.lb.gb
     nationality: LB
     destination: GB

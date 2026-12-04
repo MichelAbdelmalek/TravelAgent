@@ -6,6 +6,7 @@ Detailed per-cycle status moved out of the README. Newest facts are in the cycle
 
 Last verified 2026-12-01 on an Apple M2 Mac, Docker Desktop (about 9.7 GiB RAM, CPU only).
 
+- **Cycle 8 / A14 (2026-12-04, `main`, contract 1.9):** 2050 Python tests pass (`make test-py`), 318 Java tests pass with 4 skipped UI snapshots (`make test-java`); `make lint` (ruff and mypy), `make check-visa-kb` (130 entries, 60 drafts) and `make audit-py` are clean. The images and the stack were NOT rebuilt, no manual plan was run. Deploy the agent before web. Skip dates in the Crete test are 21/24/29 Oct (the plan's 20 Oct is the arrival day). H10 (verify the EG Schengen row, `mfa.gr`, CHQ distances) is pending.
 - **Tests:** 1735 Python tests pass (verified 2026-12-03 after cycle 6 / A12; ruff and mypy clean; `make check-visa-kb` OK; no Java file changed in A12, so the Java suite was NOT re-run; the last Java run was 310 tests with 4 skipped UI snapshots, 2026-12-02 after A11). Contract still 1.8; the images and the full stack were NOT rebuilt or restarted, and no manual EG to NL or LB to DE plan was run).
 - **Stack:** `make up` builds and runs web, agent, ollama, searxng and the one-shot model puller. Only `web` publishes a port, on `127.0.0.1:8080`.
 - **Pipeline:** `PIPELINE_MODE=hybrid` (default). Rule-based sections are built first, then the LLM adds short AI-written text. A typical Lebanon to France trip finishes `SUCCEEDED` in about 8-10 minutes on CPU.

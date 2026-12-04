@@ -20,6 +20,34 @@ class TripFormMapperTest {
     private final LocalDate today = TestForms.today();
 
     @Test
+    void newFieldsAreAbsentFromTheJsonWhenUnset() throws Exception {
+        String json = AgentJson.lenient().writeValueAsString(mapper.map(TestForms.valid(), today).request());
+        assertFalse(json.contains("skip_dates"), json);
+        assertFalse(json.contains("arranged"), json);
+    }
+
+    @Test
+    void newFieldsArePresentWhenSet() throws Exception {
+        TripForm form = TestForms.valid();
+        LocalDate start = form.getDates().getStartDate();
+        form.getDates().setSkipDates(new java.util.ArrayList<>(java.util.Arrays.asList(
+                start.plusDays(5), null, start.plusDays(2), start.plusDays(5))));
+        form.getPreferences().getAccommodation().setArranged(true);
+        PlanRequest req = mapper.map(form, today).request();
+        assertEquals(List.of(start.plusDays(2).toString(), start.plusDays(5).toString()), req.dates().skipDates());
+        assertEquals(Boolean.TRUE, req.preferences().accommodation().arranged());
+        String json = AgentJson.lenient().writeValueAsString(req);
+        assertTrue(json.contains("\"skip_dates\":[\"" + start.plusDays(2) + "\""), json);
+        assertTrue(json.contains("\"arranged\":true"), json);
+        // flexible dates never carry skip dates
+        form.getDates().setMode(DatesMode.FLEXIBLE);
+        form.getDates().setWindowStart(start);
+        form.getDates().setWindowEnd(start.plusDays(20));
+        form.getDates().setLengthDays(7);
+        assertNull(mapper.map(form, today).request().dates().skipDates());
+    }
+
+    @Test
     void assignsRefsInFormOrder() {
         TripForm form = TestForms.valid();
         form.getTravelers().add(TestForms.extraTraveler("Kid Traveler"));

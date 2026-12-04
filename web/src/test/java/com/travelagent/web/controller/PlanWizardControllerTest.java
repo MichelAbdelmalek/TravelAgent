@@ -93,6 +93,41 @@ class PlanWizardControllerTest extends AbstractWebTest {
     }
 
     @Test
+    void skipDateOutsideTheTripIsAFieldErrorOnTheDatesStep() throws Exception {
+        LocalDate today = TestForms.today();
+        mvc.perform(validPost("10.30.0.40").param("dates.skipDates[0]", today.plusDays(80).toString()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("wizard"))
+                .andExpect(model().attributeHasFieldErrors("tripForm", "dates.skipDates"))
+                .andExpect(model().attribute("startStep", 3));
+        verify(client, never()).submit(any());
+    }
+
+    @Test
+    void skipDatesAndArrangedReachTheAgentRequest() throws Exception {
+        LocalDate today = TestForms.today();
+        UUID jobId = UUID.randomUUID();
+        when(client.submit(any())).thenReturn(new PlanAccepted(jobId.toString(), "QUEUED", null, null));
+        mvc.perform(validPost("10.30.0.41")
+                        .param("dates.skipDates[0]", today.plusDays(63).toString())
+                        .param("dates.skipDates[1]", "")
+                        .param("preferences.accommodation.arranged", "true"))
+                .andExpect(status().is3xxRedirection());
+        ArgumentCaptor<PlanRequest> captor = ArgumentCaptor.forClass(PlanRequest.class);
+        verify(client).submit(captor.capture());
+        assertEquals(java.util.List.of(today.plusDays(63).toString()), captor.getValue().dates().skipDates());
+        assertEquals(Boolean.TRUE, captor.getValue().preferences().accommodation().arranged());
+    }
+
+    @Test
+    void newFormShowsTheTwoOptionalControls() throws Exception {
+        mvc.perform(get("/plan/new").with(remoteAddr("10.30.0.42")))
+                .andExpect(content().string(containsString("Days you already planned (optional)")))
+                .andExpect(content().string(containsString("My stay is already arranged")))
+                .andExpect(content().string(containsString("data-action=\"add-skip-date\"")));
+    }
+
+    @Test
     void errorInALaterStepOpensThatStep() throws Exception {
         mvc.perform(validPost("10.30.0.4").with(r -> { r.setParameter("budget.amount", "-1"); return r; }))
                 .andExpect(status().isOk())

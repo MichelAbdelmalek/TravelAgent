@@ -221,7 +221,12 @@ public class TripForm {
         @Min(0)
         @Max(7)
         private Integer flexDays = 0;
+        /** Contract 1.9, optional: days the traveller already planned (EXACT mode only, at most 10, a blank entry is ignored). */
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        private List<LocalDate> skipDates = new ArrayList<>();
 
+        public List<LocalDate> getSkipDates() { return skipDates; }
+        public void setSkipDates(List<LocalDate> v) { this.skipDates = v == null ? new ArrayList<>() : v; }
         public DatesMode getMode() { return mode; }
         public void setMode(DatesMode v) { this.mode = v == null ? DatesMode.EXACT : v; }
         public LocalDate getStartDate() { return startDate; }
@@ -329,6 +334,11 @@ public class TripForm {
         @Max(5)
         private Integer rooms = 1;
         private Set<MustHave> mustHave = EnumSet.noneOf(MustHave.class);
+        /** Contract 1.9, optional: the stay is already arranged (no hotel search, no accommodation cost). */
+        private boolean arranged;
+
+        public boolean isArranged() { return arranged; }
+        public void setArranged(boolean v) { this.arranged = v; }
 
         @AssertTrue(message = "Minimum stars cannot be higher than maximum stars")
         public boolean isStarRangeValid() {

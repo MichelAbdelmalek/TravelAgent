@@ -509,7 +509,7 @@ class VisaTemplateTest extends AbstractWebTest {
         assertTrue(row.contains("We could not confirm the entry rule for Egypt (EG) passport holders visiting France (FR)."), row);
         assertTrue(row.contains("Check it here:"), row);
         assertTrue(row.contains("href=\"https://france-visas.gouv.fr/\""), row);
-        assertTrue(text(row).contains("or ask the France (FR) embassy in United Arab Emirates (AE)."), text(row));
+        assertTrue(text(row).contains("or ask the France (FR) embassy in United Arab Emirates (AE) (if you live elsewhere, ask in your country of residence)."), text(row));
         assertFalse(row.contains("Not determined"));
         assertFalse(tab.contains("Not determined"));
         assertFalse(tab.contains("Unknown"));
@@ -521,7 +521,7 @@ class VisaTemplateTest extends AbstractWebTest {
         ((ObjectNode) root.get("visa").get("application")).putNull("official_info_link");
         String row = entryRow(visaTab(render(fromTree(root), "10.80.0.3")), "t2");
         assertFalse(row.contains("Check it here"), row);
-        assertTrue(text(row).contains("Ask the France (FR) embassy in United Arab Emirates (AE)."), text(row));
+        assertTrue(text(row).contains("Ask the France (FR) embassy in United Arab Emirates (AE) (if you live elsewhere, ask in your country of residence)."), text(row));
     }
 
     @Test

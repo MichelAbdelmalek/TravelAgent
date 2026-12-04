@@ -1,5 +1,6 @@
 package com.travelagent.web.contract;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -37,7 +38,9 @@ public record PlanRequest(
             String windowStart,
             String windowEnd,
             Integer lengthDays,
-            Integer flexDays) {
+            Integer flexDays,
+            /** Contract 1.9, optional: days already planned by the traveller. Omitted from the JSON when null. */
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> skipDates) {
     }
 
     public record Traveler(
@@ -74,7 +77,9 @@ public record PlanRequest(
             Integer maxStars,
             List<String> types,
             Integer rooms,
-            List<String> mustHave) {
+            List<String> mustHave,
+            /** Contract 1.9, optional: the stay is already arranged. Omitted from the JSON when null. */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean arranged) {
     }
 
     public record FlightPrefs(

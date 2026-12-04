@@ -189,14 +189,14 @@ async def test_eg_to_nl_end_to_end_shows_researched_entry_with_quote(settings, m
 
     from .test_entry_research import GOV, HTML, PAGE
     from .test_entry_research import FakeWeb as EntryWeb
-    from .visa_v8_helpers import brief_for, real_kb
+    from .visa_v8_helpers import brief_for, kb_without
 
     monkeypatch.setattr(hybrid, "research_entries", er.research_entries)
     monkeypatch.setattr(er, "shared_visa_state", lambda: HostState(CircuitBreaker(), HostPacer(0.0)))
     web = EntryWeb([{"url": PAGE, "title": "Short stay visa", "snippet": ""}], {PAGE: HTML})
     req = make_req(nats=("EG",), dest="NL", residence="LB")
     section, warnings = await hybrid.build_visa_hybrid_with_warnings(
-        web, req, brief_for(req), OFFICIAL, RunTrace(), kb=real_kb(), index=None, settings=settings, today=TODAY
+        web, req, brief_for(req), OFFICIAL, RunTrace(), kb=kb_without("req.eg.schengen"), index=None, settings=settings, today=TODAY
     )
     t = section.per_traveler[0]
     assert t.requirement is Requirement.VISA_REQUIRED and t.fact.origin is FactOrigin.RESEARCHED
@@ -208,7 +208,7 @@ async def test_eg_to_nl_end_to_end_shows_researched_entry_with_quote(settings, m
     # a failed research falls back to the friendly wording, never to a crash
     web2 = EntryWeb([], {})
     s2, w2 = await hybrid.build_visa_hybrid_with_warnings(
-        web2, req, brief_for(req), OFFICIAL, RunTrace(), kb=real_kb(), index=None, settings=settings, today=TODAY
+        web2, req, brief_for(req), OFFICIAL, RunTrace(), kb=kb_without("req.eg.schengen"), index=None, settings=settings, today=TODAY
     )
     assert s2.per_traveler[0].requirement is Requirement.UNKNOWN and s2.entry_research[0].outcome is EntryResearchOutcome.NOT_FOUND
 
@@ -222,14 +222,14 @@ async def test_research_queries_and_logs_carry_no_traveller_data(settings, monke
 
     from .test_entry_research import HTML, PAGE
     from .test_entry_research import FakeWeb as EntryWeb
-    from .visa_v8_helpers import brief_for, real_kb
+    from .visa_v8_helpers import brief_for, kb_without
 
     monkeypatch.setattr(hybrid, "research_entries", er.research_entries)
     monkeypatch.setattr(er, "shared_visa_state", lambda: HostState(CircuitBreaker(), HostPacer(0.0)))
     web = EntryWeb([{"url": PAGE, "title": "Short stay visa", "snippet": ""}], {PAGE: HTML})
     req = make_req(nats=("EG",), dest="NL", residence="LB")  # permit type ZZPERMITXQ, passport expiry 2031-01-01
     with caplog.at_level(logging.DEBUG):
-        await hybrid.build_visa_hybrid_with_warnings(web, req, brief_for(req), OFFICIAL, RunTrace(), kb=real_kb(), index=None, settings=settings, today=TODAY)
+        await hybrid.build_visa_hybrid_with_warnings(web, req, brief_for(req), OFFICIAL, RunTrace(), kb=kb_without("req.eg.schengen"), index=None, settings=settings, today=TODAY)
     blob = " ".join(q for q, _ in web.queries) + " " + " ".join(web.fetched)
     logs = " ".join(r.getMessage() for r in caplog.records)
     for secret in ("ZZPERMITXQ", "2031", "t1", "Egyptian citizens need a visa"):

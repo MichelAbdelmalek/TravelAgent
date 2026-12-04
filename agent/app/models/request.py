@@ -7,7 +7,15 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 import pycountry
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from app.models.common import (
     AccommodationType,
@@ -84,6 +92,20 @@ class Dates(_Req):
     window_end: date | None = None
     length_days: int | None = Field(default=None, ge=1, le=60)
     flex_days: int | None = Field(default=None, ge=0, le=7)
+    skip_dates: list[date] = Field(default_factory=list, max_length=10)  # contract 1.9: days the traveller already planned
+
+    @model_validator(mode="after")
+    def _skip(self) -> Dates:
+        if not self.skip_dates:
+            return self
+        if self.mode != DatesMode.EXACT:
+            raise ValueError("skip_dates are allowed only with EXACT dates")
+        if len(set(self.skip_dates)) != len(self.skip_dates):
+            raise ValueError("skip_dates must be unique")
+        if self.start_date and self.end_date and not all(self.start_date < d < self.end_date for d in self.skip_dates):
+            raise ValueError("each skip date must fall after the first and before the last day of the trip")
+        self.skip_dates = sorted(self.skip_dates)
+        return self
 
     @model_validator(mode="after")
     def _rules(self) -> Dates:
@@ -170,6 +192,7 @@ class AccommodationPrefs(_Req):
     types: list[AccommodationType] = Field(default_factory=list)
     rooms: int = Field(default=1, ge=1, le=5)
     must_have: list[MustHave] = Field(default_factory=list)
+    arranged: StrictBool = False  # contract 1.9: the stay is already arranged (no hotel search, no accommodation cost)
 
     @model_validator(mode="after")
     def _stars(self) -> AccommodationPrefs:

@@ -7,13 +7,16 @@ from datetime import date, timedelta
 
 from app.models.brief import TripBrief
 
+SKIP_DAY_TITLE = "Already planned by you"
+
 
 @dataclass(frozen=True)
 class DayInfo:
     day: int
     date: date
     city: str
-    kind: str  # ARRIVAL | FULL | TRANSFER | DEPARTURE
+    kind: str  # ARRIVAL | FULL | TRANSFER | DEPARTURE | SKIP (a day the traveller already planned, contract 1.9)
+    stop_index: int = 0  # index of the stay (brief.city_plan) the day belongs to
 
 
 def day_infos(brief: TripBrief) -> list[DayInfo]:
@@ -22,6 +25,7 @@ def day_infos(brief: TripBrief) -> list[DayInfo]:
     total = max(2, (end - start).days + 1)
     stops = list(brief.city_plan)
     out: list[DayInfo] = []
+    skip = set(brief.skip_dates)
     prev_idx = 0
     for n in range(total):
         d = start + timedelta(days=n)
@@ -36,7 +40,22 @@ def day_infos(brief: TripBrief) -> list[DayInfo]:
         elif idx != prev_idx:
             kind = "TRANSFER"
         else:
-            kind = "FULL"
+            kind = "SKIP" if d in skip else "FULL"  # a skip date on a TRANSFER day stays a TRANSFER day (A14.5.3)
         prev_idx = idx
-        out.append(DayInfo(day=n + 1, date=d, city=stops[idx].city, kind=kind))
+        out.append(DayInfo(day=n + 1, date=d, city=stops[idx].city, kind=kind, stop_index=idx))
     return out
+
+
+def skipped_transfer_dates(brief: TripBrief) -> list[date]:
+    """Skip dates that fall on a TRANSFER day (the transfer is kept; the caller adds an INFO warning)."""
+    skip = set(brief.skip_dates)
+    return [i.date for i in day_infos(brief) if i.kind == "TRANSFER" and i.date in skip]
+
+
+def skip_days_by_stop(brief: TripBrief) -> list[int]:
+    """Number of SKIP days per stay (same order as brief.city_plan)."""
+    counts = [0] * len(brief.city_plan)
+    for i in day_infos(brief):
+        if i.kind == "SKIP":
+            counts[i.stop_index] += 1
+    return counts

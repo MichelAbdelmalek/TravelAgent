@@ -89,10 +89,27 @@ class VisaViewTest {
         assertTrue(e.notDetermined());
         assertEquals("We could not confirm the entry rule for Egypt (EG) passport holders visiting France (FR).",
                 e.unknownLead());
-        assertEquals("the France (FR) embassy in United Arab Emirates (AE)", e.unknownEmbassy());
+        assertEquals("the France (FR) embassy in United Arab Emirates (AE) (if you live elsewhere, ask in your country of residence)",
+                e.unknownEmbassy());
         assertNotNull(e.portal());
         assertEquals("Not confirmed", e.label());
         assertEquals("", e.limit());
+    }
+
+    @Test
+    void embassyHintOnlyWhenNoNationalityIsTheResidenceCountry() throws Exception {
+        // a US national who lives in Egypt: the entry rule is unknown, none of the nationalities is EG
+        JsonNode root = tree();
+        ((ObjectNode) root.get("visa")).put("residence_country", "EG");
+        ObjectNode t2 = (ObjectNode) root.get("visa").get("per_traveler").get(1);
+        ((ObjectNode) t2.get("by_nationality").get(0)).put("nationality", "US");
+        VisaView.EntryRow us = view(root).entry().stream().filter(x -> "t2".equals(x.ref())).findFirst().orElseThrow();
+        assertTrue(us.unknownEmbassy().contains("if you live elsewhere"), us.unknownEmbassy());
+        // an Egyptian national who lives in Egypt: no hint
+        ((ObjectNode) t2.get("by_nationality").get(0)).put("nationality", "EG");
+        VisaView.EntryRow eg = view(root).entry().stream().filter(x -> "t2".equals(x.ref())).findFirst().orElseThrow();
+        assertFalse(eg.unknownEmbassy().contains("if you live elsewhere"), eg.unknownEmbassy());
+        assertEquals("the France (FR) embassy in Egypt (EG)", eg.unknownEmbassy());
     }
 
     @Test

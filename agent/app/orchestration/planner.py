@@ -133,6 +133,7 @@ class PlannerAgent:
             brief = repaired
         # deterministic, authoritative fields
         brief.party = party_from_request(req)
+        brief.skip_dates = list(req.dates.skip_dates)
         if brief.schengen_main_destination is None and req.destination.country in official.schengen_members:
             brief.schengen_main_destination = req.destination.country
         if brief.origin_iata is None:

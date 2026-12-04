@@ -47,6 +47,24 @@ class ContractExamplesTest {
         check(dir.resolve("plan_result_1_6.json"), PlanResult.class);
         check(dir.resolve("plan_result_1_7.json"), PlanResult.class);
         check(dir.resolve("plan_result_1_8.json"), PlanResult.class);
+        check(dir.resolve("plan_request_1_9.json"), PlanRequest.class);
+        check(dir.resolve("plan_result_1_9.json"), PlanResult.class);
+    }
+
+    @Test
+    void contractOneNineExamplesDeserializeStrictly() throws IOException {
+        Path req = Path.of("..", "contracts", "examples", "plan_request_1_9.json");
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_9.json");
+        assumeTrue(Files.isRegularFile(req) && Files.isRegularFile(res), "contracts/examples not available");
+        PlanRequest r = strict.readValue(req.toFile(), PlanRequest.class);
+        assertEquals(Boolean.TRUE, r.preferences().accommodation().arranged());
+        assertEquals(java.util.List.of("2027-10-24", "2027-10-29"), r.dates().skipDates());
+        assertEquals(r, strict.readValue(strict.writeValueAsBytes(r), PlanRequest.class));
+        PlanResult out = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.9", out.contractVersion());
+        assertNotNull(out.hotels().cityStays().get(0).coverageNote());
+        assertEquals("FREE_TIME", out.itinerary().days().get(out.itinerary().days().size() - 1).items().get(0).itemKind());
+        assertEquals(out, strict.readValue(strict.writeValueAsBytes(out), PlanResult.class));
     }
 
     @Test

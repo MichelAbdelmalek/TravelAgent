@@ -164,6 +164,7 @@ class TripFacts:
     budget_currency: str
     budget_scope: str
     today: date
+    stay_arranged: bool = False  # contract 1.9: the traveller says the stay is arranged
 
     @property
     def nights(self) -> int:
@@ -190,6 +191,7 @@ def trip_facts(req: PlanRequest, brief: TripBrief, today: date | None = None) ->
         budget_currency=req.budget.currency,
         budget_scope=req.budget.scope.value,
         today=today or date.today(),
+        stay_arranged=req.preferences.accommodation.arranged,
     )
 
 
@@ -606,6 +608,8 @@ def build_checklist(
             elif not trusted:
                 status = DocStatus.VERIFY
             ptips = [str(x) for x in _ids(e.data.get("prepare_tips"))]
+            if trip.stay_arranged and str(e.data.get("group", "")).upper() == "ACCOMMODATION":
+                ptips.insert(0, STAY_ARRANGED_TIP)
             ex = _exemption(kb, e, t.age) if kb is not None else None
             if ex is not None:
                 status = DocStatus.VERIFY
@@ -915,8 +919,22 @@ def _merge_warnings(ws: Sequence[Warning_]) -> list[Warning_]:
 # ----------------------------------------------------------------------------- tips and funds
 
 
-def _tip_applies(trigger: str, trip: TripFacts, schengen: frozenset[str]) -> list[str] | None:
+STAY_ARRANGED_TIP = (
+    "You told us your stay is arranged: ask the consulate which proof of hosting it accepts "
+    "(for example an invitation from your host)."
+)
+TRIGGER_SCHENGEN_VISA_FREE = "schengen_visa_free"  # A14.1: shown to visa-free travellers only, even when nobody needs a visa
+
+
+def _tip_applies(
+    trigger: str, trip: TripFacts, schengen: frozenset[str], classes: Mapping[str, TravellerClassification] | None = None
+) -> list[str] | None:
     """None = does not apply; a list = the traveller refs it concerns (empty list = everyone)."""
+    if trigger == TRIGGER_SCHENGEN_VISA_FREE:
+        if trip.destination.upper() not in schengen or not classes:
+            return None
+        refs = [t.ref for t in trip.travellers if t.ref in classes and classes[t.ref].checklist_kind is ChecklistKind.VISA_FREE_ENTRY]
+        return refs or None
     if trigger == "always":
         return []
     if trigger == "schengen":
@@ -934,12 +952,16 @@ def _tip_applies(trigger: str, trip: TripFacts, schengen: frozenset[str]) -> lis
 
 
 def _tips(kb: VisaKb | None, trip: TripFacts, classes: Mapping[str, TravellerClassification], today: date, stale_days: int | None) -> list[VisaTip]:
-    if kb is None or not any(c.checklist_kind in _DOC_CHECKLIST_KINDS for c in classes.values()):
+    if kb is None:
         return []
+    anyone_needs_visa = any(c.checklist_kind in _DOC_CHECKLIST_KINDS for c in classes.values())
     schengen = load_official_domains().schengen_members
     out: list[VisaTip] = []
     for e in kb.collection("tips"):
-        refs = _tip_applies(str(e.data.get("trigger", "")), trip, schengen)
+        trigger = str(e.data.get("trigger", ""))
+        if not anyone_needs_visa and trigger != TRIGGER_SCHENGEN_VISA_FREE:
+            continue  # every other tip needs a visa applicant (as before)
+        refs = _tip_applies(trigger, trip, schengen, classes)
         if refs is None:
             continue
         fact, _ = _curated_fact(e, today, stale_days, ())

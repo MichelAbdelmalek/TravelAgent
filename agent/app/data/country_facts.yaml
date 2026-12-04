@@ -13,6 +13,9 @@
 #    not valid on DB Fernverkehr (IC, EC, ICE). Optional rows `emergency_numbers`, `border_note` (and a `groups.SCHENGEN`
 #    block) are supported by the loader but NO ROW IS SHIPPED (human tasks H3, H4); each needs `source` (official host) and
 #    `last_checked`.
+#  - nearest_airports (A14.3): city -> up to 3 airport codes, nearest first; the loader fails closed on an unknown code.
+#  - CHQ in airports.csv: name, city and coordinates (rounded to 4 decimals) read from https://ourairports.com/airports/LGSA/
+#    on 2026-12-04 (35.531207, 24.150673); the timezone is the same as HER.
 # A missing key is never filled with a guess.
 version: 1
 retrieved: "2026-12-02"
@@ -42,7 +45,14 @@ countries:
     city_aliases: {Roma: Rome, Milano: Milan, Firenze: Florence, Venezia: Venice, Napoli: Naples, Torino: Turin}
   ES: {demonym: Spanish, languages: [es], city_aliases: {Sevilla: Seville}}
   PT: {demonym: Portuguese, languages: [pt], city_aliases: {Lisboa: Lisbon}}
-  GR: {demonym: Greek, city_aliases: {"Athína": Athens, "Αθήνα": Athens}}
+  GR:
+    demonym: Greek
+    city_aliases: {"Athína": Athens, "Αθήνα": Athens}
+    # A14.3: stay cities without an airport of their own -> nearest airports, nearest first (max 3, same country, codes
+    # present in airports.csv). Great-circle distances from the Rethymno centre (35.3667 N, 24.4833 E, approximate) to the
+    # airports' own coordinates in airports.csv: CHQ about 35 km, HER about 63 km. Written from general knowledge, reviewed
+    # by AI, NOT by a person.
+    nearest_airports: {Rethymno: [CHQ, HER]}
   CH: {demonym: Swiss, city_aliases: {"Zürich": Zurich, "Genève": Geneva}}
   GB: {demonym: British, languages: [en]}
   US: {demonym: American, languages: [en]}

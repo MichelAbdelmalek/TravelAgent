@@ -153,6 +153,30 @@ def city_airport(city: str, country: str) -> Airport | None:
     return None
 
 
+def airport_for_stay(city: str | None, country: str | None) -> Airport | None:
+    """The one resolver of a stay city's airport (A14.3): an exact folded city match in airports.csv, else the first
+    nearest airport of `country_facts.nearest_airports`. None when neither is known (never a guess)."""
+    if not city or not country:
+        return None
+    ap = city_airport(city.strip(), country)
+    if ap is not None:
+        return ap
+    from app.services import country_facts
+
+    codes = country_facts.nearest_airports(country, city)
+    return get_airport(codes[0]) if codes else None
+
+
+def other_nearby_airports(city: str | None, country: str | None) -> list[Airport]:
+    """Further airports listed for a stay city that has none of its own (excludes the one the resolver picks)."""
+    if not city or not country or city_airport(city.strip(), country) is not None:
+        return []
+    from app.services import country_facts
+
+    aps = [get_airport(c) for c in country_facts.nearest_airports(country, city)[1:]]
+    return [a for a in aps if a is not None]
+
+
 def _fold(text: str) -> str:
     n = unicodedata.normalize("NFKD", text or "")
     return "".join(ch for ch in n if not unicodedata.combining(ch)).casefold().strip()

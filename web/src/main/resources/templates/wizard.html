@@ -160,6 +160,19 @@
                  th:classappend="${#fields.hasErrors('dates.endDate')} ? 'is-invalid'"/>
           <div class="invalid-feedback" th:if="${#fields.hasErrors('dates.endDate')}" th:errors="*{dates.endDate}">Error</div>
         </div>
+        <div class="col-12" id="skip-dates-box">
+          <label class="form-label" for="skip-date-0">Days you already planned (optional)</label>
+          <div class="form-text mb-2">Pick days that are already taken (a tour, a wedding, a meeting). They stay free in the itinerary and no activities are budgeted for them. Up to 10 days, after departure and before return.</div>
+          <div id="skip-dates" class="d-flex flex-wrap gap-2">
+            <input th:each="sd, st : *{dates.skipDates}" type="date" class="form-control w-auto" data-optional="true"
+                   th:id="'skip-date-' + ${st.index}" th:field="*{dates.skipDates[__${st.index}__]}"
+                   th:classappend="${#fields.hasErrors('dates.skipDates')} ? 'is-invalid'" aria-label="Planned day"/>
+          </div>
+          <div class="text-danger small" th:if="${#fields.hasErrors('dates.skipDates')}" th:errors="*{dates.skipDates}">Error</div>
+          <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="add-skip-date" data-action="add-skip-date">
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add a day
+          </button>
+        </div>
       </div>
 
       <div id="dates-flexible" class="row g-3" data-mode-panel="FLEXIBLE">
@@ -311,6 +324,13 @@
           <div class="col-6 col-md-3">
             <label class="form-label" for="rooms">Rooms</label>
             <input type="number" class="form-control" id="rooms" min="1" max="5" th:field="*{preferences.accommodation.rooms}"/>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input type="checkbox" class="form-check-input" id="arranged" th:field="*{preferences.accommodation.arranged}"/>
+              <label class="form-check-label" for="arranged">My stay is already arranged</label>
+            </div>
+            <div class="form-text">We will not search hotels, and accommodation costs nothing in the budget estimate.</div>
           </div>
           <fieldset class="col-12">
             <legend class="form-label fs-6">Types</legend>

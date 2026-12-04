@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -54,7 +55,10 @@ from app.orchestration.fallbacks import (
     trip_title,
 )
 from app.services import country_facts, visa_deadlines
+from app.services.day_plan import skipped_transfer_dates
 from app.services.link_policy import OfficialDomains, make_source, process_links
+
+logger = logging.getLogger(__name__)
 
 _SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2, Severity.INFO: 3}
 _VISA_LEAD_REQ = {Requirement.VISA_REQUIRED, Requirement.EVISA, Requirement.ETA_REQUIRED}
@@ -277,7 +281,14 @@ def assemble(
     pass_w = passport_warnings(req, brief)
     lead_w, det_items = deterministic_timeline(req, brief, visa, bool(pass_w), today)  # type: ignore[arg-type]
 
-    warnings = [*job.warnings, *(extra_warnings or []), *pass_w, *lead_w, *cov_warnings]
+    skip_w = [
+        Warning_(severity=Severity.INFO, code="SKIP_DATE_TRAVEL_DAY",
+                 message=f"{d.isoformat()} is a travel day between cities; the transfer was kept.")
+        for d in skipped_transfer_dates(brief)
+    ]
+    if brief.skip_dates:
+        logger.info("skip_dates count=%d", len(brief.skip_dates))  # a count only, never the dates
+    warnings = [*job.warnings, *(extra_warnings or []), *pass_w, *lead_w, *cov_warnings, *skip_w]
     mw = minors_warning(req)
     if mw:
         warnings.append(mw)

@@ -8,6 +8,8 @@
 
 **Scope binding:** Part 1 (A13.P1) first and alone: it must be merged (or at least green on its branch) before any Part 2 task starts. Part 2 (A13.P2) is behind a flag that defaults to off. Everything else is in A13.L (later) or A13.ASK (needs the user).
 
+**A14 note (2026-12-04):** contract 1.9 is now taken by A14 (`PLAN_AMENDMENT_CYCLE8.md`: `dates.skip_dates`, `accommodation.arranged`). Part 2 therefore becomes **contract 1.10**, and its `gap_facts` must reuse `budget_tier.mid_daily_ground_usd` (hotel share only when ACCOMMODATION is covered and the stay is not arranged).
+
 **Contract:** Part 1: **no contract change** (stays 1.8). Part 2: **contract 1.9, additive only** (A13.P2.5).
 
 **Git rule for this whole plan:** never rewrite pushed history (no `rebase` of `langgraph`, no `push --force`, no `reset` of `main`/`langgraph`/`origin/*`). Never switch branches in the main working tree `/Users/michelwakim/Downloads/TravelAgent` (it stays on `main`). All Part 1 work happens in a new worktree.

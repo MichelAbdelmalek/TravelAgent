@@ -6,7 +6,8 @@ is computed at) share one derivation, so the two can never disagree. Precedence 
 1. only hostels selected  -> BUDGET (HOSTEL_ONLY)
 2. a star preference      -> `cost_levels.tier_for` (STARS). This is the only way to reach HIGH.
 3. ground budget per person-night (budget minus flights, when flights are in scope) compared with ONE MID ground
-   cost per person-night (hotel share, food, activities, local transport) of the stay countries:
+   cost per person-night (hotel share only when accommodation is in the budget and not arranged by the
+   traveller, plus food, activities, local transport) of the stay countries:
    below `BUDGET_TIER_MID_MIN_RATIO` (default 1.0) -> BUDGET, else MID (BUDGET_LEVEL). HIGH is never derived.
 4. nothing to derive from (no FX, no table for any stop) -> MID (DEFAULT)
 
@@ -54,8 +55,13 @@ def flight_usd_for_tier(
         if ccy.upper() == req.budget.currency.upper() and usd_per_unit:
             return float(amount) * payers * usd_per_unit
     dist = flights.route_facts.distance_km if flights and flights.route_facts else None
-    if dist is None and brief.origin_iata and brief.arrival_airport_iata:
-        dist = flight_data.distance_km(brief.origin_iata, brief.arrival_airport_iata)
+    arrival = brief.arrival_airport_iata
+    if dist is None and not arrival and brief.city_plan:
+        first = brief.city_plan[0]
+        ap = flight_data.get_airport(first.airport_iata) or flight_data.airport_for_stay(first.city, first.country)
+        arrival = ap.iata if ap else None
+    if dist is None and brief.origin_iata and arrival:
+        dist = flight_data.distance_km(brief.origin_iata, arrival)
     if dist:
         return float(distance_floor_usd(dist, req.preferences.flights.cabin_class.value, n))
     return None
@@ -65,13 +71,16 @@ def mid_daily_ground_usd(req: PlanRequest, brief: TripBrief) -> float | None:
     """Nights-weighted MID ground cost per person per night over the stay countries (None if no stop has a table)."""
     n = max(1, len(req.travelers))
     rooms = req.preferences.accommodation.rooms
+    # A14.2: the hotel share counts only when the stay is paid from the budget.
+    hotel_in_budget = BudgetItem.ACCOMMODATION in req.budget.covers and not req.preferences.accommodation.arranged
     total = Decimal(0)
     weight = 0
     for st in brief.city_plan:
         r = cl.lookup(st.country, cl.Tier.MID)
         if r is None or st.nights <= 0:
             continue
-        per_day = r.hotel_room_night * rooms / n + r.food_pp_day + r.activities_pp_day + r.local_transport_pp_day
+        hotel = r.hotel_room_night * rooms / n if hotel_in_budget else 0
+        per_day = hotel + r.food_pp_day + r.activities_pp_day + r.local_transport_pp_day
         total += per_day * st.nights
         weight += st.nights
     return float(total / weight) if weight else None

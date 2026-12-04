@@ -500,7 +500,9 @@ def test_demonym_lebanese():
 
 
 def test_unknown_requirement_note_wording():
-    s, _ = build(make_req(dest="IT", nats=("EG",)), kb=real_kb())
+    from .visa_v8_helpers import kb_without
+
+    s, _ = build(make_req(dest="IT", nats=("EG",)), kb=kb_without("req.eg.schengen"))  # A14: EG now has a draft row
     t = s.per_traveler[0]
     assert t.requirement is Requirement.UNKNOWN
     note = t.notes or ""

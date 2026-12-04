@@ -16,7 +16,7 @@ import json
 import logging
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -255,6 +255,11 @@ class ItineraryPlan:
     max_tokens: int
     interest_tags: list[str] = field(default_factory=list)  # closed vocabulary only (A7.5); never the raw interest text
     nearby: dict[str, list[NearbyCandidate]] = field(default_factory=dict)  # casefolded stay city -> OSM candidates
+    gen_days: list[int] = field(default_factory=list)  # day numbers sent to the model: never a SKIP day (A14.5.3)
+
+    def gen_infos(self) -> list[DayInfo]:
+        want = set(self.gen_days)
+        return [d for d in self.days if d.day in want]
 
     def nearby_facts(self, days: list[DayInfo] | None = None) -> list[dict[str, Any]]:
         """[{city, items: [{n, name, kind, distance_km}]}] for the stay cities of `days` (default: all days)."""
@@ -275,7 +280,7 @@ class ItineraryPlan:
     def payload(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "destination": self.destination,
-            "days": [{"day": d.day, "city": _city(d.city), "kind": d.kind} for d in self.days[: self.n_gen]],
+            "days": [{"day": d.day, "city": _city(d.city), "kind": d.kind} for d in self.gen_infos()],
             "pace": self.pace,
             "styles": self.styles,
             "party": self.party,
@@ -285,7 +290,7 @@ class ItineraryPlan:
         }
         if self.interest_tags:
             out["interest_tags"] = self.interest_tags
-        facts = self.nearby_facts(self.days[: self.n_gen])
+        facts = self.nearby_facts(self.gen_infos())
         if facts:
             out["nearby_candidates"] = facts
         return out
@@ -296,7 +301,8 @@ def itinerary_plan(
     nearby: dict[str, list[NearbyCandidate]] | None = None,
 ) -> ItineraryPlan:
     days = day_infos(brief)
-    n_gen = min(len(days), settings.itinerary_ai_max_days)
+    gen_days = [d.day for d in days if d.kind != "SKIP"][: settings.itinerary_ai_max_days]  # SKIP days never reach the model
+    n_gen = len(gen_days)
     ipd = _ITEMS_PER_DAY[req.preferences.pace]
     max_tokens = min(settings.itinerary_max_tokens_cap, 60 + n_gen * (12 + ipd * 24))
     return ItineraryPlan(
@@ -313,6 +319,7 @@ def itinerary_plan(
         # free text is mapped to the closed vocabulary locally; only tags leave this function
         interest_tags=interest_tags_for(req),
         nearby=nearby or {},
+        gen_days=gen_days,
     )
 
 
@@ -455,7 +462,8 @@ def parse_itinerary_days(
     if _total_chars(data) > ITINERARY_MAX_CHARS:
         out.reason = R_TOO_LONG
         return out
-    allowed = allowed if allowed is not None else set(range(1, plan.n_gen + 1))
+    gen = set(plan.gen_days)
+    allowed = allowed if allowed is not None else set(gen)
     used = used if used is not None else UsedPlaces()
     today = date.today()
     seen: set[int] = set()
@@ -464,7 +472,7 @@ def parse_itinerary_days(
             out.dropped += 1
             continue
         d = _as_int(entry.get("day"))
-        if d is None or d not in allowed or not 1 <= d <= plan.n_gen or d in seen:
+        if d is None or d not in allowed or d not in gen or d in seen:
             out.dropped += 1
             continue
         seen.add(d)
@@ -571,7 +579,7 @@ def add_nearby_to_rule_itinerary(
     if first is None or not cands:  # A10.7b: a seasonal place is only used on a day inside its opening window
         return False
     if len(section.days) != len(infos):  # the L0 itinerary has one line per city: expand it to one rule-based day per date
-        section.days = [rule_day(i, official, urls) for i in infos]
+        section.days = [rule_day(i, official, urls, tags) for i in infos]
     day = next((d for d in section.days if d.day_number == first.day), None)
     if day is None or any(i.day_trip for i in day.items):
         return False
@@ -664,7 +672,7 @@ def _is_filler(it_: ItineraryItem, city: str) -> bool:
 
 def ensure_day_trip(
     section: ItinerarySection, infos: list[DayInfo], nearby: dict[str, list[NearbyCandidate]], min_nights: int,
-    official: OfficialDomains, urls: list[str],
+    official: OfficialDomains, urls: list[str], tags: Sequence[str] = (),
 ) -> int:
     """A8.7c: a stay of at least `min_nights` nights with candidates and no day trip gets exactly one, on the FULL day
     with the fewest real places (ties: the later day). Never on ARRIVAL, DEPARTURE or TRANSFER days. Returns the number
@@ -672,7 +680,7 @@ def ensure_day_trip(
     if not infos or not nearby:
         return 0
     if len(section.days) != len(infos):
-        section.days = [rule_day(i, official, urls) for i in infos]
+        section.days = [rule_day(i, official, urls, tags) for i in infos]
     by_day = {d.day_number: d for d in section.days}
     added = 0
     cities: list[str] = []
@@ -710,14 +718,14 @@ def ensure_day_trip(
 
 def insert_transfers(
     section: ItinerarySection, infos: list[DayInfo], legs: list[transfers.Leg], official: OfficialDomains,
-    urls: list[str], *, rail_max_km: int, tier: cl.Tier = cl.Tier.MID,
+    urls: list[str], *, rail_max_km: int, tier: cl.Tier = cl.Tier.MID, tags: Sequence[str] = (),
 ) -> int:
     """A8.7d / A8.8: the server puts its own transfer item first on each TRANSFER day (the day a new stay starts).
     Items the model wrote about the same journey are dropped. Returns the number of items inserted."""
     if not legs or not infos:
         return 0
     if len(section.days) != len(infos):
-        section.days = [rule_day(i, official, urls) for i in infos]
+        section.days = [rule_day(i, official, urls, tags) for i in infos]
     by_day = {d.day_number: d for d in section.days}
     n = 0
     for leg in legs:
@@ -749,7 +757,7 @@ def assemble_itinerary(
     urls = list(urls or [])
     if not plan.n_gen or not ai_days or len(ai_days) / plan.n_gen < min_present:
         return _reject(R_TOO_FEW_DAYS, kept, dropped)
-    days = [ai_days[i.day] if i.day in ai_days else rule_day(i, official, urls) for i in plan.days]
+    days = [ai_days[i.day] if i.day in ai_days else rule_day(i, official, urls, plan.interest_tags) for i in plan.days]
     for day, info in zip(days, plan.days, strict=True):
         _rule_fill(day, info, plan, official, urls)
     section = ItinerarySection(
@@ -779,9 +787,9 @@ _THEMES_SUMMARY_CHARS = 240
 
 
 def itinerary_chunks(plan: ItineraryPlan, settings: Settings) -> list[list[int]]:
-    """Day numbers per call: 1..n_gen in consecutive groups of at most ITINERARY_CHUNK_DAYS."""
+    """Day numbers per call: the model-eligible days (never a SKIP day) in groups of at most ITINERARY_CHUNK_DAYS."""
     size = max(1, settings.itinerary_chunk_days)
-    nums = list(range(1, plan.n_gen + 1))
+    nums = list(plan.gen_days)
     return [nums[i : i + size] for i in range(0, len(nums), size)]
 
 
@@ -1451,7 +1459,7 @@ def ensure_hotel_coverage(section: HotelSection, official: OfficialDomains) -> t
     urls: list[str] = []
     warns: list[Warning_] = []
     for stay in section.city_stays:
-        if stay.recommendations:
+        if stay.recommendations or stay.coverage_note == fallbacks.ARRANGED_NOTE:  # A14.5.2: arranged stays stay empty
             continue
         for label in COVERAGE_AREAS:
             local: list[str] = []

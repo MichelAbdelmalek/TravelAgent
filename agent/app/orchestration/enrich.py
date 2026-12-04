@@ -423,7 +423,11 @@ class Enricher:
             flights=flights,
             has_flights_text=flights is not None and bool(flights.picks_summary),
             has_visa_docs=Section.VISA in wanted and isinstance(visa0, VisaSection) and bool(visa0.documents),
-            enabled_tabs=[s for s in self.settings.enrich_steps if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted],
+            enabled_tabs=[
+                s for s in self.settings.enrich_steps
+                if s in TAB_STEPS and tabs.SECTION_FOR_STEP[s] in wanted
+                and not (s == STEP_HOTELS and req.preferences.accommodation.arranged)  # A14.5.2: skipped, not failed
+            ],
         )
 
     async def prepare(self, run: EnrichRun) -> None:
@@ -899,7 +903,7 @@ class Enricher:
             res.tab_reasons[step] = result.reason  # valid chunks but too few: time ran out, not a model fault
             return OUTCOME_SKIPPED
         assert isinstance(result.section, ItinerarySection)
-        res.itinerary_rule_days = [d.day for d in plan.days if d.day not in ai_days]
+        res.itinerary_rule_days = [d.day for d in plan.days if d.day not in ai_days and d.kind != "SKIP"]
         urls2 = list(result.urls)
         await self._verify_places(step, result.section, req, brief, True, urls2)
         sections[Section.ITINERARY] = result.section
@@ -1304,7 +1308,7 @@ class Enricher:
         if self._seasonal_found:  # A10.7a: before the day trip and the transfers, for AI and rule-based itineraries alike
             try:
                 if len(itin.days) != len(infos):
-                    itin.days = [fallbacks.rule_day(i, self.ctx.official, urls) for i in infos]
+                    itin.days = [fallbacks.rule_day(i, self.ctx.official, urls, self._tags) for i in infos]
                 for m, pt in self._seasonal_found:
                     one = seasonal.place_in_city(
                         itin, [(m, pt)], infos, self._seasonal_centers, self.ctx.official, urls, min_km=s.nearby_min_km,
@@ -1319,13 +1323,13 @@ class Enricher:
             except Exception as exc:  # noqa: BLE001
                 logger.info("seasonal_insert_failed reason=%s", type(exc).__name__)
         if self._nearby.by_city:
-            changed += tabs.ensure_day_trip(itin, infos, self._nearby.by_city, s.nearby_daytrip_min_nights, self.ctx.official, urls)
+            changed += tabs.ensure_day_trip(itin, infos, self._nearby.by_city, s.nearby_daytrip_min_nights, self.ctx.official, urls, self._tags)
         if s.intercity_enabled:
             legs = transfers.intercity_legs(brief, s.rail_detour_factor)
             tier = cl.Tier.MID
             if self._budget is not None and self._budget.cost_tier is not None:
                 tier = cl.Tier[self._budget.cost_tier.name]
-            changed += tabs.insert_transfers(itin, infos, legs, self.ctx.official, urls, rail_max_km=s.rail_max_km, tier=tier)
+            changed += tabs.insert_transfers(itin, infos, legs, self.ctx.official, urls, rail_max_km=s.rail_max_km, tier=tier, tags=self._tags)
         changed += tabs.sort_day_items(itin)  # A11.3a: Morning to Night, transfers first
         n_trip = sum(1 for d in itin.days for x in d.items if x.day_trip and x.event_source is not None)
         for m, _pt in self._seasonal_found:  # A11.2a: one line per matched row (curated id, enums only)
@@ -1517,15 +1521,15 @@ class Enricher:
         b = self._budget
         flights = _as(sections.get(Section.FLIGHTS), FlightSection)
         det_highlights = fallbacks.deterministic_highlights(req, brief, flights=flights, budget=b)
-        if res.ai_overview and b is not None and self._synth_seen is not None:
-            seen_status, seen_total = self._synth_seen
-            final = (b.status.value if b.status else None, f"{b.total_in_scope.amount:.0f}")
-            if (seen_status, seen_total) != final and not _figures_in_budget(res.overview, b):
-                rule = fallbacks.deterministic_overview(req, brief, flights=flights, budget=b)
-                res.overview = Overview(rule[0], rule[1], det_highlights)
-                res.ai_overview = False
-                logger.info("synth_budget_mismatch", extra={"event": "synth_budget_mismatch"})
-                return
+        if res.ai_overview and b is not None and _quotes_budget_figure(res.overview, b):
+            # A14.4: the model is told never to state budget amounts; any figure equal to a budget amount rejects the text.
+            rule = fallbacks.deterministic_overview(req, brief, flights=flights, budget=b)
+            res.overview = Overview(rule[0], rule[1], det_highlights)
+            res.ai_overview = False
+            logger.info("synth_budget_mismatch", extra={"event": "synth_budget_mismatch"})
+            logger.info("ai_fallback step=%s code=%s detail=%s", "SYNTH", "BUDGET_FIGURE", "budget amount in text",
+                        extra={"event": "ai_fallback", "step": "SYNTH", "reason": "BUDGET_FIGURE"})
+            return
         if not res.ai_overview:
             res.overview = Overview(res.overview.title, res.overview.summary, det_highlights)
 
@@ -1644,6 +1648,8 @@ class Enricher:
         return OUTCOME_VALID
 
     async def _flights_summary(self, req, flights: FlightSection, res: EnrichResult) -> str:
+        if flights.search_params is not None and flights.search_params.destination_iata is None:
+            return OUTCOME_SKIPPED  # A14.3: the fixed "no airport known" text stays; the model never guesses a route
         system, user, facts = build_flights_summary_prompt(req, flights_summary_payload(req, flights))
         text = await self._call(STEP_FLIGHTS_SUMMARY, system, user, self.settings.flights_summary_max_tokens)
         if text is None:
@@ -1668,17 +1674,23 @@ def _as(value, cls):
     return value if isinstance(value, cls) else None
 
 
-def _figures_in_budget(ov: Overview, b: BudgetSection) -> bool:
-    """True when every money figure in the AI overview (a number next to a currency code or symbol) also appears in the
-    final budget (any line or total, rounded to whole units). No money figure at all counts as consistent."""
+def _quotes_budget_figure(ov: Overview, b: BudgetSection) -> bool:
+    """A14.4 strict check: True when the AI overview states ANY figure equal to a budget amount (total, difference, a
+    line, the lean total), rounded to whole units. A figure is a number next to a currency code or symbol, or any
+    bare number of 100 or more (small bare numbers are day or night counts)."""
     text = f"{ov.summary} {' '.join(ov.highlights)}"
-    figs = re.findall(r"(?:[$€£]\s?|\b[A-Z]{3}\s)(\d[\d,]*)|(\d[\d,]*)\s?(?:[A-Z]{3}\b|[$€£])", text)
-    quoted = {int(x.replace(",", "")) for pair in figs for x in pair if x}
+    quoted: set[int] = set()
+    for pair in re.findall(r"(?:[$€£]\s?|\b[A-Z]{3}\s)(\d[\d,]*)|(\d[\d,]*)\s?(?:[A-Z]{3}\b|[$€£])", text):
+        quoted |= {int(x.replace(",", "")) for x in pair if x}
+    for tok in re.findall(r"\d[\d,]*", text):
+        n = int(tok.replace(",", "").rstrip(",") or 0)
+        if n >= 100:
+            quoted.add(n)
     if not quoted:
-        return True
+        return False
     have: set[int] = set()
     for m in (b.total_in_scope, b.total_estimated, b.budget_total, b.difference, *(ln.amount for ln in b.lines)):
         have.add(int(abs(m.amount).to_integral_value(rounding=ROUND_HALF_UP)))
     if b.lean_plan is not None:
         have.add(int(b.lean_plan.total_in_scope.amount.to_integral_value(rounding=ROUND_HALF_UP)))
-    return quoted <= have
+    return bool(quoted & have)

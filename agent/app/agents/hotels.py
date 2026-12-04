@@ -10,7 +10,7 @@ from app.models.brief import TripBrief
 from app.models.common import AgentName, DataSource, LinkKind, Section
 from app.models.request import PlanRequest
 from app.models.sections import CityStay, HotelSection
-from app.orchestration.fallbacks import country_name, hotel_links
+from app.orchestration.fallbacks import arranged_hotel_section, country_name, hotel_links
 from app.services.link_policy import make_link
 from app.tools import deeplinks as dl
 from app.tools.registry import ToolSpec
@@ -53,6 +53,8 @@ class HotelAgent(BaseSpecialist):
 
     def finalize(self, draft: BaseModel, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> BaseModel:
         assert isinstance(draft, HotelSection)
+        if req.preferences.accommodation.arranged:  # A14.5.2: nothing is searched, whatever the model returned
+            return arranged_hotel_section(brief)
         official = self.ctx.official
         p, acc = brief.party, req.preferences.accommodation
         draft.data_source = (

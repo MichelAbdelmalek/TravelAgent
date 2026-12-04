@@ -35,7 +35,7 @@ def test_older_examples_still_parse():
         r = PlanResult.model_validate(load_example(name))
         assert r.budget.intercity_at_risk is False
         assert r.essentials.transit_pass is None
-    assert PlanResult.model_fields["contract_version"].default == "1.8"
+    assert PlanResult.model_fields["contract_version"].default == "1.9"
 
 
 def test_new_fields_absent_from_llm_tool_schemas():

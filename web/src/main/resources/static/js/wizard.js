@@ -12,6 +12,7 @@
 
   var MAX_TRAVELERS = 9;
   var MAX_VISAS = 5;
+  var MAX_SKIP_DATES = 10;
 
   var steps = [].slice.call(form.querySelectorAll('.wizard-step'));
   var total = steps.length;
@@ -118,7 +119,7 @@
       panel.hidden = !active;
       [].slice.call(panel.querySelectorAll('input')).forEach(function (inp) {
         inp.disabled = !active;
-        inp.required = active && inp.type !== 'checkbox' && inp.id !== 'flexDays';
+        inp.required = active && inp.type !== 'checkbox' && inp.id !== 'flexDays' && !inp.hasAttribute('data-optional');
       });
     });
     var ai = document.getElementById('consent-ai');
@@ -219,6 +220,29 @@
     reindex();
     var sel = vrow.querySelector('select');
     if (sel) { sel.focus(); }
+  }
+
+  // Days the traveller already planned (contract 1.9): optional date inputs, at most 10.
+  function skipInputs() {
+    var box = document.getElementById('skip-dates');
+    return box ? [].slice.call(box.querySelectorAll('input[type="date"]')) : [];
+  }
+
+  function addSkipDate() {
+    var box = document.getElementById('skip-dates');
+    var count = skipInputs().length;
+    if (!box || count >= MAX_SKIP_DATES) { return; }
+    var inp = document.createElement('input');
+    inp.type = 'date';
+    inp.className = 'form-control w-auto';
+    inp.name = 'dates.skipDates[' + count + ']';
+    inp.id = 'skip-date-' + count;
+    inp.setAttribute('data-optional', 'true');
+    inp.setAttribute('aria-label', 'Planned day ' + (count + 1));
+    box.appendChild(inp);
+    var add = document.getElementById('add-skip-date');
+    if (add) { add.hidden = count + 1 >= MAX_SKIP_DATES; }
+    inp.focus();
   }
 
   function removeVisa(vrow) {
@@ -336,6 +360,7 @@
     var action = btn.getAttribute('data-action');
     if (action === 'add-traveler') { ev.preventDefault(); addTraveler(); }
     else if (action === 'remove-traveler') { ev.preventDefault(); removeTraveler(btn.closest('[data-traveler-row]')); }
+    else if (action === 'add-skip-date') { ev.preventDefault(); addSkipDate(); }
     else if (action === 'add-visa') { ev.preventDefault(); addVisa(btn.closest('[data-traveler-row]')); }
     else if (action === 'remove-visa') { ev.preventDefault(); removeVisa(btn.closest('[data-visa-row]')); }
     else if (action === 'next') { ev.preventDefault(); goTo(current + 1); }
@@ -388,6 +413,7 @@
 
   applyDynamicRules();
   reindex();
+  (function () { var add = document.getElementById('add-skip-date'); if (add) { add.hidden = skipInputs().length >= MAX_SKIP_DATES; } })();
   var start = parseInt(form.getAttribute('data-first-error-step') || '1', 10);
   if (isNaN(start) || start < 1) { start = 1; }
   show(start, false);

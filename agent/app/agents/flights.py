@@ -52,13 +52,9 @@ class ResearchPricesIn(BaseModel):
 
 
 def _airport_for_city(city: str | None, country: str | None) -> str | None:
-    """First (listed = main) bundled airport in this city and country. Used only when the brief lacks an IATA code."""
-    if not city or not country:
-        return None
-    for a in fd.load_airports().values():
-        if a.country.upper() == country.upper() and a.city.casefold() == city.strip().casefold():
-            return a.iata
-    return None
+    """Airport code of a stay city (A14.3: one resolver, folded match, then the nearest-airports map)."""
+    ap = fd.airport_for_stay(city, country)
+    return ap.iata if ap else None
 
 
 def _with_airports(brief: TripBrief) -> TripBrief:
@@ -362,14 +358,28 @@ class FlightAgent(BaseSpecialist):
             note = f"{note} {PRICE_DISCLAIMER}".strip()
         draft.research = research.model_copy(update={"note": note})
         tips = [t for t in draft.tips if t]
+        first_stop = brief.city_plan[0]
+        if draft.search_params is not None and draft.search_params.destination_iata is None:  # A14.3: fail loud
+            self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NO_AIRPORT, message=no_airport_text(first_stop.city)))
+            draft.picks_summary = no_airport_text(first_stop.city)
+        for other in fd.other_nearby_airports(first_stop.city, first_stop.country)[:2]:
+            tips.append(f"Also compare flights to {other.name}.")
         if has_price and not quoted:
             tips.insert(0, "Prices shown are unverified research, not quotes.")
         elif not draft.options:
             tips.insert(0, NO_DATA_NOTE)
         tips += [t for t in _BASE_TIPS if t not in tips]
         draft.tips = tips[:8]
-        draft.picks_summary = _deterministic_summary(draft)
+        if draft.picks_summary is None or WARN_FLIGHT_NO_AIRPORT not in {w.code for w in self._pref_warnings}:
+            draft.picks_summary = _deterministic_summary(draft)
         return draft
+
+
+WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
+
+
+def no_airport_text(city: str) -> str:
+    return f"No airport is known for {city}; flights were not searched. Compare fares on the search links."
 
 
 _BASE_TIPS = [

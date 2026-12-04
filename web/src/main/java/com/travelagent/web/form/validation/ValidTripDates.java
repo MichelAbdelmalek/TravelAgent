@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 /**
  * Mirrors the agent service rules (contract section 4.2).
  * EXACT: start &gt;= today, end &gt; start, at most 60 days.
+ * skip dates (optional, EXACT only): at most 10, unique, strictly after the start and strictly before the end.
  * FLEXIBLE: window_start &gt;= today, window_end &gt;= window_start, length 1..60, flex 0..7,
  * length &lt;= window length + flex.
  */
@@ -68,6 +69,9 @@ public @interface ValidTripDates {
                 if (flex < 0 || flex > 7) {
                     ok = fail(ctx, "flexDays", "Flexibility must be between 0 and 7 days");
                 }
+                if (d.getSkipDates() != null && d.getSkipDates().stream().anyMatch(java.util.Objects::nonNull)) {
+                    ok = fail(ctx, "skipDates", "Planned days can only be used with exact dates");
+                }
             } else {
                 if (d.getStartDate() == null) {
                     ok = fail(ctx, "startDate", "Please enter the start date");
@@ -83,8 +87,34 @@ public @interface ValidTripDates {
                         ok = fail(ctx, "endDate", "Trips are limited to 60 days");
                     }
                 }
+                ok = checkSkipDates(d, ctx) && ok;
             }
             return ok;
+        }
+
+        private static boolean checkSkipDates(TripForm.DatesForm d, ConstraintValidatorContext ctx) {
+            java.util.List<LocalDate> raw = d.getSkipDates();
+            if (raw == null || raw.isEmpty()) {
+                return true;
+            }
+            if (raw.size() > 10) {
+                return fail(ctx, "skipDates", "You can mark at most 10 planned days");
+            }
+            java.util.Set<LocalDate> seen = new java.util.HashSet<>();
+            for (LocalDate s : raw) {
+                if (s == null) {
+                    continue; // a blank date field
+                }
+                if (!seen.add(s)) {
+                    return fail(ctx, "skipDates", "Each planned day can only be listed once");
+                }
+                if (d.getStartDate() != null && d.getEndDate() != null
+                        && (!s.isAfter(d.getStartDate()) || !s.isBefore(d.getEndDate()))) {
+                    return fail(ctx, "skipDates",
+                            "Planned days must fall after the departure day and before the return day");
+                }
+            }
+            return true;
         }
 
         private static boolean fail(ConstraintValidatorContext ctx, String property, String message) {

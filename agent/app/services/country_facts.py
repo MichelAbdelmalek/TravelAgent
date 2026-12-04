@@ -10,7 +10,7 @@ import datetime as dt
 import hashlib
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -70,6 +70,7 @@ class CountryFacts:
     transit_pass: TransitPassRow | None = None
     emergency_numbers: tuple[EmergencyRow, ...] = ()
     border_note: BorderNote | None = None
+    nearest_airports: dict[str, tuple[str, ...]] = field(default_factory=dict)  # folded city -> airport codes (A14.3)
 
 
 _AMOUNT_RE = re.compile(r"^\d{1,4}\.\d{2}$")
@@ -156,6 +157,29 @@ def _border(v: object) -> BorderNote | None:
     return BorderNote(text, _official_source(v["source"]), _date(v["last_checked"], "last_checked"))
 
 
+def _nearest_airports(iso: str, v: object) -> dict[str, tuple[str, ...]]:
+    """A14.3: validated map folded city -> up to 3 airport codes (each in airports.csv and in the same country)."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        raise CountryFactsError("bad nearest_airports")
+    from app.services import flight_data
+
+    out: dict[str, tuple[str, ...]] = {}
+    for city, codes in v.items():
+        if not isinstance(codes, list) or not 1 <= len(codes) <= 3 or not str(city).strip():
+            raise CountryFactsError("bad nearest_airports row")
+        clean = tuple(str(c) for c in codes)
+        for c in clean:
+            if not re.fullmatch(r"[A-Z]{3}", c):
+                raise CountryFactsError("bad airport code")
+            ap = flight_data.get_airport(c)
+            if ap is None or ap.country.upper() != iso:
+                raise CountryFactsError("nearest airport not in airports.csv or in another country")
+        out[_fold(str(city))] = clean
+    return out
+
+
 def _verify(base: Path) -> bytes:
     try:
         pinned = None
@@ -192,6 +216,7 @@ def _load(data_dir: str | None = None) -> dict[str, CountryFacts]:
             out[iso] = CountryFacts(
                 iso, str(demonym) if demonym else None, langs, plugs, aliases,
                 _transit_pass(v.get("transit_pass")), _emergency(v.get("emergency_numbers")), _border(v.get("border_note")),
+                _nearest_airports(iso, v.get("nearest_airports")),
             )
         # optional SCHENGEN group rows apply to members that have no row of their own
         grp = (doc.get("groups") or {}).get("SCHENGEN")
@@ -204,7 +229,7 @@ def _load(data_dir: str | None = None) -> dict[str, CountryFacts]:
                     continue
                 out[iso] = CountryFacts(
                     f.iso2, f.demonym, f.languages, f.plug_types, f.city_aliases, f.transit_pass,
-                    f.emergency_numbers or g_em, f.border_note or g_bn,
+                    f.emergency_numbers or g_em, f.border_note or g_bn, f.nearest_airports,
                 )
     except CountryFactsError:
         raise
@@ -256,6 +281,12 @@ def pass_price_on(row: TransitPassRow, on: dt.date) -> Price:
 def emergency_numbers(iso2: str | None, data_dir: Path | None = None) -> tuple[EmergencyRow, ...]:
     f = get(iso2, data_dir)
     return f.emergency_numbers if f else ()
+
+
+def nearest_airports(iso2: str | None, city: str, data_dir: Path | None = None) -> tuple[str, ...]:
+    """Airport codes near a stay city that has no airport of its own, nearest first (empty when unknown)."""
+    f = get(iso2, data_dir)
+    return f.nearest_airports.get(_fold(city), ()) if f else ()
 
 
 def border_note(iso2: str | None, data_dir: Path | None = None) -> BorderNote | None:

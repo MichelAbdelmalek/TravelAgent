@@ -69,6 +69,17 @@ class FlightsTemplateTest extends AbstractWebTest {
     }
 
     @Test
+    void nullDestinationIataShowsTheFirstStayCityNotAnEmptyCode() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(fixture("plan-result-flights.json"));
+        ((ObjectNode) root.get("flights").get("search_params")).putNull("destination_iata");
+        String city = root.get("hotels").get("city_stays").get(0).get("city").asText();
+        String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.40"));
+        assertTrue(tab.contains(city), "the first stay city replaces the missing code");
+        assertFalse(tab.matches("(?s).*\\bto\\s*(<[^>]*>\\s*)*</?(span|div)[^>]*>\\s*</span>.*"), "no empty code after 'to'");
+        assertFalse(tab.contains("class=\"ta-code\"></span>") || tab.contains("class=\"ta-code\"> </span>"));
+    }
+
+    @Test
     void rendersThreePickCardsWithBadgesAndScores() throws Exception {
         String tab = flightsTab(render(fixture("plan-result-flights.json"), "10.60.0.1"));
 

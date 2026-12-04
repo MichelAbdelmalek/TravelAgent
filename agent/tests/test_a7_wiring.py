@@ -148,7 +148,8 @@ async def test_budget_is_refreshed_after_every_validated_tab_and_synth_sees_the_
     res, _ = await run_with_budget(settings, rt, first, refresh=refresh)
     assert seen == [1, 2, 3] and res.budget is final  # ITINERARY, DINING, HOTELS
     synth_call = next(c for c in rt.calls if c.step == "SYNTH")
-    assert "4321" in synth_call.user and rt.steps.index("HOTELS") < rt.steps.index("SYNTH")
+    # A14.T2: the overview gets the budget status only, never an amount
+    assert "4321" not in synth_call.user and "\"status\"" in synth_call.user and rt.steps.index("HOTELS") < rt.steps.index("SYNTH")
 
 
 async def test_ai_overview_with_a_stale_money_figure_falls_back_to_the_rule_based_text(settings):

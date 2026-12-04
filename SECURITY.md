@@ -40,6 +40,12 @@ startup without echoing it. `LLM_API_KEY` is optional (ignored by Ollama). There
 ## Model licences
 Qwen3: Apache-2.0. Llama 3.x: Llama Community License (accept it yourself before use).
 
+## Cycle 8 (A14, contract 1.9)
+- **Two new optional request fields:** `dates.skip_dates` (at most 10 ISO dates, EXACT mode only, each strictly inside the trip, unique) and `preferences.accommodation.arranged` (strict boolean). Both are bounded and hold no PII; skip dates are logged as a count only ("skip_dates count=N"), never as values.
+- **Deploy order:** the agent request model uses `extra="forbid"`, so deploy the agent before the web service; a new web in front of an old agent would get HTTP 422 whenever one of the new fields is sent (they are omitted when unused).
+- **Official-domain allowlist:** `GR: [mfa.gr]` was added (agent `official_domains.yaml` and the web `application.yml` mirror) as a government host for visa fetches. It is an AI-drafted choice: a person must verify it (H10) before relying on it. No Greek visa-centre host was added.
+- **Draft data:** the `req.eg.schengen` visa row and the CHQ airport row are marked draft/LOW confidence (CHQ coordinates come from OurAirports, `nearest_airports` distances are AI-drafted).
+
 ## Research sources and the LLM exception (A6, contract 1.4)
 - **Secondary hosts.** `nominatim.openstreetmap.org` and `overpass-api.de` are listed under `secondary_sources` in `official_domains.yaml`: trust UNKNOWN, no "Official" badge, no visa-fetch rights. They are fetched only by `place_verify`, with an allowlist policy, https, JSON only, 512 KB, generic User-Agent, 1 request per second to Nominatim and 2 s to Overpass, a breaker on 429/503/504, and place name plus city only. A self-hosted instance must be listed explicitly in `PLACE_VERIFY_SELF_HOSTS` (validated at start-up).
 - **Nearby candidates (A7.5).** One Overpass `around` query per stay city, built only from the closed interest vocabulary (`data/interest_tags.yaml`, SHA-256 pinned, selector keys and values restricted to `[a-z0-9_:]`); free-text interests are mapped locally and never leave the process, in a prompt, a URL or a log. It uses the same `OsmState` pacer and breaker, the same two OSM hosts and the same JSON-only 512 KB cap as `place_verify`. OSM names are untrusted: they are sanitised (letters, digits and basic punctuation, at most 60 characters, no URL or domain shapes) before they can enter a prompt, and the model may only copy a name exactly to mark a day trip. Logs carry an outcome, a count and milliseconds.

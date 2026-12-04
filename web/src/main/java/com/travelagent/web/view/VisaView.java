@@ -377,7 +377,7 @@ public record VisaView(
             return new EntryRow(tv.travelerRef(), fmt.who(names, tv.travelerRef()), cat.key(), cat.label(),
                     cat.css(), limit(cat, tv.maxStayDays()), kind, text, css, source, dateText, stale, nats,
                     String.join(", ", codes), countryName(v.destinationCountry()), checker,
-                    rowNotes(tv.travelerRef()), cat.key().equals("unknown"), unknownLead(codes), unknownEmbassy(),
+                    rowNotes(tv.travelerRef()), cat.key().equals("unknown"), unknownLead(codes), unknownEmbassy(codes),
                     portal());
         }
 
@@ -388,9 +388,14 @@ public record VisaView(
                     + " visiting " + countryName(v.destinationCountry()) + ".";
         }
 
-        private String unknownEmbassy() {
+        /** A14.1.4: when none of the traveller's nationalities is the country of residence, the party may live
+         * elsewhere than the passport country: add one fixed hint. */
+        private String unknownEmbassy(List<String> codes) {
             String res = countryName(v.residenceCountry());
-            return "the " + countryName(v.destinationCountry()) + " embassy" + (res.isEmpty() ? "" : " in " + res);
+            String text = "the " + countryName(v.destinationCountry()) + " embassy" + (res.isEmpty() ? "" : " in " + res);
+            String home = v.residenceCountry() == null ? "" : v.residenceCountry().toUpperCase(Locale.ROOT);
+            boolean noneAtHome = !res.isEmpty() && !codes.isEmpty() && codes.stream().noneMatch(home::equals);
+            return noneAtHome ? text + " (if you live elsewhere, ask in your country of residence)" : text;
         }
 
         private LinkView portal() {

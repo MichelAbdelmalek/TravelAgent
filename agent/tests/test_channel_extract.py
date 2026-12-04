@@ -70,7 +70,7 @@ async def test_end_to_end_official_page_names_channel_without_confirming_it(sett
     web = EntryWeb([{"url": PAGE, "title": "Short stay visa", "snippet": ""}], {PAGE: EG_HTML})
     req = make_req(nats=("EG",), dest="NL", residence="EG")
     section, _ = await hybrid.build_visa_hybrid_with_warnings(
-        web, req, brief_for(req), OFF, RunTrace(), kb=kb_without("centre.eg.nl"), index=None, settings=settings, today=TODAY
+        web, req, brief_for(req), OFF, RunTrace(), kb=kb_without("centre.eg.nl", "req.eg.schengen"), index=None, settings=settings, today=TODAY
     )  # A10: centre.eg.nl is now curated; this test is about the official-page path, so the row is removed
     app = section.application
     assert app.channel is Channel.VFS_GLOBAL and app.channel_origin is ChannelOrigin.OFFICIAL_PAGE

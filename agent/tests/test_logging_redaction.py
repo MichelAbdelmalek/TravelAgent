@@ -92,3 +92,18 @@ async def test_orchestrator_run_logs_contain_no_prompt_output_url_or_request_fie
     assert text
     for needle in (secret, out_secret, "http", "Hotel Fictif", "Le Potager", str(job.job_id), "Paris"):
         assert needle not in text, needle
+
+
+def test_skip_dates_are_logged_as_a_count_only(api, plan_request_json, caplog):
+    """A14.5.3: no date string of `dates.skip_dates` reaches a log record, accepted or rejected."""
+    plan_request_json["dates"] = {"mode": "EXACT", "start_date": "2027-05-01", "end_date": "2027-05-11",
+                                  "skip_dates": ["2027-05-04", "2027-05-07"]}
+    with caplog.at_level(logging.DEBUG):
+        ok = api.request("POST", "/v1/plans", plan_request_json)
+        assert ok.status_code == 202
+        plan_request_json["dates"]["skip_dates"] = ["2027-05-04", "2027-05-04"]  # duplicate: rejected
+        bad = api.request("POST", "/v1/plans", plan_request_json)
+        assert bad.status_code == 400
+    for s in ("2027-05-04", "2027-05-07"):
+        assert s not in caplog.text
+        assert all(s not in rec.getMessage() for rec in caplog.records)

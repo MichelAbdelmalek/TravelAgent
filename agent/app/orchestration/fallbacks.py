@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -37,6 +37,7 @@ from app.models.sections import (
     FlightSection,
     Health,
     HotelSection,
+    ItemKind,
     ItineraryDay,
     ItineraryItem,
     ItinerarySection,
@@ -54,7 +55,7 @@ from app.models.sections import (
 )
 from app.services import country_facts
 from app.services.budget import flight_figure
-from app.services.day_plan import DayInfo, day_infos
+from app.services.day_plan import SKIP_DAY_TITLE, DayInfo, day_infos
 from app.services.link_policy import OfficialDomains, make_link
 from app.services.text_util import a_an
 from app.tools import deeplinks as dl
@@ -122,9 +123,13 @@ def deterministic_brief(req: PlanRequest, official: OfficialDomains) -> TripBrie
         origin_iata=req.origin.airport_iata,
         schengen_main_destination=schengen,
         party=party_from_request(req),
+        skip_dates=list(req.dates.skip_dates),
         budget_guidance=BudgetGuidance(),
         assumptions=["Dates and city split were computed without the planner (fallback)."],
     )
+
+
+ARRANGED_NOTE = "You told us your stay is arranged. No stays were searched."
 
 
 def _link(url: str, label: str, kind: LinkKind, official: OfficialDomains) -> Link | None:
@@ -218,7 +223,21 @@ def hotel_links(req: PlanRequest, brief: TripBrief, stop: CityStop, official: Of
     )
 
 
+def arranged_hotel_section(brief: TripBrief) -> HotelSection:
+    """A14.5.2: the stay is arranged by the traveller: one city stay per stop, no recommendations, no search links."""
+    return HotelSection(
+        data_source=DataSource.DEEP_LINKS_ONLY,
+        city_stays=[
+            CityStay(city=s.city, check_in=s.check_in, check_out=s.check_out, nights=s.nights, recommendations=[],
+                     search_links=[], coverage_note=ARRANGED_NOTE)
+            for s in brief.city_plan
+        ],
+    )
+
+
 def hotels_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> HotelSection:
+    if req.preferences.accommodation.arranged:
+        return arranged_hotel_section(brief)
     return HotelSection(
         data_source=DataSource.DEEP_LINKS_ONLY,
         city_stays=[
@@ -298,26 +317,73 @@ def _maps_link(query: str, label: str, official: OfficialDomains, urls: list[str
     return ln
 
 
-def rule_day(info: DayInfo, official: OfficialDomains, urls: list[str]) -> ItineraryDay:
-    """The rule-based day for one date (one per calendar day; A10.3 moved it here from tabs)."""
-    link = _maps_link(f"things to do in {info.city}", f"Things to do in {info.city}", official, urls)
-    items = [
-        ItineraryItem(id=f"fb{info.day}", title=f"Things to do in {info.city}", place=PlaceRef(name=info.city, map_link=link))
-    ]
-    if info.kind == "FULL":  # a full day never shows a single line: a second generic, honest search link
-        link2 = _maps_link(f"parks and viewpoints in {info.city}", f"Parks and viewpoints in {info.city}", official, urls)
-        items.append(
-            ItineraryItem(
-                id=f"fb{info.day}b", time_of_day=TimeOfDay.AFTERNOON, title=f"Parks, viewpoints and walks in {info.city}",
-                place=PlaceRef(name=info.city, map_link=link2),
-            )
+# A14.6: one fixed Google Maps search per existing interest tag (the tag file itself is pinned data and is not changed).
+_TAG_QUERIES = {
+    "hiking": "hiking trails near {city}",
+    "museums": "museums in {city}",
+    "history": "historic sites in {city}",
+    "nightlife": "live music in {city}",
+    "food": "local food in {city}",
+    "markets": "markets in {city}",
+    "nature": "nature near {city}",
+    "beaches": "beaches near {city}",
+    "flowers_gardens": "gardens in {city}",
+}
+
+
+def _tag_query(tags: Sequence[str], day: int, city: str) -> str | None:
+    """The search of the day: the matched tags in vocabulary order, rotated by the day number (None without a match)."""
+    usable = [t for t in tags if t in _TAG_QUERIES]
+    if not usable:
+        return None
+    return _TAG_QUERIES[usable[day % len(usable)]].format(city=city)
+
+
+def rule_day(info: DayInfo, official: OfficialDomains, urls: list[str], tags: Sequence[str] = ()) -> ItineraryDay:
+    """The rule-based day for one date (one per calendar day; A10.3 moved it here from tabs). `tags` are closed interest
+    tags (A14.6): a FULL day's second line is then a search for one matched tag instead of the generic one."""
+    if info.kind == "SKIP":  # A14.5.3: the traveller planned this day: one fixed line, no place, no link, no cost
+        return ItineraryDay(
+            day_number=info.day, date=info.date, city=info.city, theme=None,
+            items=[ItineraryItem(id=f"fb{info.day}s", title=SKIP_DAY_TITLE, item_kind=ItemKind.FREE_TIME)],
         )
+    link = _maps_link(f"things to do in {info.city}", f"Things to do in {info.city}", official, urls)
+    title, tod = f"Things to do in {info.city}", TimeOfDay.MORNING
+    if info.kind == "ARRIVAL":  # A14.6a: the arrival day starts in the afternoon, the departure day ends in the morning
+        title, tod = f"After arrival: things to do in {info.city}", TimeOfDay.AFTERNOON
+    elif info.kind == "DEPARTURE":
+        title, tod = f"Before you leave: things to do in {info.city}", TimeOfDay.MORNING
+    items = [ItineraryItem(id=f"fb{info.day}", time_of_day=tod, title=title, place=PlaceRef(name=info.city, map_link=link))]
+    if info.kind == "FULL":  # a full day never shows a single line: a second generic, honest search link
+        query = _tag_query(tags, info.day, info.city)
+        if query is not None:
+            text = query[0].upper() + query[1:]
+            link2 = _maps_link(query, f"Google Maps: {query}", official, urls)
+            items.append(ItineraryItem(
+                id=f"fb{info.day}b", time_of_day=TimeOfDay.AFTERNOON, title=text, place=PlaceRef(name=info.city, map_link=link2),
+            ))
+        else:
+            link2 = _maps_link(f"parks and viewpoints in {info.city}", f"Parks and viewpoints in {info.city}", official, urls)
+            items.append(
+                ItineraryItem(
+                    id=f"fb{info.day}b", time_of_day=TimeOfDay.AFTERNOON, title=f"Parks, viewpoints and walks in {info.city}",
+                    place=PlaceRef(name=info.city, map_link=link2),
+                )
+            )
     return ItineraryDay(day_number=info.day, date=info.date, city=info.city, theme="Things to do", items=items)
+
+
+def rule_tags(req: PlanRequest) -> list[str]:
+    """Closed interest tags of a request (interests and travel styles mapped locally; no free text leaves this function)."""
+    from app.services import interest_tags as it_tags
+
+    return it_tags.map_interests(req.preferences.interests, [s.value for s in req.preferences.travel_styles])
 
 
 def itinerary_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> ItinerarySection:
     """A10.3: one rule-based day per calendar day (arrival and departure days get one item, full days two)."""
-    return ItinerarySection(days=[rule_day(i, official, []) for i in day_infos(brief)])
+    tags = rule_tags(req)
+    return ItinerarySection(days=[rule_day(i, official, [], tags) for i in day_infos(brief)])
 
 
 def dining_fallback(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> DiningSection:

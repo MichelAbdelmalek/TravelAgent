@@ -144,6 +144,7 @@ def flights_summary_payload(req: PlanRequest, flights: FlightSection) -> dict[st
         "currency": req.budget.currency,
         "route": {"from": sp.origin_iata if sp else None, "to": sp.destination_iata if sp else None},
         "price_status": "unverified research estimates, not quotes",
+        **({"no_airport": True} if sp is not None and sp.destination_iata is None else {}),
         "picks": {
             "cheapest": facts(picks.cheapest_id if picks else None),
             "best_value": facts(picks.best_value_id if picks else None),
@@ -301,9 +302,6 @@ def synth_payload_compact(
     if budget:
         out["budget"] = {
             "status": budget.status.value if budget.status else None,
-            "total_in_scope": _money(budget.total_in_scope),
-            "budget_total": _money(budget.budget_total),
-            "difference": _money(budget.difference),
         }
         if budget.intercity_at_risk:
             out["budget"]["intercity_at_risk"] = True
@@ -456,10 +454,9 @@ def synth_payload(
     if budget:
         out["budget"] = {
             "status": budget.status.value if budget.status else None,
-            "total_in_scope": budget.total_in_scope.model_dump(mode="json"),
-            "budget_total": budget.budget_total.model_dump(mode="json"),
-            "difference": budget.difference.model_dump(mode="json"),
-        }
+        }  # A14.4: status only, no amounts (the model must not state budget figures)
+        if budget.intercity_at_risk:
+            out["budget"]["intercity_at_risk"] = True
     return out
 
 

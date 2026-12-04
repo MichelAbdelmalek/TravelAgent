@@ -21,6 +21,7 @@ by_country:   # target-country official visa domains (extend over time)
   DE: [auswaertiges-amt.de, diplo.de, digital.diplo.de]
   IT: [vistoperitalia.esteri.it, esteri.it]
   ES: [exteriores.gob.es]
+  GR: [mfa.gr]   # A14.ASK 2: added at the user's decision (Greek Ministry of Foreign Affairs); a person confirms it with H10
   NL: [netherlandsworldwide.nl, mfaservices.nl, ind.nl]
   CH: [sem.admin.ch, eda.admin.ch]
   GB: [gov.uk]

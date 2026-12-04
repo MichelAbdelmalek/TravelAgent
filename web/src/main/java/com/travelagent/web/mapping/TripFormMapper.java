@@ -94,7 +94,8 @@ public class TripFormMapper {
                 names(p.getTravelStyles()),
                 splitList(redact(p.getInterests(), nameToRef), MAX_LIST_ITEMS, MAX_TEXT),
                 new PlanRequest.Accommodation(a.getMinStars(), a.getMaxStars(), names(a.getTypes()),
-                        a.getRooms() == null ? 1 : a.getRooms(), names(a.getMustHave())),
+                        a.getRooms() == null ? 1 : a.getRooms(), names(a.getMustHave()),
+                        a.isArranged() ? Boolean.TRUE : null),
                 new PlanRequest.FlightPrefs(f.getCabinClass().name(), f.getMaxStops(),
                         splitList(upper(f.getPreferredAirlines()), 5, 2),
                         f.isAvoidOvernight(), f.getCheckedBags() == null ? 0 : f.getCheckedBags()),
@@ -175,9 +176,12 @@ public class TripFormMapper {
         if (d.getMode() == DatesMode.FLEXIBLE) {
             return new PlanRequest.Dates("FLEXIBLE", null, null,
                     iso(d.getWindowStart()), iso(d.getWindowEnd()),
-                    d.getLengthDays(), d.getFlexDays() == null ? 0 : d.getFlexDays());
+                    d.getLengthDays(), d.getFlexDays() == null ? 0 : d.getFlexDays(), null);
         }
-        return new PlanRequest.Dates("EXACT", iso(d.getStartDate()), iso(d.getEndDate()), null, null, null, null);
+        List<String> skip = d.getSkipDates() == null ? List.of() : d.getSkipDates().stream()
+                .filter(java.util.Objects::nonNull).distinct().sorted().map(TripFormMapper::iso).toList();
+        return new PlanRequest.Dates("EXACT", iso(d.getStartDate()), iso(d.getEndDate()), null, null, null, null,
+                skip.isEmpty() ? null : skip);
     }
 
     private static String iso(LocalDate d) {

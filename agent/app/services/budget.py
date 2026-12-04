@@ -51,7 +51,7 @@ from app.models.sections import (
 from app.services import cost_levels as cl
 from app.services import country_facts, flight_data, lean_plan, transfers
 from app.services.budget_tier import resolve_tier
-from app.services.day_plan import day_infos
+from app.services.day_plan import day_infos, skip_days_by_stop
 from app.services.flight_figure import (  # noqa: F401  (re-exported: older imports keep working)
     CABIN_MULTIPLIERS,
     FLIGHT_MIN_USD,
@@ -376,11 +376,16 @@ class BudgetCalculator:
         kids = sum(1 for t in req.travelers if t.age_group in (AgeGroup.CHILD, AgeGroup.INFANT))
         bed_eligible = tier == cl.Tier.BUDGET and (hostel_only or (1 <= adults <= 2 and kids == 0))
 
+        skip_by_stop = skip_days_by_stop(brief) if stops else []
+
         async def table_category(cat: BudgetItem, cost_fn, *, unit_note: str | None = None, desc_suffix: str = "") -> None:  # type: ignore[no-untyped-def]
-            """One summed COST_TABLE line over the stops whose country has rates; partial if some do not."""
+            """One summed COST_TABLE line over the stops whose country has rates; partial if some do not.
+            ACTIVITIES skips the days the traveller already planned (A14.5.3); food and transport keep all days."""
             total = Decimal(0)
             where: list[str] = []
-            for st, days in zip(stops, days_by_stop, strict=True):
+            for idx, (st, days) in enumerate(zip(stops, days_by_stop, strict=True)):
+                if cat == BudgetItem.ACTIVITIES:
+                    days = max(0, days - skip_by_stop[idx])
                 r = cl.lookup(st.country, tier)
                 if r is None:
                     partial.add(cat)
@@ -444,7 +449,11 @@ class BudgetCalculator:
         # ACCOMMODATION
         rooms = req.preferences.accommodation.rooms
         priced_cities: set[str] = set()
-        if hotels:
+        arranged = acc.arranged
+        if arranged:  # A14.5.2: one line at 0; ACCOMMODATION counts as estimated and adds nothing to the insurance base
+            await add(BudgetItem.ACCOMMODATION, "Accommodation: arranged by you", Decimal(0), target, Basis.ESTIMATED,
+                      EstimateKind.COST_TABLE, unit_note="arranged")
+        if hotels and not arranged:
             for stay in hotels.city_stays:
                 rec = next((r for r in stay.recommendations if r.within_budget), None) or (
                     stay.recommendations[0] if stay.recommendations else None
@@ -475,7 +484,7 @@ class BudgetCalculator:
                           Basis.QUOTED if quoted else Basis.ESTIMATED)
                 priced_cities.add(stay.city.casefold())
         for st in stops:
-            if st.city.casefold() in priced_cities or st.nights <= 0:
+            if arranged or st.city.casefold() in priced_cities or st.nights <= 0:
                 continue
             r = cl.lookup(st.country, tier)
             if r is None:

@@ -283,7 +283,7 @@ def all_items(r):
 
 # ----------------------------------------------------------------------------- variant A: Cairo to Amsterdam
 async def test_cycle4_variant_a_cairo_to_amsterdam(settings, osm4, flights_a, monkeypatch, caplog):
-    monkeypatch.setattr(hybrid, "get_kb", lambda: kb_without("centre.eg.nl"))  # exercise the research and the channel lookup
+    monkeypatch.setattr(hybrid, "get_kb", lambda: kb_without("centre.eg.nl", "req.eg.schengen"))  # exercise the research and the channel lookup
     router = Router4(NOMINATIM_A)
     with caplog.at_level(logging.INFO):
         r, _llm, cache = await run4(settings, osm4, request_b1(), router, "A")

@@ -6,7 +6,7 @@ from datetime import date
 
 from pydantic import Field
 
-from app.models.common import Money, Short, Txt, _Lenient
+from app.models.common import SERVER_ONLY, Money, Short, Txt, _Lenient
 
 
 class DateAlternative(_Lenient):
@@ -58,5 +58,6 @@ class TripBrief(_Lenient):
         default=None, description="ISO2 of the main Schengen destination, else null"
     )
     party: Party = Field(default_factory=Party)
+    skip_dates: list[date] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)  # 1.9: set server-side from the request
     budget_guidance: BudgetGuidance = Field(default_factory=BudgetGuidance)
     assumptions: list[Short] = Field(default_factory=list)

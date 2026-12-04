@@ -59,7 +59,7 @@ async def run_both(settings, osm, monkeypatch, req_fn, router_fn, variant: str, 
         monkeypatch.setitem(ORCHESTRATOR_UNDER_TEST, "name", name)
         monkeypatch.setattr(enrich_mod, "_PLACE_CACHE", ResultCache({}))  # nothing carried over from the first run
         if after_kb:
-            monkeypatch.setattr(hybrid, "get_kb", lambda: kb_without("centre.eg.nl"))
+            monkeypatch.setattr(hybrid, "get_kb", lambda: kb_without("centre.eg.nl", "req.eg.schengen"))
         published: list[tuple] = []
         original = orch_mod.Orchestrator._publish_tab
 
@@ -92,10 +92,10 @@ async def run_both(settings, osm, monkeypatch, req_fn, router_fn, variant: str, 
     return out
 
 
-def assert_same(got: dict[str, dict[str, Any]]) -> None:
+def assert_same(got: dict[str, dict[str, Any]], *, need_published: bool = True) -> None:
     c, g = got["classic"], got["graph"]
     assert c["llm"], "the scenario must have called the LLM"
-    assert c["published"] and c["logs"], "the scenario must have published tabs and logged fallback/research lines"
+    assert (c["published"] or not need_published) and c["logs"], "the scenario must have published tabs and logged fallback/research lines"
     assert g["result"] == c["result"], "1. normalised PlanResult"
     assert g["warnings"] == c["warnings"], "2. ordered warnings"
     assert g["logs"] == c["logs"], "3. ordered ai_fallback / veg / seasonal / model_unreliable / llm_step_skipped lines"
@@ -113,3 +113,23 @@ async def test_cycle6_variant_b_lb_to_de_is_identical_on_both_orchestrators(sett
     got = await run_both(settings, osm4, monkeypatch, request_b2_interests, lambda: Router4(NOMINATIM_B6), "B", after_kb=False)
     assert_same(got)
     assert any(row[0].startswith("ai_fallback step=SYNTH") for row in got["classic"]["logs"])
+
+
+async def test_cycle8_arranged_stay_is_identical_on_both_orchestrators(settings, osm4, flights_a, monkeypatch):  # noqa: F811
+    from .crete_c8 import crete_request
+
+    got = await run_both(settings, osm4, monkeypatch, lambda: crete_request(extra_prefs={"arranged": True}),
+                         lambda: Router4(NOMINATIM_A5), "A", after_kb=False)
+    assert_same(got, need_published=False)  # no AI tab validates on the Crete fixtures (the scripted model writes Amsterdam)
+    assert got["classic"]["result"]["hotels"]["city_stays"][0]["recommendations"] == []
+
+
+async def test_cycle8_skip_dates_are_identical_on_both_orchestrators(settings, osm4, flights_a, monkeypatch):  # noqa: F811
+    from .crete_c8 import crete_request
+
+    got = await run_both(settings, osm4, monkeypatch,
+                         lambda: crete_request(dates_extra={"skip_dates": ["2027-10-21", "2027-10-24", "2027-10-29"]}),
+                         lambda: Router4(NOMINATIM_A5), "A", after_kb=False)
+    assert_same(got, need_published=False)
+    days = got["classic"]["result"]["itinerary"]["days"]
+    assert [d["day_number"] for d in days if d["items"][0]["title"] == "Already planned by you"] == [2, 5, 10]

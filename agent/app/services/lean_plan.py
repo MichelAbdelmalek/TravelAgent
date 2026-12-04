@@ -27,6 +27,7 @@ from app.models.sections import (
     ShorterTrip,
     TimeOfDay,
 )
+from app.services.day_plan import SKIP_DAY_TITLE
 from app.services.flight_data import great_circle_km
 from app.services.interest_tags import match_text
 
@@ -205,6 +206,12 @@ def trim_itinerary(
     limited = False
     for d in days:
         kind = day_kinds.get(d.day_number, "FULL")
+        if kind == "SKIP":  # A14.5.3: the traveller's own day stays as it is, with no cost and nothing to trim
+            out.append(LeanDay(
+                day_number=d.day_number, date=d.date, city=d.city, kind=kind, dropped_item_ids=[],
+                items=[LeanItem(title=SKIP_DAY_TITLE, time_of_day=TimeOfDay.MORNING, estimated_cost=None, rule_based=True, neutral=True)],
+            ))
+            continue
         all_items = list(d.items)
         neutral = [i for i in all_items if classify(i) == NEUTRAL]  # always kept, never counted
         items = [i for i in all_items if classify(i) != NEUTRAL]
@@ -286,7 +293,8 @@ def free_time_days(day_infos_: list[Any]) -> list[LeanDay]:
     return [
         LeanDay(
             day_number=di.day, date=di.date, city=di.city, kind=di.kind,
-            items=[LeanItem(title=FREE_TIME_TITLE.format(city=di.city), time_of_day=TimeOfDay.MORNING, rule_based=True)],
+            items=[LeanItem(title=SKIP_DAY_TITLE if di.kind == "SKIP" else FREE_TIME_TITLE.format(city=di.city),
+                            time_of_day=TimeOfDay.MORNING, rule_based=True)],
         )
         for di in day_infos_
     ]

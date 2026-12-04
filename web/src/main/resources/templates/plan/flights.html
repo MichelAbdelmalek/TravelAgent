@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div th:fragment="content" th:with="f=${plan.flights()}, v=${flightView}">
+<div th:fragment="content" th:with="f=${plan.flights()}, v=${flightView}, dest=${f != null and f.searchParams() != null ? (f.searchParams().destinationIata() != null ? f.searchParams().destinationIata() : (plan.hotels() != null and plan.hotels().cityStays() != null and !plan.hotels().cityStays().isEmpty() ? plan.hotels().cityStays().get(0).city() : (plan.itinerary() != null and plan.itinerary().days() != null and !plan.itinerary().days().isEmpty() ? plan.itinerary().days().get(0).city() : ''))) : ''}">
   <th:block th:replace="~{fragments/section-status :: banner('FLIGHTS')}"></th:block>
   <div th:if="${f == null or v == null}" class="alert alert-secondary">No flight information is available for this plan.</div>
 
@@ -12,7 +12,7 @@
       <span class="small text-body-secondary" th:if="${f.searchParams() != null}">
         <span class="ta-code" th:text="${f.searchParams().originIata()}">DXB</span>
         to
-        <span class="ta-code" th:text="${f.searchParams().destinationIata()}">CDG</span>
+        <span class="ta-code" th:text="${dest}">CDG</span>
         <span th:if="${f.searchParams().returnOriginIata() != null and f.searchParams().returnOriginIata() != f.searchParams().destinationIata()}"
               th:text="'(return from ' + ${f.searchParams().returnOriginIata()} + ')'">(return from NCE)</span>
         &#183; <span th:text="${fmt.date(f.searchParams().departDate())}">12 May 2027</span>
@@ -40,7 +40,7 @@
             <div class="pass-route" th:if="${f.searchParams() != null}">
               <span th:text="${f.searchParams().originIata()}">BEY</span>
               <span class="pass-route-line" aria-hidden="true"></span>
-              <span th:text="${f.searchParams().destinationIata()}">CDG</span>
+              <span th:text="${dest}">CDG</span>
             </div>
             <p class="small text-body-secondary mb-0" th:if="${p.row() == null}" th:text="${p.noneText()}">None</p>
             <th:block th:if="${p.row() != null}" th:with="r=${p.row()}">
