@@ -68,6 +68,13 @@ not from a list). The measured table for the LangGraph change is in `PLAN_AMENDM
 Apache-2.0, ISC, PSF-2.0 or MPL-2.0 except two pre-existing packages that predate the migration and are named explicitly in the
 test: `pycountry` (LGPL-2.1, used unmodified as a library) and `regex` (Apache-2.0 AND CNRI-Python).
 
+## Ask only what is missing (A13 Part 2, contract 1.10, flag off by default)
+- New route `POST /v1/plans/{job_id}/answer` sits behind the same HMAC as every `/v1` route. The body is `PlanAnswer` (`extra="forbid"`: a UUID and a closed id matching `^[A-Za-z0-9_]{1,24}$`), the id must be one of the offered choices, the first answer wins and a replay gets `409 NOT_AWAITING_INPUT`. With the flag off the route always returns 409.
+- The web form (`POST /plans/{id}/question`) is protected by Spring Security CSRF, checks job ownership, validates the choice against a fresh agent status and never forwards the agent's question object to the browser (only a server-built `question_url`). Text comes from the message bundle only.
+- While waiting, the request and one `Gap` stay in the agent's memory (in `Job`, scrubbed with the request when the job ends); an `AWAITING_INPUT` job counts toward `MAX_QUEUED_JOBS`, the wait is capped by `HITL_ANSWER_TIMEOUT_S` (60 to 1800 s) and bounded by the job TTL. No checkpointer, nothing persisted.
+- Logs carry codes only (`hitl_gaps`, `hitl_asked`, `hitl_answered`, `hitl_timeout` with `reason` and `status`): never a choice id, country, date, amount or answer value. No passport numbers are collected.
+- **Deploy order: agent first, then web** (the agent request models forbid unknown fields; an old web simply shows RUNNING).
+
 ## No checkpoint persistence
 The LangGraph orchestrator is compiled without a checkpointer, store or cache. Jobs and results stay in memory only (see above), so
 a restart loses plans in progress and nothing about a trip is written to disk or copied into a saver. Persistent savers

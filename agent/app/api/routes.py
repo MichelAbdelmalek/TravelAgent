@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.errors import ApiError, details_from_validation_error
 from app.models.common import JobStatus
-from app.models.request import PlanRequest
+from app.models.request import PlanAnswer, PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
 from app.services.passport_index import entry_table_status
@@ -59,10 +59,32 @@ async def get_status(request: Request, job_id: str) -> JSONResponse:
     return _json(_job_or_404(request, job_id).to_status())
 
 
+@v1.post("/plans/{job_id}/answer", status_code=202)
+async def answer(request: Request, job_id: str) -> JSONResponse:
+    """A13 Part 2. Closed choice ids only; first answer wins; nothing from the body is logged."""
+    job = _job_or_404(request, job_id)
+    raw = await request.body()
+    try:
+        a = PlanAnswer.model_validate(json.loads(raw))
+    except (ValueError, ValidationError) as exc:
+        details = details_from_validation_error(exc) if isinstance(exc, ValidationError) else [
+            {"field": "", "issue": "body must be valid JSON"}
+        ]
+        raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
+    store = request.app.state.store
+    if not request.app.state.settings.hitl_enabled or job.status != JobStatus.AWAITING_INPUT or job.question is None:
+        raise ApiError(409, "NOT_AWAITING_INPUT", "No question is waiting")
+    if job.question.question_id == a.question_id and not store.choice_offered(job, a.choice_id):
+        raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", [{"field": "choice_id", "issue": "not offered"}])
+    if not store.submit_answer(job, a.question_id, a.choice_id):
+        raise ApiError(409, "NOT_AWAITING_INPUT", "No question is waiting")
+    return _json(job.to_status(), 202)
+
+
 @v1.get("/plans/{job_id}/result")
 async def get_result(request: Request, job_id: str) -> JSONResponse:
     job = _job_or_404(request, job_id)
-    if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+    if job.status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.AWAITING_INPUT):
         raise ApiError(409, "NOT_READY", "Result is not ready yet")
     if job.result is None:
         raise ApiError(404, "NOT_FOUND", "Not found")
@@ -84,6 +106,7 @@ async def capabilities(request: Request) -> JSONResponse:
             amadeus_enabled=s.amadeus_enabled,
             places_enabled=s.places_enabled,
             web_fetch_enabled=s.web_fetch_enabled,
+            hitl_enabled=s.hitl_enabled,
             models={"orchestrator": s.llm_model_planner, "specialist": s.llm_model_specialist, "synthesizer": s.llm_model_synth},
         )
     )

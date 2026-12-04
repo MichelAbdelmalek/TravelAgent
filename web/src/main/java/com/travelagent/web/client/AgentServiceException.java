@@ -53,4 +53,11 @@ public class AgentServiceException extends RuntimeException {
             return details;
         }
     }
+
+    /** 409: no question is waiting (not awaiting, other question id, already answered or expired). */
+    public static class Conflict extends AgentServiceException {
+        public Conflict() {
+            super("No question is waiting", 409);
+        }
+    }
 }

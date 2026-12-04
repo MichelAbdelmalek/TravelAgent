@@ -171,4 +171,30 @@ class AgentServiceClientTest {
         wm.stubFor(get(urlEqualTo("/v1/capabilities")).willReturn(aResponse().withStatus(500)));
         assertFalse(client.capabilities().amadeusEnabled());
     }
+
+    @Test
+    void answerIsNeverRetriedAndMaps409ToConflict() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo("/v1/plans/" + id + "/answer")).willReturn(aResponse().withStatus(409)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"error\":{\"code\":\"NOT_AWAITING_INPUT\",\"message\":\"No question is waiting\"}}")));
+        assertThrows(AgentServiceException.Conflict.class,
+                () -> client.answer(id, new com.travelagent.web.contract.PlanAnswer(UUID.randomUUID().toString(), "middle")));
+        assertEquals(1, wm.findAll(postRequestedFor(urlEqualTo("/v1/plans/" + id + "/answer"))).size());
+    }
+
+    @Test
+    void answerSendsSnakeCaseBody() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID q = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo("/v1/plans/" + id + "/answer")).willReturn(aResponse().withStatus(202)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"job_id\":\"" + id + "\",\"status\":\"RUNNING\",\"progress_pct\":10,\"agents\":[],"
+                        + "\"result_available\":false}")));
+        PlanStatus st = client.answer(id, new com.travelagent.web.contract.PlanAnswer(q.toString(), "middle"));
+        assertEquals("RUNNING", st.status());
+        LoggedRequest sent = wm.findAll(postRequestedFor(urlEqualTo("/v1/plans/" + id + "/answer"))).get(0);
+        String body = sent.getBodyAsString();
+        assertTrue(body.contains("\"question_id\":\"" + q + "\"") && body.contains("\"choice_id\":\"middle\""), body);
+    }
 }

@@ -80,7 +80,7 @@ def test_result_19_example_and_older_results_parse():
     assert r.itinerary.days[-1].items[0].title == "Already planned by you"
     for name in ("plan_result_1_8.json", "plan_result_1_7.json", "plan-result.json"):
         PlanResult.model_validate(load_example(name))
-    assert PlanResult.model_fields["contract_version"].default == "1.9"
+    assert PlanResult.model_fields["contract_version"].default == "1.10"
 
 
 def test_skip_dates_absent_from_the_planner_tool_schema():

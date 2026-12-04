@@ -16,6 +16,7 @@ CASES = [
     ("POST with body", "POST", "/v1/plans", "1700000000", "2b1f6d0e-3c1a-4c55-9a52-0f6d8f1c7a01", '{"contract_version":"1.0","locale":"en"}'),
     ("GET with query", "GET", "/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55?x=1", "1700000100", "9c0a5b44-7d0e-4b0b-8a2c-5d4e3f2a1b00", ""),
     ("DELETE empty body", "DELETE", "/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55", "1700000200", "5e6f7a8b-1c2d-4e3f-9a4b-6c7d8e9f0a11", ""),
+    ("POST answer", "POST", "/v1/plans/3f2a8e0c-6a43-4f6e-9a1d-0b7c2d9a1e55/answer", "1700000300", "7a8b9c0d-2e3f-4a5b-8c6d-1e2f3a4b5c66", '{"question_id":"7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f","choice_id":"middle"}'),
 ]
 
 

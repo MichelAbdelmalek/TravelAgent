@@ -124,4 +124,20 @@ class PlanStatusControllerTest extends AbstractWebTest {
                 .andExpect(content().string(containsString("data-poll-url=\"/plans/" + id + "/status.json\"")))
                 .andExpect(content().string(containsString("data-result-url=\"/plans/" + id + "\"")));
     }
+
+    @Test
+    void awaitingInputExposesQuestionUrlOnly() throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpSession owner = ownerSession(id, Map.of("t1", "Jane"));
+        PlanStatus.Question q = new PlanStatus.Question(UUID.randomUUID().toString(), "DATES_START", null,
+                List.of(new PlanStatus.Choice("start", null), new PlanStatus.Choice("middle", null)), "start", null);
+        when(client.status(id)).thenReturn(new PlanStatus(id.toString(), "AWAITING_INPUT", 10, null, null, null,
+                false, List.of(), null, q));
+        mvc.perform(get("/plans/" + id + "/status.json").session(owner).with(remoteAddr("10.40.0.9")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AWAITING_INPUT"))
+                .andExpect(jsonPath("$.done").value(false))
+                .andExpect(jsonPath("$.question_url").value("/plans/" + id + "/question"))
+                .andExpect(jsonPath("$.question").doesNotExist());
+    }
 }

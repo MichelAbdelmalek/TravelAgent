@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
 import pycountry
 from pydantic import (
@@ -270,3 +271,10 @@ class PlanRequest(_Req):
             return d.end_date
         assert d.window_start is not None and d.window_end is not None
         return d.window_end + timedelta(days=(d.flex_days or 0))
+
+
+class PlanAnswer(_Req):
+    """Contract 1.10: the answer to the one question of an AWAITING_INPUT job. Closed ids only, no free text."""
+
+    question_id: UUID
+    choice_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,24}$")]

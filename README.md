@@ -174,6 +174,21 @@ All settings are environment variables (see `.env.example`). Key ones:
 **Google Places (New):** enable "Places API (New)" in Google Cloud, create a key, restrict it to that API and your
 server IP, set a billing alert, put it in `GOOGLE_PLACES_API_KEY`. Google attribution is shown when Places data is used.
 
+## Ask only what is missing (`HITL_ENABLED`, contract 1.10, off by default)
+
+With `HITL_ENABLED=true` the agent may park a job as `AWAITING_INPUT` and ask **one** fixed-choice question when a missing
+fact changes the plan: passport choice, residence document, trip start inside a flexible window (at least
+`HITL_DATES_MIN_SLACK_DAYS` of slack), budget scope (total or per person, only when the two readings give different cost
+tiers; uses the fixed `mid_daily_ground_usd`, hotel share only when accommodation is covered and not arranged) and an
+"other" diet. The question is decided before any specialist, search or LLM call, so there is no checkpointer: the runner waits
+for the answer (`POST /v1/plans/{id}/answer`, HMAC-signed), applies it to the request and runs the pipeline a second time.
+No answer within `HITL_ANSWER_TIMEOUT_S` means today's behaviour plus one INFO notice. It works with both orchestrators.
+Question text lives in the web message bundle; the agent sends only codes, choice ids and ISO2 codes.
+
+**Deploy order: agent first, then web.** The agent request models use `extra="forbid"` and the web client must understand the
+new status; an old web with a new agent and the flag on shows the status as RUNNING and the job continues with defaults
+after the timeout. Rollback: `HITL_ENABLED=false` and `make up` (no rebuild).
+
 ## Orchestrator: classic or LangGraph (`ORCHESTRATOR`)
 
 The pipeline can be sequenced by the hand-written orchestrator (`classic`, the default) or by the same steps expressed as a

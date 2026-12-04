@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travelagent.web.contract.ApiError;
 import com.travelagent.web.contract.Capabilities;
 import com.travelagent.web.contract.PlanAccepted;
+import com.travelagent.web.contract.PlanAnswer;
 import com.travelagent.web.contract.PlanRequest;
 import com.travelagent.web.contract.PlanResult;
 import com.travelagent.web.contract.PlanStatus;
@@ -61,6 +62,24 @@ public class AgentServiceClient {
     public PlanStatus status(UUID jobId) {
         Raw raw = call(HttpMethod.GET, "/v1/plans/" + jobId, null, true);
         if (raw.status() != 200) {
+            throw mapError(raw);
+        }
+        return parse(raw, PlanStatus.class);
+    }
+
+    /** POST /v1/plans/{id}/answer (contract 1.10). Never retried: the first answer wins. 409 maps to Conflict. */
+    public PlanStatus answer(UUID jobId, PlanAnswer answer) {
+        byte[] body;
+        try {
+            body = mapper.writeValueAsBytes(answer);
+        } catch (IOException e) {
+            throw new AgentServiceException("Could not serialize answer", e);
+        }
+        Raw raw = call(HttpMethod.POST, "/v1/plans/" + jobId + "/answer", body, false);
+        if (raw.status() == 409) {
+            throw new AgentServiceException.Conflict();
+        }
+        if (raw.status() != 202 && raw.status() != 200) {
             throw mapError(raw);
         }
         return parse(raw, PlanStatus.class);

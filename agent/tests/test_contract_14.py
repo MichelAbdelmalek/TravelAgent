@@ -39,7 +39,7 @@ def test_old_13_example_still_parses_with_defaults():
     r = PlanResult.model_validate(load_example("plan-result.json"))
     assert r.visa.provenance_summary is None and r.visa.entry_research is None
     assert r.dining.restaurants[0].verification is None and r.dining.restaurants[0].review_points == []
-    assert PlanResult.model_fields["contract_version"].default == "1.9"
+    assert PlanResult.model_fields["contract_version"].default == "1.10"
 
 
 def test_defaults_are_safe():

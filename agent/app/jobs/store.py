@@ -24,7 +24,7 @@ from app.models.common import (
 )
 from app.models.request import PlanRequest
 from app.models.result import PlanResult
-from app.models.status import AgentProgress, PlanAccepted, PlanStatus
+from app.models.status import AgentProgress, PendingQuestion, PlanAccepted, PlanStatus, QuestionChoice
 from app.services.link_policy import Provenance
 from app.services.usage import UsageTracker
 
@@ -71,6 +71,13 @@ class Job:
     section_status: dict[Section, SectionStatus] = field(default_factory=dict)
     warnings: list[Warning_] = field(default_factory=list)
     provenance: Provenance = field(default_factory=Provenance)
+    # A13 Part 2 (in memory only, scrubbed with the request)
+    question: PendingQuestion | None = None
+    answer: tuple[str, str] | None = None  # (question_id, choice_id)
+    answer_event: asyncio.Event = field(default_factory=asyncio.Event)
+    hitl_asked: bool = False
+    hitl_gap: Any = None  # orchestration.gaps.Gap
+    hitl_result: str | None = None  # CHOSEN | DEFAULT, set by the runner for the notice
 
     def progress_pct(self) -> int:
         if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
@@ -90,6 +97,7 @@ class Job:
             result_available=self.result is not None,
             agents=list(self.agents.values()),
             error=self.error,
+            question=self.question if self.status == JobStatus.AWAITING_INPUT else None,
         )
 
     def to_accepted(self) -> PlanAccepted:
@@ -138,7 +146,7 @@ class JobStore:
 
     def active_count(self) -> int:
         with self._lock:
-            return sum(1 for j in self._jobs.values() if j.status in (JobStatus.QUEUED, JobStatus.RUNNING))
+            return sum(1 for j in self._jobs.values() if j.status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.AWAITING_INPUT))
 
     def update_agent(
         self,
@@ -169,6 +177,52 @@ class JobStore:
         job.status = status
         job.updated_at = now()
 
+    def set_awaiting(self, job: Job, gap: Any, timeout_s: float) -> None:
+        """Park the job on one question (A13.P2.4). The semaphore is released by the runner while waiting."""
+        with self._lock:
+            job.hitl_gap = gap
+            job.hitl_asked = True
+            job.answer = None
+            job.answer_event = asyncio.Event()
+            job.question = PendingQuestion(
+                question_id=uuid4(),
+                code=str(gap.code),  # type: ignore[arg-type]  # closed GapCode values, validated by the model
+                traveler_ref=gap.traveler_ref,
+                choices=[QuestionChoice(id=c.id, country=c.country) for c in gap.choices],
+                default_choice=gap.default_choice,
+                expires_at=now() + timedelta(seconds=timeout_s),
+            )
+            job.status = JobStatus.AWAITING_INPUT
+            job.updated_at = now()
+
+    def choice_offered(self, job: Job, choice_id: str) -> bool:
+        with self._lock:
+            return job.question is not None and any(c.id == choice_id for c in job.question.choices)
+
+    def submit_answer(self, job: Job, question_id: UUID, choice_id: str) -> bool:
+        """First valid answer wins; any later call returns False."""
+        with self._lock:
+            q = job.question
+            if job.status != JobStatus.AWAITING_INPUT or q is None or q.question_id != question_id:
+                return False
+            if not any(c.id == choice_id for c in q.choices):
+                return False
+            job.answer = (str(question_id), choice_id)
+            job.status = JobStatus.RUNNING
+            job.question = None
+            job.updated_at = now()
+            job.answer_event.set()
+            return True
+
+    def expire_question(self, job: Job) -> None:
+        """No answer in time: continue with today's behaviour (the default choice changes nothing)."""
+        with self._lock:
+            if job.status == JobStatus.AWAITING_INPUT:
+                job.status = JobStatus.RUNNING
+                job.question = None
+                job.answer = None
+                job.updated_at = now()
+
     def set_result(self, job: Job, result: PlanResult, status: JobStatus) -> None:
         with self._lock:
             job.result = result
@@ -189,6 +243,9 @@ class JobStore:
         job.request = None
         job.sections = {}
         job.brief = None
+        job.question = None
+        job.answer = None
+        job.hitl_gap = None
 
     def delete(self, job_id: UUID) -> bool:
         with self._lock:

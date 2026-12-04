@@ -82,7 +82,11 @@ def route_gate(state: PlanGraphState) -> str:
     return N.STEP_NODES[step] if kind == "llm" and step in N.STEP_NODES else ENRICH_FINALIZE
 
 
-def build_graph() -> Any:
+ASK_GATE = "ask_gate"
+ASK_PAUSE = "ask_pause"
+
+
+def build_graph(hitl: bool = False) -> Any:
     b: StateGraph[PlanGraphState, GraphContext, PlanGraphState, PlanGraphState] = StateGraph(PlanGraphState, context_schema=GraphContext)
     b.add_node(START_NODE, N.timed(START_NODE, N.start))
     b.add_node(BRIEF_DET, N.timed(BRIEF_DET, N.brief_det))
@@ -107,7 +111,15 @@ def build_graph() -> Any:
 
     b.add_edge(START, START_NODE)
     b.add_conditional_edges(START_NODE, route_mode, [BRIEF_DET, BRIEF_LLM])
-    b.add_conditional_edges(BRIEF_DET, fan_out, [*spec_names, BUDGET])
+    if hitl:
+        # A13 Part 2 (flag on only): brief_det -> ask_gate -> (ask_pause -> END | fan-out as before)
+        b.add_node(ASK_GATE, N.timed(ASK_GATE, N.ask_gate))
+        b.add_node(ASK_PAUSE, N.timed(ASK_PAUSE, N.ask_pause))
+        b.add_edge(BRIEF_DET, ASK_GATE)
+        b.add_conditional_edges(ASK_GATE, lambda st: ASK_PAUSE if st.get("hitl_code") else fan_out(st), [ASK_PAUSE, *spec_names, BUDGET])
+        b.add_edge(ASK_PAUSE, END)
+    else:
+        b.add_conditional_edges(BRIEF_DET, fan_out, [*spec_names, BUDGET])
     b.add_conditional_edges(BRIEF_LLM, fan_out, [*spec_names, BUDGET])
     for name in spec_names:
         b.add_edge(name, BUDGET)

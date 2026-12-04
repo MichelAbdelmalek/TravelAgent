@@ -52,6 +52,19 @@ class ContractExamplesTest {
     }
 
     @Test
+    void contractOneTenExamplesDeserializeStrictly() throws IOException {
+        Path st = Path.of("..", "contracts", "examples", "plan-status-awaiting.json");
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_10.json");
+        assumeTrue(Files.isRegularFile(st) && Files.isRegularFile(res), "contracts/examples not available");
+        PlanStatus s = strict.readValue(st.toFile(), PlanStatus.class);
+        assertEquals("AWAITING_INPUT", s.status());
+        assertEquals("DATES_START", s.question().code());
+        assertEquals(3, s.question().choices().size());
+        assertEquals("1.10", strict.readValue(res.toFile(), PlanResult.class).contractVersion());
+        check(st, PlanStatus.class);
+    }
+
+    @Test
     void contractOneNineExamplesDeserializeStrictly() throws IOException {
         Path req = Path.of("..", "contracts", "examples", "plan_request_1_9.json");
         Path res = Path.of("..", "contracts", "examples", "plan_result_1_9.json");

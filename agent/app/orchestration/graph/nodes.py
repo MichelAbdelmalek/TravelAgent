@@ -124,6 +124,20 @@ async def brief_det(state: PlanGraphState, g: GraphContext) -> NodeResult:
     return NodeResult(status=AgentStatus.SUCCEEDED)
 
 
+async def ask_gate(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """A13 Part 2: decide the one question before any specialist or LLM call (pass-through when already asked)."""
+    brief = g.job.brief
+    assert brief is not None
+    gap = await g.orch._hitl_detect(g.job, g.req, brief)  # noqa: SLF001
+    return NodeResult({"hitl_code": str(gap.code) if gap else None}, status=AgentStatus.SUCCEEDED)
+
+
+async def ask_pause(state: PlanGraphState, g: GraphContext) -> NodeResult:
+    """Park the job on the question; the graph then ends and the runner resumes it with a second run."""
+    g.orch._hitl_park(g.job)  # noqa: SLF001
+    return NodeResult(status=AgentStatus.SUCCEEDED)
+
+
 async def brief_llm(state: PlanGraphState, g: GraphContext) -> NodeResult:
     """Agentic planner (deterministic fallback inside `_plan`)."""
     g.job.brief = await g.orch._plan(g.job, g.req, g.ctx)  # noqa: SLF001

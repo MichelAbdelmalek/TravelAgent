@@ -20,6 +20,7 @@ from .test_enrich_tabs import TabLLM, example_hotels, example_itin
 from .test_orchestrator_hybrid import FakeLLM, down, make_env
 
 ALLOWED_KEYS = {
+    "hitl_code",
     "mode",
     "selected",
     "outcomes",

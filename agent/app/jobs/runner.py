@@ -35,11 +35,28 @@ class JobRunner:
         job.task = asyncio.create_task(self._run(job), name=f"job-{job.job_id}")
         return job
 
+    async def _resume(self, job: Job) -> None:
+        code = str(job.hitl_gap.code) if job.hitl_gap is not None else "UNKNOWN"
+        logger.info("hitl_asked", extra={"event": "hitl_asked", "reason": code})
+        try:
+            await asyncio.wait_for(job.answer_event.wait(), self.settings.hitl_answer_timeout_s)
+            job.hitl_result = "CHOSEN"
+        except TimeoutError:
+            self.store.expire_question(job)
+            job.hitl_result = "DEFAULT"
+            logger.info("hitl_timeout", extra={"event": "hitl_timeout", "reason": code})
+        logger.info("hitl_answered", extra={"event": "hitl_answered", "reason": code, "status": job.hitl_result})
+        self.orchestrator.apply_hitl(job)  # type: ignore[attr-defined]
+        async with self._sem:  # a fresh deadline for the compute phase
+            await asyncio.wait_for(self.orchestrator.run(job), self.settings.job_timeout_seconds)
+
     async def _run(self, job: Job) -> None:
         jid = str(job.job_id)
         try:
             async with self._sem:
                 await asyncio.wait_for(self.orchestrator.run(job), self.settings.job_timeout_seconds)
+            if job.status == JobStatus.AWAITING_INPUT:  # the semaphore is free while the user answers
+                await self._resume(job)
         except TimeoutError:
             logger.warning("job_timeout", extra={"event": "job_timeout", "job_id": jid})
             try:

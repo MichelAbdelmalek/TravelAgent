@@ -40,6 +40,7 @@ class PlanGraphState(TypedDict, total=False):
     ai_visa_explain: bool
     ai_lean_text: bool
     has_visa_docs: bool
+    hitl_code: str | None  # A13 Part 2: the gap code asked about (enum), the only HITL key
     enrich_kind: str | None  # the gate's last decision: "llm" | "deep" | "done"
 
 

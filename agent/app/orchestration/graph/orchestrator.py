@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.config import PipelineMode
 from app.jobs.store import Job
 from app.orchestration.graph.build import RECURSION_LIMIT, build_graph
 from app.orchestration.graph.context import GraphContext
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 class GraphOrchestrator(Orchestrator):
     def __init__(self, svc: Services) -> None:
         super().__init__(svc)
-        self.graph = build_graph()
+        self.graph = build_graph(hitl=bool(self.settings.hitl_enabled) and self.settings.pipeline_mode != PipelineMode.AGENTIC)
 
     async def run(self, job: Job) -> None:
         req = job.request

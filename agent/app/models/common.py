@@ -155,6 +155,7 @@ class JobStatus(StrEnum):
     PARTIAL = "PARTIAL"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
+    AWAITING_INPUT = "AWAITING_INPUT"  # contract 1.10, only with HITL_ENABLED
 
 
 class AgentName(StrEnum):

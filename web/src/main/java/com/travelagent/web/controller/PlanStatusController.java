@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 public class PlanStatusController {
 
     private static final Set<String> JOB_STATUSES =
-            Set.of("QUEUED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "CANCELLED");
+            Set.of("QUEUED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "CANCELLED", "AWAITING_INPUT");
     private static final Set<String> AGENT_STATUSES =
             Set.of("PENDING", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "FALLBACK");
     private static final Set<String> AGENT_NAMES = Set.of("PLANNER", "VISA", "FLIGHTS", "HOTELS", "ITINERARY",
@@ -96,6 +96,10 @@ public class PlanStatusController {
         body.put("agents", agents);
         body.put("done", ok || bad);
         body.put("failed", bad);
+        if (status.awaitingInput()) {
+            // built from the owned job id only; no agent data (the question object) reaches the browser
+            body.put("question_url", "/plans/" + job.jobId() + "/question");
+        }
         body.put("redirect", "/plans/" + job.jobId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }

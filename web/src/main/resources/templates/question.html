@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main}, ~{::scripts})}">
+<head>
+  <title>One quick question - TravelAgent</title>
+</head>
+<body>
+<main id="main" class="container" tabindex="-1">
+  <h1 class="h3" th:text="${questionTitle}">Question</h1>
+  <p th:if="${help != null}" th:text="${help}"></p>
+  <form method="post" th:action="@{/plans/{id}/question(id=${jobId})}">
+    <input type="hidden" name="questionId" th:value="${questionId}">
+    <fieldset class="mb-3">
+      <legend class="visually-hidden" th:text="${questionTitle}">Choices</legend>
+      <div class="form-check" th:each="c : ${choices}">
+        <input class="form-check-input" type="radio" name="choiceId" th:id="${'choice-' + c.id}"
+               th:value="${c.id}" th:checked="${c.id == defaultChoice}">
+        <label class="form-check-label" th:for="${'choice-' + c.id}" th:text="${c.label}">Choice</label>
+      </div>
+    </fieldset>
+    <button type="submit" class="btn btn-primary">Continue</button>
+  </form>
+  <p class="small text-muted mt-3" th:text="${footer}"></p>
+</main>
+<th:block th:fragment="scripts"></th:block>
+</body>
+</html>

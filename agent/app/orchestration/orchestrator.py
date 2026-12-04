@@ -47,7 +47,7 @@ from app.models.sections import (
     ItinerarySection,
     VisaSection,
 )
-from app.orchestration import fallbacks
+from app.orchestration import fallbacks, gaps
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
 from app.orchestration.enrich import TAB_STEPS, Enricher, EnrichResult, Overview
 from app.orchestration.hybrid import build_visa_hybrid_with_warnings
@@ -154,6 +154,8 @@ class Orchestrator:
         Every stage is its own method below so the LangGraph nodes call exactly the same code."""
         sched = self._start_hybrid(job, ctx)
         brief = self._det_brief(job, req)
+        if await self._hitl_gate(job, req, brief):
+            return
         await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in self._selected(req)))
 
         budget = await self._budget_and_visa(job, req)
@@ -174,6 +176,48 @@ class Orchestrator:
         )
         result = self._assemble_hybrid(job, req, brief, budget, enriched)
         await self._finish(job, result)
+
+    # ------------------------------------------------------------------ A13 Part 2: ask only what is missing
+    async def _hitl_detect(self, job: Job, req: PlanRequest, brief: TripBrief) -> gaps.Gap | None:
+        """Decide the one question (deterministic, before any specialist or LLM call). None = carry on as today."""
+        st = self.settings
+        if not st.hitl_enabled or job.hitl_asked or st.pipeline_mode == PipelineMode.AGENTIC:
+            return None
+        enabled = frozenset(gaps.GapCode(c.strip()) for c in st.hitl_gaps.split(",") if c.strip())
+        facts = await gaps.gap_facts(req, brief, self.svc.fx)
+        found = gaps.detect_gaps(
+            req, facts, enabled=enabled, dates_min_slack_days=st.hitl_dates_min_slack_days, tier_ratio=st.budget_tier_mid_min_ratio
+        )
+        logger.info("hitl_gaps", extra={"event": "hitl_gaps", "reason": ",".join(g.code for g in found) or "NONE"})
+        job.hitl_asked = bool(found)  # at most one question per job
+        job.hitl_gap = found[0] if found else None
+        return job.hitl_gap
+
+    def _hitl_park(self, job: Job) -> None:
+        self.store.set_awaiting(job, job.hitl_gap, self.settings.hitl_answer_timeout_s)
+
+    async def _hitl_gate(self, job: Job, req: PlanRequest, brief: TripBrief) -> bool:
+        """Classic flow: True when the job is parked on a question (the run ends; the runner resumes it)."""
+        if await self._hitl_detect(job, req, brief) is None:
+            return False
+        self._hitl_park(job)
+        return True
+
+    def apply_hitl(self, job: Job) -> None:
+        """Apply the answer (or the default = today's behaviour) to the request and add one fixed INFO notice."""
+        gap = job.hitl_gap
+        if gap is None or job.request is None:
+            return
+        chosen = job.answer[1] if job.answer else None
+        if chosen is not None:
+            job.request = gaps.apply_answer(job.request, gap, chosen)
+            msg = f"This plan uses your answer to the extra question ({gaps.answer_label(gap, chosen)})."
+            job.warnings.append(Warning_(severity=Severity.INFO, code="HITL_ANSWER_APPLIED", message=msg))
+        else:
+            msg = "No answer was given to the extra question in time, so the plan uses what you entered on the form."
+            job.warnings.append(Warning_(severity=Severity.INFO, code="HITL_DEFAULT_USED", message=msg))
+        job.hitl_gap = None
+        job.answer = None
 
     def _scheduler(self, deadline: float) -> DeadlineScheduler:
         return DeadlineScheduler(self.settings, deadline=deadline)

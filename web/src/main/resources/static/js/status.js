@@ -78,6 +78,7 @@
   var slowBox = document.getElementById('status-slow');
   var aiBox = document.getElementById('status-ai-writing');
   var aiList = document.getElementById('status-ai-list');
+  var questionBox = document.getElementById('status-question');
 
   var startedAt = Date.now();
   var timer = null;
@@ -219,6 +220,9 @@
         setPct(data.progress_pct);
         render(data.agents);
         renderAiNote(data.agents, data.done === true);
+        var awaiting = data.status === 'AWAITING_INPUT';
+        if (questionBox) { questionBox.hidden = !awaiting; }
+        if (awaiting) { slowBox.hidden = true; startedAt = Date.now(); }
         if (data.done) {
           stop();
           if (data.failed) {

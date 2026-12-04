@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     pipeline_mode: PipelineMode = PipelineMode.HYBRID
     # classic = the hand-written orchestrator; graph = the same steps as a LangGraph StateGraph (A3, A13). Rollback: classic.
     orchestrator: Literal["classic", "graph"] = "classic"
+    # A13 Part 2 (ask only what is missing). Off by default; works on both orchestrators; no checkpointer (A3.6).
+    hitl_enabled: bool = False
+    hitl_answer_timeout_s: float = Field(default=600, ge=60, le=1800)
+    hitl_gaps: str = "PASSPORT_CHOICE,RESIDENCE_STATUS,DATES_START,BUDGET_SCOPE,DIET_OTHER"
+    hitl_dates_min_slack_days: int = Field(default=7, ge=3, le=30)
     # Ordered, comma separated. Tab steps (ITINERARY, DINING, HOTELS) are written by the LLM in hybrid mode (A2.11).
     # VISA_EXPLAIN (A3.5, on by default by user decision) writes the short 'your document pack' text of the visa tab.
     # SYNTH runs after HOTELS (A7 decision) so the AI overview sees the final budget. LEAN_TEXT (A7) is known but NOT a default step since A8 (user decision: the lean intro is a fixed template).
@@ -308,6 +313,18 @@ class Settings(BaseSettings):
     @classmethod
     def _norm_mode(cls, v: Any) -> Any:
         return v.strip().lower() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _hitl_bounds(self) -> Settings:
+        valid = {"PASSPORT_CHOICE", "RESIDENCE_STATUS", "DATES_START", "BUDGET_SCOPE", "DIET_OTHER"}
+        codes = [x.strip() for x in self.hitl_gaps.split(",") if x.strip()]
+        if not set(codes) <= valid:
+            raise ValueError("HITL_GAPS contains an unknown gap code")
+        if self.hitl_enabled and self.pipeline_mode == PipelineMode.AGENTIC:
+            raise ValueError("HITL_ENABLED needs a hybrid or deterministic pipeline")
+        if self.hitl_answer_timeout_s + self.job_timeout_seconds + 300 > self.job_ttl_seconds:
+            raise ValueError("HITL_ANSWER_TIMEOUT_S + JOB_TIMEOUT_SECONDS + 300 must not exceed JOB_TTL_SECONDS")
+        return self
 
     @model_validator(mode="after")
     def _flight_weights(self) -> Settings:

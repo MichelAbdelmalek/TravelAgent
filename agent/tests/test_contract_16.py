@@ -36,7 +36,7 @@ def test_older_examples_still_parse():
         r = PlanResult.model_validate(load_example(name))
         assert r.flights.options[0].figure_basis is None and r.flights.options[0].return_stops is None
         assert r.itinerary.days[0].items[0].item_kind is None
-    assert PlanResult.model_fields["contract_version"].default == "1.9"
+    assert PlanResult.model_fields["contract_version"].default == "1.10"
 
 
 def test_new_fields_absent_from_llm_tool_schemas():
