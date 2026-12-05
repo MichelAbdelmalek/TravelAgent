@@ -130,9 +130,34 @@ public class MarkdownExporter {
         sb.append("> **Not legal or immigration advice.** Verify on the official sites. Apply only through official "
                 + "portals or authorized providers; never pay unofficial sites.\n\n");
         line(sb, v.summary());
-        String autoCheck = fmt.researchReasonLine(v.entryResearch());
-        if (autoCheck != null) {
-            sb.append("_").append(esc(autoCheck)).append("_\n\n");
+        var checkLines = fmt.researchLines(v.entryResearch());
+        for (var cl : checkLines) {
+            sb.append("_").append(esc(cl.text())).append("_");
+            if (cl.startLink() != null) {
+                sb.append(" Start here:");
+                linkInline(sb, cl.startLink(), true);
+            }
+            sb.append("\n\n");
+        }
+        if (notEmpty(v.entryResearch())) {
+            sb.append("### Entry check\n\n| Passport | Result | Reason | Checked | Source |\n|---|---|---|---|---|\n");
+            for (var row : v.entryResearch()) {
+                if (row == null) {
+                    continue;
+                }
+                String reason = row.reason() == null ? "" : fmt.label(row.reason());
+                String src = "";
+                if (row.source() != null && row.source().url() != null) {
+                    Link sl = new Link(row.source().url(), row.source().title(), "INFO", row.source().domain(),
+                            row.source().trust(), true, null);
+                    src = policy.toView(sl, true).map(this::render).orElse("");
+                }
+                sb.append("| ").append(cell(row.nationality())).append(" | ").append(cell(fmt.label(row.outcome())))
+                        .append(" | ").append(cell(reason)).append(" | ")
+                        .append(cell(row.checkedOn() == null ? "" : fmt.date(row.checkedOn()))).append(" | ")
+                        .append(cell(src)).append(" |\n");
+            }
+            sb.append("\n");
         }
         VisaView vv = VisaView.of(r, names, null, new LinkHelper(policy), fmt);
         entryAtAGlance(sb, vv);
@@ -156,7 +181,8 @@ public class MarkdownExporter {
                 }
                 sb.append("\n");
             } else if (app.channel() != null) {
-                sb.append("- **Channel:** ").append(esc(fmt.label(app.channel())));
+                sb.append(Boolean.FALSE.equals(app.channelConfirmed())
+                        ? "- **Likely channel (not confirmed):** " : "- **Channel:** ").append(esc(fmt.label(app.channel())));
                 if (app.providerName() != null) {
                     sb.append(" (").append(esc(app.providerName())).append(")");
                 }
@@ -168,6 +194,22 @@ public class MarkdownExporter {
             linkBullet(sb, "Official information", app.officialInfoLink(), true);
             linkBullet(sb, "Application form", app.applicationFormLink(), true);
             linkBullet(sb, "Appointment", app.appointmentLink(), true);
+            String who = fmt.appliesTo(v.perTraveler(), names);
+            if (who != null) {
+                sb.append("- Applies to: ").append(esc(who)).append("\n");
+            }
+            if (notEmpty(app.facts())) {
+                sb.append("\n**Details** (official page or reviewed list, verify):\n\n");
+                for (var f : app.facts()) {
+                    sb.append("- ").append(esc(fmt.factLabel(f.kind()))).append(": ").append(esc(f.text()));
+                    linkInline(sb, f.link(), true);
+                    sb.append(" (").append(f.checkedOn() == null ? "" : esc(fmt.date(f.checkedOn()))).append(")\n");
+                }
+            }
+            String notStated = fmt.notStatedLine(app.unknownFacts());
+            if (notStated != null) {
+                sb.append("- ").append(esc(notStated)).append("\n");
+            }
             if (notEmpty(app.centers())) {
                 for (var c : app.centers()) {
                     sb.append("- Center: ").append(esc(c.city())).append(c.address() == null ? "" : ", " + esc(c.address()));

@@ -59,7 +59,8 @@ public class TripFormMapper {
                 form.getResidenceStatus() == null ? ResidenceStatus.OTHER.name() : form.getResidenceStatus().name(),
                 form.getResidenceStatus() == ResidenceStatus.CITIZEN ? null : blankToNull(clean(form.getPermitType(), 120)),
                 form.getResidenceStatus() == ResidenceStatus.CITIZEN || form.getPermitExpiry() == null
-                        ? null : form.getPermitExpiry().toString());
+                        ? null : form.getPermitExpiry().toString(),
+                blankToNull(clean(form.getResidenceCity(), 80)));
 
         PlanRequest.Origin origin = new PlanRequest.Origin(
                 clean(form.getOriginCity(), 80),

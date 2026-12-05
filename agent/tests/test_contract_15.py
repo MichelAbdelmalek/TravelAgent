@@ -49,7 +49,7 @@ def test_older_examples_still_parse_with_defaults():
         assert r.visa.application.channel_origin is None
         assert r.itinerary.interest_tags == [] and r.itinerary.days[0].items[0].day_trip is False
         assert r.flights.options[0].price_figure is None
-    assert PlanResult.model_fields["contract_version"].default == "1.10"
+    assert PlanResult.model_fields["contract_version"].default == "1.11"
 
 
 def test_new_fields_absent_from_llm_tool_schemas():

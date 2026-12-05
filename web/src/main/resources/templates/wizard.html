@@ -85,6 +85,12 @@
           <div class="invalid-feedback" th:if="${#fields.hasErrors('residenceStatus')}" th:errors="*{residenceStatus}">Error</div>
         </div>
         <div class="col-md-6">
+          <label class="form-label" for="residenceCity">City where you live (optional)</label>
+          <input type="text" class="form-control" id="residenceCity" th:field="*{residenceCity}" maxlength="80"
+                 autocomplete="off"/>
+          <div class="form-text">Used only to point you to the right visa office.</div>
+        </div>
+        <div class="col-md-6">
           <label class="form-label" for="permitType">Residence permit or visa type</label>
           <input type="text" class="form-control" id="permitType" th:field="*{permitType}" maxlength="120"
                  placeholder="e.g. Employment residence visa"/>

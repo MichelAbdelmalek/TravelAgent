@@ -18,7 +18,18 @@ from urllib.parse import urljoin
 
 import pycountry
 
-from app.services.link_policy import OfficialDomains, host_matches, host_of, normalize_url
+from app.models.common import LinkKind
+from app.models.sections import ApplicationFact, ApplicationFactKind, ChannelOrigin
+from app.services.link_policy import (
+    OfficialDomains,
+    Trust,
+    classify,
+    host_matches,
+    host_of,
+    make_link,
+    make_source,
+    normalize_url,
+)
 from app.services.visa_centres import PROVIDER_NAMES
 
 WINDOW = 300
@@ -36,12 +47,14 @@ _EXTRA_NAMES = {
 
 @dataclass(frozen=True)
 class ChannelHit:
-    channel: str  # VFS_GLOBAL | TLSCONTACT | BLS_INTERNATIONAL | UNKNOWN (two providers named)
+    channel: str  # VFS_GLOBAL | TLSCONTACT | BLS_INTERNATIONAL | EMBASSY | EVISA_PORTAL | ETA_PORTAL | UNKNOWN (two channels named)
     providers: tuple[str, ...]  # every provider family named next to the residence country
     quote: str  # verbatim substring of the page text, at most 240 characters
     form_url: str | None = None
     source_url: str = ""
     candidates: tuple[str, ...] = field(default=())
+    facts: tuple[ApplicationFact, ...] = ()  # A15.T6, sourced from the same page
+    unknown_facts: tuple[ApplicationFactKind, ...] = ()  # A15.T6, kinds the page did not state
     checked_on: date | None = None  # A10.2: the day the page was read (set by the channel lookup; a cache hit keeps the original)
 
 
@@ -76,6 +89,107 @@ class _Combined:
 
 
 _PATTERNS: dict[str, _Combined] = {fam: _Combined(names) for fam, names in PROVIDER_NAMES.items()}
+
+
+# A15.T5. The embassy or consulate itself as the place to apply (no provider named near the phrase). English phrases,
+# plus French, German and Dutch embassy wording; Greek pages are read in their English version only.
+_EMBASSY_RX = [re.compile(p, re.I) for p in (
+    r"in person (?:at|to) the (?:consular section of the )?(?:embassy|consulate)",
+    r"by appointment (?:at|with) the (?:consular section of the )?(?:embassy|consulate)",
+    r"(?:submit|lodge|file|hand in|apply)[^.\n]{0,80}\b(?:directly )?(?:at|to|with) the (?:consular section of the )?(?:embassy|consulate)",
+    r"(?:déposer|déposez)[^.\n]{0,80}(?:à|au|auprès de)\s+l[’']?(?:ambassade|consulat)",
+    r"(?:antrag|visumantrag)[^.\n]{0,80}persönlich[^.\n]{0,60}(?:botschaft|konsulat)",
+    r"(?:aanvraag|visum)[^.\n]{0,80}(?:bij|op) de (?:ambassade|consulaat)",
+)]
+
+
+def _embassy_hit(text: str, rx: re.Pattern[str]) -> str | None:
+    """Quote of the first embassy-direct phrase with the residence country within +-300 characters and NO provider name
+    within the same window; None otherwise."""
+    for pat in _EMBASSY_RX:
+        for m in pat.finditer(text):
+            window = text[max(0, m.start() - WINDOW): m.end() + WINDOW]
+            if not rx.search(window):
+                continue
+            if any(any(True for _ in prov.finditer(window)) for prov in _PATTERNS.values()):
+                continue
+            return _quote(text, m.start(), m.end())
+    return None
+
+
+def portal_hit(entry_type: str, dest_iso2: str, official: OfficialDomains, day: date | None = None) -> ChannelHit | None:
+    """EVISA_PORTAL / ETA_PORTAL when the entry type is EVISA or ETA_REQUIRED and the destination has an application
+    portal in `visa_hints.yaml` (data, not a page read). The link is the portal itself; the quote stays empty."""
+    channel = {"EVISA": "EVISA_PORTAL", "ETA_REQUIRED": "ETA_PORTAL"}.get(entry_type)
+    portal = official.portals.get(dest_iso2.upper()) or None
+    if channel is None or not portal:
+        return None
+    return ChannelHit(channel=channel, providers=(), quote="", form_url=portal, source_url=portal, checked_on=day)
+
+
+K = ApplicationFactKind
+ALL_KINDS: tuple[ApplicationFactKind, ...] = (
+    K.CENTRE, K.BOOKING, K.LEAD_TIME, K.VISA_FEE, K.SERVICE_FEE, K.BIOMETRICS, K.WALK_IN,
+)
+_FACT_RX: dict[ApplicationFactKind, re.Pattern[str]] = {
+    ApplicationFactKind.CENTRE: re.compile(r"\b(?:visa|application) (?:centre|center)s?\b", re.I),
+    ApplicationFactKind.LEAD_TIME: re.compile(r"appointments?\b[^.\n]{0,80}\b(?:days?|weeks?)\b|\b(?:days?|weeks?)\b[^.\n]{0,60}appointments?", re.I),
+    ApplicationFactKind.VISA_FEE: re.compile(r"\bvisa fees?\b", re.I),
+    ApplicationFactKind.SERVICE_FEE: re.compile(r"\bservice (?:fees?|charges?)\b", re.I),
+    ApplicationFactKind.BIOMETRICS: re.compile(r"\bfingerprints?\b|\bbiometrics?\b|\bbiometric data\b", re.I),
+    ApplicationFactKind.WALK_IN: re.compile(r"\bwalk[- ]?ins?\b|\bwithout (?:an )?appointment\b", re.I),
+}
+_BOOKING_RE = re.compile(r"appointment|book|booking|rendez|termin|afspraak", re.I)
+FACT_SCOPE_BEFORE, FACT_SCOPE_AFTER = 600, 900
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def extract_facts(
+    text: str,
+    url: str,
+    residence_iso2: str,
+    *,
+    links: Sequence[tuple[str, str]] = (),
+    official: OfficialDomains | None = None,
+    checked_on: date,
+    origin: ChannelOrigin = ChannelOrigin.OFFICIAL_PAGE,
+    source_title: str = "Official page",
+) -> tuple[tuple[ApplicationFact, ...], tuple[ApplicationFactKind, ...]]:
+    """A15.T6. (facts, unknown kinds). Sentences of the page near the residence country name, quoted verbatim (<= 240).
+    Fee text is never parsed to money. A booking link counts only when its host is an official or authorized-provider
+    domain (`classify`). Pure: no network."""
+    rx = _name_re(residence_names(residence_iso2))
+    src = make_source(url, source_title, official) if url else None
+    kinds = list(ALL_KINDS)
+    if rx is None or not text or src is None:
+        return (), tuple(kinds)
+    m = rx.search(text)
+    found: dict[ApplicationFactKind, ApplicationFact] = {}
+    if m is not None:
+        win = text[max(0, m.start() - FACT_SCOPE_BEFORE): m.end() + FACT_SCOPE_AFTER]
+        for sent in (x.strip() for x in _SENT_SPLIT.split(win)):
+            if not sent:
+                continue
+            for kind, pat in _FACT_RX.items():
+                if kind not in found and pat.search(sent):
+                    found[kind] = ApplicationFact(
+                        kind=kind, text=sent[:QUOTE_MAX].strip(), link=None, source=src, checked_on=checked_on, origin=origin,
+                    )
+        for link_url, anchor in links:
+            if ApplicationFactKind.BOOKING in found:
+                break
+            if not _BOOKING_RE.search(anchor) and not _BOOKING_RE.search(link_url.split("://", 1)[-1].split("/", 1)[-1]):
+                continue
+            if classify(link_url, official) not in (Trust.GOVERNMENT, Trust.AUTHORIZED_PROVIDER):
+                continue
+            ln = make_link(link_url, (anchor or "Book an appointment")[:120], LinkKind.APPOINTMENT, official)
+            if ln is not None:
+                found[ApplicationFactKind.BOOKING] = ApplicationFact(
+                    kind=ApplicationFactKind.BOOKING, text=(anchor or "Booking page named on the official page")[:QUOTE_MAX],
+                    link=ln, source=src, checked_on=checked_on, origin=origin,
+                )
+    ordered = tuple(found[k] for k in kinds if k in found)
+    return ordered, tuple(k for k in kinds if k not in found)
 
 
 def extract_links(html: str, base_url: str) -> list[tuple[str, str]]:
@@ -142,11 +256,18 @@ def extract(
             if rx.search(window):
                 hits[fam] = _quote(text, m.start(), m.end())
                 break
+    emb = _embassy_hit(text, rx)
+    if emb is not None:
+        hits["EMBASSY"] = emb
     if not hits:
         return None
     fams = tuple(hits)
     form = form_link(links, dest_iso2, official) if (links and dest_iso2 and official is not None) else None
     first = next(iter(hits.values()))
+    facts: tuple[ApplicationFact, ...] = ()
+    unknown: tuple[ApplicationFactKind, ...] = ()
+    if official is not None:
+        facts, unknown = extract_facts(text, url, residence_iso2, links=links, official=official, checked_on=date.today())
     if len(fams) >= 2:
         return ChannelHit(channel="UNKNOWN", providers=fams, quote=first, form_url=form, source_url=url, candidates=fams)
-    return ChannelHit(channel=fams[0], providers=fams, quote=first, form_url=form, source_url=url)
+    return ChannelHit(channel=fams[0], providers=fams, quote=first, form_url=form, source_url=url, facts=facts, unknown_facts=unknown)

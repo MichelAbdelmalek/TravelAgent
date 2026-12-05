@@ -112,6 +112,30 @@ class VisaTemplateTest extends AbstractWebTest {
     }
 
     @Test
+    void robotsReasonShowsStartLink() throws Exception {
+        String tab = visaTab(render(fixture("plan-result-v111.json"), "10.60.0.51"));
+        assertTrue(tab.contains("The official site does not allow automated reading, so we could not check it. Open it yourself."), tab);
+        assertTrue(tab.contains("Start here:"), tab);
+        assertTrue(tab.contains("href=\"https://www.netherlandsworldwide.nl/\""), tab);
+    }
+
+    @Test
+    void factsRenderWithDateAndVerify() throws Exception {
+        String tab = visaTab(render(fixture("plan-result-v111.json"), "10.60.0.52"));
+        assertTrue(tab.contains("VFS Global application centre in Cairo"), tab);
+        assertTrue(tab.contains("official page, 5 Dec 2026, verify"), tab);
+        assertTrue(tab.contains("Not stated on the official page: lead time, biometrics"), tab);
+        assertFalse(tab.contains(">Channel<") && !tab.contains("Likely channel"), "unconfirmed channel label");
+    }
+
+    @Test
+    void noChannelShowsStartHereNotProvider() throws Exception {
+        String tab = visaTab(render(fixture("plan-result-v18.json"), "10.60.0.53"));
+        assertFalse(tab.contains("Do not book with a provider until the official page names it.") && tab.contains("VFS Global (candidate"),
+                "a provider is never named in the no-channel text");
+    }
+
+    @Test
     void richExampleShowsEveryBlock() throws Exception {
         String tab = visaTab(render(shared("plan-result.json"), "10.60.0.1"));
 

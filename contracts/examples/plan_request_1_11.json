@@ -1,0 +1,112 @@
+{
+  "contract_version": "1.0",
+  "locale": "en",
+  "trip_purpose": "TOURISM",
+  "residence": {
+    "country": "EG",
+    "status": "CITIZEN",
+    "city": "Cairo"
+  },
+  "origin": {
+    "city": "Cairo",
+    "airport_iata": "CAI"
+  },
+  "destination": {
+    "country": "GR",
+    "cities": [
+      "Rethymno"
+    ]
+  },
+  "dates": {
+    "mode": "EXACT",
+    "start_date": "2027-10-20",
+    "end_date": "2027-11-05",
+    "skip_dates": [
+      "2027-10-24",
+      "2027-10-29"
+    ]
+  },
+  "travelers": [
+    {
+      "ref": "t1",
+      "age_at_departure": 35,
+      "age_group": "ADULT",
+      "nationalities": [
+        "EG"
+      ],
+      "passport_expiry": "2030-01-01",
+      "prior_visas": []
+    },
+    {
+      "ref": "t2",
+      "age_at_departure": 33,
+      "age_group": "ADULT",
+      "nationalities": [
+        "US"
+      ],
+      "passport_expiry": "2030-01-01",
+      "prior_visas": []
+    }
+  ],
+  "budget": {
+    "amount": 3400,
+    "currency": "USD",
+    "scope": "TOTAL",
+    "covers": [
+      "FOOD",
+      "ACTIVITIES",
+      "LOCAL_TRANSPORT"
+    ]
+  },
+  "dietary": {
+    "tags": [],
+    "allergies": [],
+    "notes": ""
+  },
+  "preferences": {
+    "pace": "BALANCED",
+    "travel_styles": [
+      "CULTURE",
+      "FAMILY",
+      "FOOD"
+    ],
+    "interests": [
+      "hiking",
+      "history"
+    ],
+    "accommodation": {
+      "rooms": 1,
+      "arranged": true
+    },
+    "flights": {
+      "cabin_class": "ECONOMY",
+      "max_stops": 1,
+      "preferred_airlines": [
+        "EK",
+        "AF"
+      ],
+      "avoid_overnight": false,
+      "checked_bags": 1
+    },
+    "accessibility": {
+      "wheelchair": false,
+      "limited_walking": false,
+      "step_free_required": false,
+      "notes": ""
+    },
+    "output_language": "en",
+    "notes": ""
+  },
+  "options": {
+    "sections": [
+      "VISA",
+      "FLIGHTS",
+      "HOTELS",
+      "ITINERARY",
+      "DINING",
+      "BUDGET",
+      "ESSENTIALS",
+      "CHECKLIST"
+    ]
+  }
+}

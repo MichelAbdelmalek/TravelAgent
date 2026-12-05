@@ -73,7 +73,7 @@ def test_official_text_rule_found(settings, state):
 def test_queries_contain_only_country_names(settings, state):
     web = FakeWeb([], {})
     run(web, settings, state)
-    assert web.queries and all(q == "Netherlands visa Egypt citizens" for q, _ in web.queries)
+    assert web.queries and all(q in ("Netherlands visa Egypt citizens", "Schengen visa list Egypt") for q, _ in web.queries)
 
 
 def test_non_government_and_http_results_never_fetched(settings, state):
@@ -101,7 +101,7 @@ def test_deadline_gives_timeout(settings, state):
 def test_max_pairs_and_skipped(settings, state):
     web = FakeWeb([], {})
     res = run(web, settings, state, pairs=(("EG", "NL"), ("LB", "NL"), ("JO", "NL"), ("SY", "NL")), entry_research_max_pairs=1)
-    assert [o.outcome for o in res.outcomes] == [O.NOT_FOUND, O.SKIPPED, O.SKIPPED]  # contract caps outcomes at 3
+    assert [o.outcome for o in res.outcomes] == [O.NOT_FOUND, O.SKIPPED, O.SKIPPED, O.SKIPPED]  # 4 pairs reported
 
 
 def test_disabled_does_nothing(settings, state):
@@ -210,7 +210,7 @@ def test_sites_by_role_de_unchanged():
 
 def test_search_queries_eg_nl_first_site():
     qs = er.search_queries("EG", "NL", OFF)
-    assert qs[0][1] == "netherlandsworldwide.nl" and len(qs) == 3 and qs[-1][1] == er.EC_HOST
+    assert qs[0][1] == "netherlandsworldwide.nl" and len(qs) == 2 and qs[-1][1] == er.EC_HOST  # A15: first official site + EC list
 
 
 def test_visa_search_sites_nl_portal_first():
@@ -234,7 +234,7 @@ def test_reason_no_results(settings, state):
 
 def test_reason_fetch_failed(settings, state):
     res = run(FakeWeb([hit()], {PAGE: HTML}, robots="User-agent: *\nDisallow: /\n"), settings, state)
-    assert res.outcomes[0].outcome is O.NOT_FOUND and res.outcomes[0].reason is ER.FETCH_FAILED
+    assert res.outcomes[0].outcome is O.NOT_FOUND and res.outcomes[0].reason is ER.ROBOTS_DISALLOWED  # A15: specific reason
 
 
 def test_reason_no_match(settings, state):

@@ -67,6 +67,7 @@ class Residence(_Req):
     status: ResidenceStatus
     permit_type: SafeText | None = None
     permit_expiry: date | None = None
+    city: SafeCity | None = None  # contract 1.11, optional: city of residence (free text, <= 80, never logged)
 
 
 class Origin(_Req):

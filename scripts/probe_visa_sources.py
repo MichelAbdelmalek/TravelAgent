@@ -37,6 +37,7 @@ from app.services.visa_kb import (
     KB_FILES,
     VisaKbError,
     effective_state,
+    kb_rule_problems,
     load_kb,
 )
 from app.tools.visa_extract import SourceProfile, block_hash, extract_items, scan_html
@@ -84,6 +85,12 @@ def check_kb() -> int:
             if trust not in (Trust.GOVERNMENT, Trust.AUTHORIZED_PROVIDER) or not url.startswith("https://"):
                 bad += 1
                 print(f"FAIL url not official: {fname} {urlsplit(url).hostname} ({trust.value})")
+    rule_fails, rule_warns = kb_rule_problems(kb.entries)
+    for msg in rule_fails:
+        print(f"FAIL rule: {msg}")
+    if rule_warns:
+        print(f"WARN {len(rule_warns)} legacy agent_curation row(s) without a verbatim quote (first: {rule_warns[0]})")
+    bad += len(rule_fails)
     eff = [effective_state(e) for e in kb.entries]
     drafts = sum(x.draft for x in eff)
     print(f"entries={len(kb.entries)} drafts={drafts} dated={len(kb.entries) - drafts} urls={n_urls} version={kb.version}")

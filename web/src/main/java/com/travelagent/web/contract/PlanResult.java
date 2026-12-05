@@ -106,7 +106,15 @@ public record PlanResult(
 
     public record EntryResearchInfo(String nationality, String destination, String outcome,
             // ---- 1.8 ----
-            String reason) {
+            String reason,
+            // ---- 1.11 ----
+            String checkedOn,
+            Source source,
+            Link startLink) {
+    }
+
+    /** Contract 1.11: one sourced fact about where and how to apply. Text only, never a number. */
+    public record ApplicationFact(String kind, String text, Link link, Source source, String checkedOn, String origin) {
     }
 
     /** Server-side place check. {@code status} is VERIFIED, NOT_FOUND, UNCHECKED or DISTRICT (1.7). */
@@ -221,9 +229,14 @@ public record PlanResult(
             // ---- 1.5 ----
             String channelOrigin,
             String channelQuote,
-            String channelCheckedOn) {
+            String channelCheckedOn,
+            // ---- 1.11 ----
+            List<ApplicationFact> facts,
+            List<String> unknownFacts) {
         public VisaApplication {
             candidates = nz(candidates);
+            facts = nz(facts);
+            unknownFacts = nz(unknownFacts);
         }
     }
 

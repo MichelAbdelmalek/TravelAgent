@@ -68,7 +68,7 @@ def no_live_research(monkeypatch, request):
     from app.tools import entry_research as er
 
     if request.module.__name__.rsplit(".", 1)[-1] in {"test_place_verify", "test_restaurant_research", "test_entry_research", "test_visa_draft_confirm",
-                                                              "test_place_verify_a10", "test_veg_candidates"}:
+                                                              "test_place_verify_a10", "test_veg_candidates", "test_visa_c9_snapshots", "test_entry_research_c9"}:
         return  # these modules test the real implementations with fake web objects
 
     async def _no_places(self, queries, other_cities=None):  # noqa: ARG001

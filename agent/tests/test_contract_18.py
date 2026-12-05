@@ -35,7 +35,7 @@ def test_older_examples_still_parse():
         r = PlanResult.model_validate(load_example(name))
         assert all(o.figure_low is None for o in r.flights.options)
         assert all(e.reason is None for e in (r.visa.entry_research or []))
-    assert PlanResult.model_fields["contract_version"].default == "1.10"
+    assert PlanResult.model_fields["contract_version"].default == "1.11"
 
 
 def test_new_fields_absent_from_llm_tool_schemas():

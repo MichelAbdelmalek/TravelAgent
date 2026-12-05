@@ -2,6 +2,7 @@ package com.travelagent.web.contract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,6 +50,28 @@ class ContractExamplesTest {
         check(dir.resolve("plan_result_1_8.json"), PlanResult.class);
         check(dir.resolve("plan_request_1_9.json"), PlanRequest.class);
         check(dir.resolve("plan_result_1_9.json"), PlanResult.class);
+    }
+
+    @Test
+    void contractOneElevenExamplesDeserializeStrictly() throws IOException {
+        Path req = Path.of("..", "contracts", "examples", "plan_request_1_11.json");
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_11.json");
+        assumeTrue(Files.isRegularFile(req) && Files.isRegularFile(res), "contracts/examples not available");
+        PlanRequest r = strict.readValue(req.toFile(), PlanRequest.class);
+        assertEquals("Cairo", r.residence().city());
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.11", p.contractVersion());
+        assertEquals(2, p.visa().application().facts().size());
+        assertEquals("SERVICE_FEE", p.visa().application().facts().get(1).kind());
+        assertEquals(java.util.List.of("LEAD_TIME", "BIOMETRICS"), p.visa().application().unknownFacts());
+        assertEquals("ROBOTS_DISALLOWED", p.visa().entryResearch().get(0).reason());
+        assertEquals("https://www.netherlandsworldwide.nl/", p.visa().entryResearch().get(0).startLink().url());
+        check(req, PlanRequest.class);
+        check(res, PlanResult.class);
+        // a 1.10 payload (no 1.11 fields) still reads under the strict mapper
+        PlanResult old = strict.readValue(Path.of("..", "contracts", "examples", "plan_result_1_10.json").toFile(), PlanResult.class);
+        assertEquals("1.10", old.contractVersion());
+        assertTrue(old.visa().application().facts().isEmpty());
     }
 
     @Test

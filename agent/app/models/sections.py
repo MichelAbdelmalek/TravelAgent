@@ -277,6 +277,13 @@ class EntryResearchReason(StrEnum):
     NO_MATCH = "NO_MATCH"
     LLM_FAILED = "LLM_FAILED"
     CACHED = "CACHED"
+    # contract 1.11 (A15)
+    ROBOTS_DISALLOWED = "ROBOTS_DISALLOWED"
+    SOURCE_PAUSED = "SOURCE_PAUSED"
+    BLOCKED = "BLOCKED"
+    TIMEOUT = "TIMEOUT"
+    NO_OFFICIAL_SITE = "NO_OFFICIAL_SITE"
+    CONFIRMED_CURATED = "CONFIRMED_CURATED"
 
 
 class EntryResearchInfo(_Lenient):
@@ -286,6 +293,10 @@ class EntryResearchInfo(_Lenient):
     destination: str = Field(pattern=r"^[A-Z]{2}$")
     outcome: EntryResearchOutcome
     reason: EntryResearchReason | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.8
+    # contract 1.11 (A15, server-set)
+    checked_on: dt.date | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    source: Source | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    start_link: Link | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class ProvenanceSummary(_Lenient):
@@ -399,6 +410,29 @@ class VisaCenter(_Lenient):
     link: Link | None = None
 
 
+class ApplicationFactKind(StrEnum):
+    """Contract 1.11. What an application fact says (server-set, quoted from an official page or a curated row)."""
+
+    CENTRE = "CENTRE"
+    BOOKING = "BOOKING"
+    LEAD_TIME = "LEAD_TIME"
+    VISA_FEE = "VISA_FEE"
+    SERVICE_FEE = "SERVICE_FEE"
+    BIOMETRICS = "BIOMETRICS"
+    WALK_IN = "WALK_IN"
+
+
+class ApplicationFact(_Lenient):
+    """Contract 1.11. One sourced fact about where and how to apply. Text only, never parsed to money."""
+
+    kind: ApplicationFactKind
+    text: str = Field(max_length=240)
+    link: Link | None = None
+    source: Source
+    checked_on: dt.date
+    origin: ChannelOrigin
+
+
 class VisaApplication(_Lenient):
     channel: Channel = Channel.UNKNOWN
     provider_name: Short | None = None
@@ -416,6 +450,13 @@ class VisaApplication(_Lenient):
     channel_origin: ChannelOrigin | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     channel_quote: str | None = Field(default=None, max_length=240, json_schema_extra=SERVER_ONLY)
     channel_checked_on: dt.date | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # contract 1.11 (server-set)
+    facts: Annotated[list[ApplicationFact], BeforeValidator(_cap(8))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    unknown_facts: Annotated[list[ApplicationFactKind], BeforeValidator(_cap(7))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 class VisaStep(_Lenient):
@@ -556,7 +597,7 @@ class VisaSection(_Lenient):
     kb_version: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     # contract 1.4 (server-set)
     provenance_summary: ProvenanceSummary | None = Field(default=None, json_schema_extra=SERVER_ONLY)
-    entry_research: Annotated[list[EntryResearchInfo], BeforeValidator(_cap(3))] | None = Field(
+    entry_research: Annotated[list[EntryResearchInfo], BeforeValidator(_cap(6))] | None = Field(
         default=None, json_schema_extra=SERVER_ONLY
     )
 

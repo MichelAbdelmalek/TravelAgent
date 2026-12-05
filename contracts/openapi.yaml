@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.10"
+  version: "1.11"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -258,6 +258,7 @@ components:
             status: { $ref: "#/components/schemas/ResidenceStatus" }
             permit_type: { type: string, nullable: true, maxLength: 300 }
             permit_expiry: { type: string, format: date, nullable: true }
+            city: { type: string, nullable: true, maxLength: 80, description: "1.11, optional. City of residence, free text, never logged." }
         origin:
           type: object
           additionalProperties: false
@@ -526,6 +527,20 @@ components:
         channel_origin: { allOf: [{ $ref: "#/components/schemas/ChannelOrigin" }], nullable: true, description: "1.5, server-only." }
         channel_quote: { type: string, maxLength: 240, nullable: true, description: "1.5, server-only. Verbatim text from the official page that named the channel." }
         channel_checked_on: { type: string, format: date, nullable: true, description: "1.5, server-only." }
+        facts: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/ApplicationFact" }, description: "1.11, server-only. Sourced application facts (text only)." }
+        unknown_facts: { type: array, maxItems: 7, items: { $ref: "#/components/schemas/ApplicationFactKind" }, description: "1.11, server-only. Fact kinds the official page did not state." }
+    ApplicationFactKind: { type: string, enum: [CENTRE, BOOKING, LEAD_TIME, VISA_FEE, SERVICE_FEE, BIOMETRICS, WALK_IN], description: "1.11." }
+    ApplicationFact:
+      type: object
+      required: [kind, text, source, checked_on, origin]
+      description: "1.11, server-only. Verbatim official text or a curated row; never parsed to money."
+      properties:
+        kind: { $ref: "#/components/schemas/ApplicationFactKind" }
+        text: { type: string, maxLength: 240 }
+        link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        source: { $ref: "#/components/schemas/Source" }
+        checked_on: { type: string, format: date }
+        origin: { $ref: "#/components/schemas/ChannelOrigin" }
     VisaStep:
       type: object
       properties:
@@ -647,7 +662,7 @@ components:
         content_origin: { $ref: "#/components/schemas/ContentOrigin" }
         kb_version: { type: string, nullable: true }
         provenance_summary: { allOf: [{ $ref: "#/components/schemas/ProvenanceSummary" }], nullable: true, description: "1.4, server-built counts per provenance level." }
-        entry_research: { type: array, maxItems: 3, nullable: true, items: { $ref: "#/components/schemas/EntryResearchInfo" }, description: "1.4, outcome of the entry-type research per pair (ISO2 only)." }
+        entry_research: { type: array, maxItems: 6, nullable: true, items: { $ref: "#/components/schemas/EntryResearchInfo" }, description: "1.4, outcome of the entry-type research per pair (ISO2 only)." }
     ProvenanceSummary:
       type: object
       properties:
@@ -663,7 +678,11 @@ components:
         nationality: { type: string, pattern: "^[A-Z]{2}$" }
         destination: { type: string, pattern: "^[A-Z]{2}$" }
         outcome: { type: string, enum: [FOUND_OFFICIAL, FOUND_SECONDARY, NOT_FOUND, SKIPPED, TIMEOUT], description: "FOUND_SECONDARY is reserved and not produced." }
-        reason: { type: string, enum: [NO_RESULTS, FETCH_FAILED, NO_MATCH, LLM_FAILED, CACHED], nullable: true, description: "1.8, server-only. Why the automatic check ended as it did." }
+        reason: { type: string, enum: [NO_RESULTS, FETCH_FAILED, NO_MATCH, LLM_FAILED, CACHED, ROBOTS_DISALLOWED, SOURCE_PAUSED, BLOCKED, TIMEOUT, NO_OFFICIAL_SITE, CONFIRMED_CURATED], nullable: true, description: "1.8, server-only. Why the automatic check ended as it did (1.11 adds the last six)." }
+        checked_on: { type: string, format: date, nullable: true, description: "1.11, server-only." }
+        source: { allOf: [{ $ref: "#/components/schemas/Source" }], nullable: true, description: "1.11, server-only. The page read." }
+        start_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true, description: "1.11, server-only. Official starting point when the check failed." }
+
     PlaceVerification:
       type: object
       description: "1.4, server-only. Result of the place check against OpenStreetMap and the place's own website. Never set by the LLM."
@@ -1182,7 +1201,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.10", description: "1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
+        contract_version: { type: string, example: "1.11", description: "1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }

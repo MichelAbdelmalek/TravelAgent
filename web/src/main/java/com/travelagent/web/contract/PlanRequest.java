@@ -22,7 +22,7 @@ public record PlanRequest(
         Preferences preferences,
         Options options) {
 
-    public record Residence(String country, String status, String permitType, String permitExpiry) {
+    public record Residence(String country, String status, String permitType, String permitExpiry, String city) {
     }
 
     public record Origin(String city, String airportIata) {

@@ -24,6 +24,8 @@ from app.models.brief import TripBrief
 from app.models.common import Confidence, ContentOrigin, Link, LinkKind, Severity, Source, Trust, Warning_
 from app.models.request import PlanRequest
 from app.models.sections import (
+    ApplicationFact,
+    ApplicationFactKind,
     Channel,
     ChannelOrigin,
     EntryDataInfo,
@@ -34,6 +36,7 @@ from app.models.sections import (
 from app.orchestration import fallbacks
 from app.services import channel_extract
 from app.services import visa_checklist as vc
+from app.services import visa_requirements as vr
 from app.services.cache import ResultCache
 from app.services.link_policy import (
     OfficialDomains,
@@ -55,8 +58,13 @@ from app.services.visa_centres import (
     resolve_centre,
     scoped_to_pair,
 )
-from app.services.visa_kb import VisaKb, effective_state, get_kb
-from app.services.visa_requirements import TravellerClassification, TravellerInput, classify_party
+from app.services.visa_kb import PERSON, VisaKb, effective_state, get_kb
+from app.services.visa_requirements import (
+    TravellerClassification,
+    TravellerInput,
+    classify_party,
+    curated_entries,
+)
 from app.services.visa_scope import Scope, filter_by_scope, scope_of
 from app.services.visa_titles import clean_source_title, provider_name
 from app.tools import entry_research as er_mod
@@ -82,7 +90,7 @@ _PROVIDER_SITES = ("vfsglobal.com", "tlscontact.com", "blsinternational.com")
 _AUTO: Any = object()
 _CHANNEL = {
     "VFS_GLOBAL": Channel.VFS_GLOBAL, "TLSCONTACT": Channel.TLSCONTACT, "BLS_INTERNATIONAL": Channel.BLS_INTERNATIONAL,
-    "EMBASSY": Channel.EMBASSY, "EVISA_PORTAL": Channel.EVISA_PORTAL,
+    "EMBASSY": Channel.EMBASSY, "EVISA_PORTAL": Channel.EVISA_PORTAL, "ETA_PORTAL": Channel.ETA_PORTAL,
 }
 _DATASET_LABEL = "Passport Index dataset (MIT)"
 
@@ -252,7 +260,7 @@ def channel_hit_from_research(
 
 
 CHANNEL_NS = "VISA_CHANNEL"
-CHANNEL_VERSION = "cv-1"
+CHANNEL_VERSION = "cv-2"
 
 
 class CachedChannel(BaseModel):
@@ -265,18 +273,22 @@ class CachedChannel(BaseModel):
     form_url: str | None = None
     source_url: str
     checked_on: date
+    facts: list[ApplicationFact] = []
+    unknown_facts: list[ApplicationFactKind] = []
 
     def to_hit(self) -> channel_extract.ChannelHit:
         return channel_extract.ChannelHit(
             channel=self.channel, providers=tuple(self.providers), quote=self.quote, form_url=self.form_url,
-            source_url=self.source_url, checked_on=self.checked_on,
+            source_url=self.source_url, checked_on=self.checked_on, facts=tuple(self.facts),
+            unknown_facts=tuple(self.unknown_facts),
         )
 
     @classmethod
     def from_hit(cls, hit: channel_extract.ChannelHit, day: date) -> CachedChannel:
         return cls(
             channel=hit.channel, providers=list(hit.providers), quote=hit.quote[:240], form_url=hit.form_url,
-            source_url=hit.source_url, checked_on=hit.checked_on or day,
+            source_url=hit.source_url, checked_on=hit.checked_on or day, facts=list(hit.facts),
+            unknown_facts=list(hit.unknown_facts),
         )
 
 
@@ -351,35 +363,76 @@ async def _channel_lookup(
             continue
         cands.append((0 if sc is Scope.MATCH else 1, url, title))
     if not cands:
+        # A15.T5: one targeted search for the embassy page of the destination that covers this residence country
+        for url, title in await _embassy_search(web, req, official, seen):
+            sc = scope_of(url, title, dest, res, official=official)
+            if sc is not Scope.OTHER_COUNTRY and provider_family(url) is None:
+                cands.append((0 if sc is Scope.MATCH else 1, url, title))
+    if not cands:
         _log_channel("NONE", 0, "none", None)
         return None
     cands.sort(key=lambda c: c[0])  # stable: MATCH first, then GENERIC, original order inside each group
-    url = cands[0][1]
-    host = host_of(url)
-    fetcher = VisaFetcher(
-        web, FetchPolicy(mode="allowlist", extra_domains=frozenset({host})), er_mod.shared_visa_state(),
-        timeout_s=settings.visa_channel_fetch_timeout_s,
-    )
-    out = await fetcher.fetch(url, settings.visa_channel_fetch_timeout_s, max_bytes=er_mod.MAX_PAGE_BYTES)
-    if out.kind != "ok" or out.resp is None:
-        logger.info("visa_channel_fetch outcome=%s", out.kind)
-        _log_channel("FETCH", 1, out.kind, None)
-        return None
-    final = normalize_url(out.resp.url) or url
-    if classify(final, official) is not Trust.GOVERNMENT:
-        logger.info("visa_channel_fetch outcome=redirect_off_government")
-        _log_channel("FETCH", 1, "redirect", None)
-        return None
-    raw = _decode(out.resp)
-    text = raw if out.resp.content_type == "text/plain" else await asyncio.to_thread(extract_text, raw, final)
-    links = [] if out.resp.content_type == "text/plain" else channel_extract.extract_links(raw, final)
-    page_hit = channel_extract.extract(text, final, res, links=links, dest_iso2=dest, official=official) if text else None
-    if page_hit is None:
-        _log_channel("FETCH", 1, "ok", None)
-        return None
-    fetched = remember(page_hit)
-    _log_channel("FETCH", 1, "ok", fetched)
-    return fetched
+    tried_hosts: set[str] = set()
+    fetched_count = 0
+    for _, url, _title in cands:
+        host = host_of(url)
+        if host in tried_hosts:  # no second try on the same host
+            continue
+        if fetched_count >= 2:
+            break
+        tried_hosts.add(host)
+        fetched_count += 1
+        fetcher = VisaFetcher(
+            web, FetchPolicy(mode="allowlist", extra_domains=frozenset({host})), er_mod.shared_visa_state(),
+            timeout_s=settings.visa_channel_fetch_timeout_s,
+        )
+        out = await fetcher.fetch(url, settings.visa_channel_fetch_timeout_s, max_bytes=er_mod.MAX_PAGE_BYTES)
+        if out.kind != "ok" or out.resp is None:
+            logger.info("visa_channel_fetch outcome=%s", out.kind)
+            _log_channel("FETCH", fetched_count, out.kind, None)
+            if out.kind in ("robots_disallow", "breaker_open", "challenge"):
+                continue  # A15.T5: one more candidate, on a different host only
+            return None
+        final = normalize_url(out.resp.url) or url
+        if classify(final, official) is not Trust.GOVERNMENT:
+            logger.info("visa_channel_fetch outcome=redirect_off_government")
+            _log_channel("FETCH", fetched_count, "redirect", None)
+            return None
+        raw = _decode(out.resp)
+        text = raw if out.resp.content_type == "text/plain" else await asyncio.to_thread(extract_text, raw, final)
+        links = [] if out.resp.content_type == "text/plain" else channel_extract.extract_links(raw, final)
+        page_hit = channel_extract.extract(text, final, res, links=links, dest_iso2=dest, official=official) if text else None
+        if page_hit is None:
+            _log_channel("FETCH", fetched_count, "ok", None)
+            return None
+        fetched = remember(page_hit)
+        _log_channel("FETCH", fetched_count, "ok", fetched)
+        return fetched
+    return None
+
+
+async def _embassy_search(
+    web: WebToolkit, req: PlanRequest, official: OfficialDomains, seen: set[str]
+) -> list[tuple[str, str]]:
+    """A15.T5. One search `"{dest} embassy {res} visa"` on the destination's government sites. Country names only."""
+    dest = req.destination.country.upper()
+    dname = fallbacks.country_name(dest)
+    rname = fallbacks.country_name(req.residence.country)
+    sites = official_sites_by_role(dest, official)[:1]
+    if not dname or not rname or not sites:
+        return []
+    try:
+        results = await web.search_results(f"{dname} embassy {rname} visa", site=sites[0], max_results=5)
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[tuple[str, str]] = []
+    for item in results or []:
+        norm = normalize_url(item.get("url"))
+        if norm is None or norm in seen or not norm.startswith("https://") or classify(norm, official) is not Trust.GOVERNMENT:
+            continue
+        if any(host_matches(host_of(norm), d) for d in official.by_country.get(dest, frozenset())):
+            out.append((norm, str(item.get("title") or "")[:150]))
+    return out
 
 
 def known_channel(
@@ -425,12 +478,35 @@ def _apply_official_page(
         links["form"] = form
         links["centre"] = form
         links["check"] = links.get("check") or form
-    if centre.origin == "OFFICIAL_PAGE" and hit.channel in PROVIDER_NAMES:
+    if centre.origin == "OFFICIAL_PAGE" and (hit.channel in PROVIDER_NAMES or hit.channel == "EMBASSY"):
         app.channel = _CHANNEL.get(hit.channel, Channel.UNKNOWN)
-        app.provider_name = PROVIDER_NAMES[hit.channel][0]
+        app.provider_name = PROVIDER_NAMES[hit.channel][0] if hit.channel in PROVIDER_NAMES else None
         app.channel_origin = ChannelOrigin.OFFICIAL_PAGE
         app.channel_quote = hit.quote[:240]
         app.channel_checked_on = hit.checked_on or day
+
+
+def _fill_facts(app: VisaApplication, centre: CentreResolution, hit: channel_extract.ChannelHit | None, official: OfficialDomains) -> None:
+    """A15.T6. Application facts from the curated row (own source and date each) or from the official page that named
+    the channel (same page, verbatim). Kinds with nothing found go to `unknown_facts`, only when some official source
+    was read at all. Every Link and Source here is registered in the trace by `_register`."""
+    facts: list[ApplicationFact] = []
+    if centre.origin == "CURATED" and centre.curated_facts:
+        for kind, text, url in centre.curated_facts:
+            src = make_source(url, "Official page", official)
+            if src is None or centre.checked_on is None:
+                continue
+            facts.append(ApplicationFact(
+                kind=ApplicationFactKind(kind), text=text, source=src, checked_on=centre.checked_on, origin=ChannelOrigin.CURATED,
+            ))
+    elif centre.origin == "OFFICIAL_PAGE" and hit is not None and hit.facts:
+        facts = list(hit.facts)
+    if facts:
+        have = {f.kind for f in facts}
+        app.facts = facts[:8]
+        app.unknown_facts = [k for k in channel_extract.ALL_KINDS if k not in have][:7]
+    elif centre.origin == "OFFICIAL_PAGE" and hit is not None:
+        app.unknown_facts = list(channel_extract.ALL_KINDS)
 
 
 def _entry_data(classes: dict[str, TravellerClassification], index: PassportIndex | None, official: OfficialDomains) -> EntryDataInfo | None:
@@ -545,6 +621,14 @@ def build_kb_section(
     app, step_links = _centre_view(centre, req, official, [str(u) for u in (centre_entry.data.get("provider_urls") or [])] if centre_entry else [])
     if hit is not None and centre.origin != "CURATED" and not centre.channel_confirmed:
         _apply_official_page(app, step_links, hit, centre, official, day)
+    _fill_facts(app, centre, hit, official)
+    if app.channel is Channel.UNKNOWN and centre.origin != "CURATED" and classes:
+        types = {c.entry_type.value for c in classes.values()}
+        ph = channel_extract.portal_hit(next(iter(types)), dest, official, day) if len(types) == 1 else None
+        if ph is not None:  # A15.T5: the entry type needs an online authorisation; the portal comes from reviewed data
+            app.channel = _CHANNEL[ph.channel]
+            app.channel_origin = ChannelOrigin.CURATED
+            app.official_info_link = app.official_info_link or make_link(ph.form_url or "", "Official portal", LinkKind.OFFICIAL, official)
     trip = vc.trip_facts(req, brief, day)
     out = vc.build_checklist(
         trip, classes, kb=kb_, research=research, step_links=step_links, checker_link=passport_index_checker_link(official),
@@ -621,22 +705,57 @@ def unknown_pairs(req: PlanRequest, kb: VisaKb | None, idx: PassportIndex | None
     return pairs
 
 
+def pairs_to_check(
+    req: PlanRequest, kb: VisaKb | None, idx: PassportIndex | None, settings: Settings, day: date
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """A15.2.1. (to_research, confirmed). Every distinct (nationality, destination) pair of every traveller is
+    researched, except the own country and a fresh curated row confirmed by a person (`checked_by: person`), which is
+    returned in `confirmed`. Order: UNKNOWN pairs first, then draft or stale curated pairs, then the rest."""
+    dest = req.destination.country.upper()
+    unknown = unknown_pairs(req, kb, idx, settings, day)
+    curated = curated_entries(kb, dest)
+    stale_days = int(settings.visa_kb_stale_days)
+    draft: list[tuple[str, str]] = []
+    rest: list[tuple[str, str]] = []
+    confirmed: list[tuple[str, str]] = []
+    seen = set(unknown)
+    for t in req.travelers:
+        for nat in t.nationalities:
+            pair = (nat.upper(), dest)
+            if pair[0] == dest or pair in seen:
+                continue
+            seen.add(pair)
+            entries = curated.get(pair[0], [])
+            best = vr._best_curated(entries, day, stale_days) if entries else None
+            if best is None:
+                rest.append(pair)
+                continue
+            eff = effective_state(best, today=day, stale_days=stale_days)
+            if eff.draft or eff.stale:
+                draft.append(pair)
+            elif best.checked_by == PERSON:
+                confirmed.append(pair)
+            else:
+                rest.append(pair)
+    return [*unknown, *draft, *rest], confirmed
+
+
 async def research_entry_types(
     web: WebToolkit, req: PlanRequest, official: OfficialDomains, kb: VisaKb | None, idx: PassportIndex | None,
     settings: Settings, trace: RunTrace, *, llm: EntryLlm | None = None, today: date | None = None,
     cache: ResultCache | None = None,
 ) -> EntryResearchResult | None:
-    """Entry-type research for the UNKNOWN pairs. Never raises; None when disabled or nothing to research."""
+    """Entry-type research for every checked pair (A15). Never raises; None when disabled or nothing to research."""
     if not settings.entry_research_enabled or settings.entry_research_max_pairs <= 0:
         return None
     try:
         day = today or date.today()
-        pairs = unknown_pairs(req, kb, idx, settings, day)
-        if not pairs:
+        pairs, confirmed = pairs_to_check(req, kb, idx, settings, day)
+        if not pairs and not confirmed:
             return None
         return await research_entries(
             pairs, web=web, settings=settings, official=official, residence=req.residence.country, llm=llm, trace=trace,
-            cache=cache, today=day,
+            cache=cache, today=day, confirmed=confirmed,
         )
     except Exception as exc:  # noqa: BLE001 - research is best effort
         logger.info("entry research unavailable reason=%s", type(exc).__name__)

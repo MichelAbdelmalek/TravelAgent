@@ -31,6 +31,18 @@ class MarkdownExporterTest {
     }
 
     @Test
+    void entryCheckTableHasReasonAndSource() throws IOException {
+        String md = exporter.export(load("plan-result-v111.json"), Map.of());
+        assertTrue(md.contains("### Entry check"), md);
+        assertTrue(md.contains("| Passport | Result | Reason | Checked | Source |"));
+        assertTrue(md.contains("Robots disallowed"), "reason column");
+        assertTrue(md.contains("Start here:"), "start link");
+        assertTrue(md.contains("### Where and how to apply"));
+        assertTrue(md.contains("Service fee: A VFS service fee applies"), md);
+        assertTrue(md.contains("Not stated on the official page: lead time, biometrics"), md);
+    }
+
+    @Test
     void eventItemAndAutomaticCheckAreExported() throws IOException {
         String md = exporter.export(load("plan-result-v18.json"), Map.of());
         assertTrue(md.contains("_Automatic check: page did not state the rule_"), md);

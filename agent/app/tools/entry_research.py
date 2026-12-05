@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import date
 from typing import Any
 
@@ -40,6 +40,7 @@ from app.services.link_policy import (
 from app.services.passport_index import EntryType, EntryValue
 from app.services.politeness import HostState
 from app.services.visa_scope import Scope, scope_of
+from app.services.visa_start import start_link
 from app.tools import entry_parse as ep
 from app.tools.visa_research import VisaFetcher, _decode, shared_visa_state
 from app.tools.web import FetchPolicy, WebToolkit, extract_text, wrap_untrusted
@@ -48,7 +49,18 @@ logger = logging.getLogger(__name__)
 
 CACHE_NS = "ENTRY_RESEARCH"
 CACHE_VERSION = "er-1"
-MAX_PAGES_PER_PAIR = 2
+MAX_CANDIDATES_PER_PAIR = 6  # search results kept per pair; at most `entry_research_max_fetches_per_pair` are fetched
+RETRY_GAP_S = 1.5
+RETRY_MIN_LEFT_S = 8.0
+RETRY_STATUSES = frozenset({502, 504})  # never 503: it trips the breaker (VisaFetcher._challenged)
+MAX_OUTCOME_ROWS = 6
+_REFUSED = frozenset({"robots_disallow", "breaker_open", "challenge"})  # policy: final for the job, no retry
+_REASON_BY_KIND = {
+    "robots_disallow": EntryResearchReason.ROBOTS_DISALLOWED,
+    "breaker_open": EntryResearchReason.SOURCE_PAUSED,
+    "challenge": EntryResearchReason.BLOCKED,
+    "deadline": EntryResearchReason.TIMEOUT,
+}
 MAX_PAGE_BYTES = 1_500_000
 EC_HOST = "home-affairs.ec.europa.eu"
 MAX_LLM_PAIRS = 2
@@ -101,15 +113,20 @@ def pair_key(nat: str, dest: str) -> str:
 
 
 def search_queries(nat: str, dest: str, official: OfficialDomains) -> list[tuple[str, str]]:
-    """[(query, site)] built from country names only: destination official domains (max 2) plus the EC site for Schengen."""
+    """[(query, site)] built from country names only (A15): the destination's first official site (the application
+    portal first), then for Schengen members the European Commission list, otherwise the second official site."""
     nname, dname = ep.country_name(nat), ep.country_name(dest)
     if not nname or not dname:
         return []
     q = f"{dname} visa {nname} citizens"
-    sites = official_sites_by_role(dest, official)[:2]  # A10.1: the application portal first
-    if dest.upper() in official.schengen_members and EC_HOST not in sites:
-        sites.append(EC_HOST)
-    return [(q, s) for s in sites]
+    sites = official_sites_by_role(dest, official)[:2]
+    out: list[tuple[str, str]] = [(q, sites[0])] if sites else []
+    if dest.upper() in official.schengen_members:
+        if EC_HOST not in sites[:1]:
+            out.append((f"Schengen visa list {nname}", EC_HOST))
+    elif len(sites) > 1:
+        out.append((q, sites[1]))
+    return out
 
 
 def pairs_needing_research(
@@ -135,6 +152,11 @@ class _Run:
         self.today = today
         self.searches = 0
         self.fetches = 0
+        self.p_searches = 0  # per-pair counters (A15), reset by `pair`
+        self.p_fetches = 0
+        self.fails: list[tuple[str, str, int | None]] = []  # (host, kind, status) of the current pair
+        self.all_fails: list[str] = []
+        self.sources: dict[str, Any] = {}
         self.llm_pairs = 0
         self.llm_calls = 0
         self.kept = 0
@@ -145,9 +167,11 @@ class _Run:
         kept: list[tuple[str, str]] = []
         seen: set[str] = set()
         for query, site in search_queries(nat, dest, self.official):
-            if self.searches >= self.settings.entry_research_max_searches:
+            if (self.searches >= self.settings.entry_research_max_searches
+                    or self.p_searches >= self.settings.entry_research_max_searches_per_pair):
                 break
             self.searches += 1
+            self.p_searches += 1
             found = await self.web.search_results(query, site=site, max_results=5)
             for item in found or []:
                 url = normalize_url(str(item.get("url", "")))
@@ -163,14 +187,24 @@ class _Run:
         self.kept += len(kept)
         return kept
 
-    async def page_text(self, fetcher: VisaFetcher, url: str, time_left: float) -> tuple[str, str] | None:
-        """(text, final URL). The page is also kept (bounded) with its links for the channel extractor."""
-        if self.fetches >= self.settings.entry_research_max_fetches:
+    async def page_text(self, fetcher: VisaFetcher, url: str, time_left: float, deadline: float = 0.0) -> tuple[str, str] | None:
+        """(text, final URL). The page is also kept (bounded) with its links for the channel extractor (A7.6)."""
+        if (self.fetches >= self.settings.entry_research_max_fetches
+                or self.p_fetches >= self.settings.entry_research_max_fetches_per_pair):
             return None
         self.fetches += 1
+        self.p_fetches += 1
         out = await fetcher.fetch(url, time_left, max_bytes=MAX_PAGE_BYTES)
         self.fetch_outcomes[out.kind] = self.fetch_outcomes.get(out.kind, 0) + 1
+        # A15.2.5: one retry, only for HTTP 502/504 (they do not open the breaker), only with time left. Never for
+        # robots, challenge or an open breaker: those are policy and final for the job.
+        if (out.kind == "http_error" and out.status in RETRY_STATUSES and deadline
+                and deadline - time.monotonic() >= RETRY_MIN_LEFT_S):
+            await asyncio.sleep(RETRY_GAP_S)
+            out = await fetcher.fetch(url, max(1.0, deadline - time.monotonic()), max_bytes=MAX_PAGE_BYTES)
+            self.fetch_outcomes["retry_" + out.kind] = self.fetch_outcomes.get("retry_" + out.kind, 0) + 1
         if out.kind != "ok" or out.resp is None:
+            self.fails.append((host_of(url), out.kind, out.status))
             return None
         final = normalize_url(out.resp.url) or url
         raw = _decode(out.resp)
@@ -215,16 +249,28 @@ class _Run:
         self, nat: str, dest: str, res_country: str | None, deadline: float
     ) -> tuple[EntryResearchOutcome, EntryResearchReason | None]:
         key = pair_key(nat, dest)
+        self.p_searches = self.p_fetches = 0
+        self.fails = []
+        if not search_queries(nat, dest, self.official):
+            no_site = not official_sites_by_role(dest, self.official) and dest.upper() not in self.official.schengen_members
+            return EntryResearchOutcome.NOT_FOUND, EntryResearchReason.NO_OFFICIAL_SITE if no_site else EntryResearchReason.NO_RESULTS
         pages = await self.search(nat, dest, res_country)
         if not pages:
             return EntryResearchOutcome.NOT_FOUND, EntryResearchReason.NO_RESULTS
-        chosen = pages[:MAX_PAGES_PER_PAIR]
-        hosts = frozenset(h for h in (host_of(u) for u, _ in chosen) if h)
+        candidates = pages[:MAX_CANDIDATES_PER_PAIR]
+        hosts = frozenset(h for h in (host_of(u) for u, _ in candidates) if h)
         fetcher = VisaFetcher(self.web, FetchPolicy(mode="allowlist", extra_domains=hosts), self.state, timeout_s=12.0)
         texts: list[tuple[str, str, str]] = []
-        for url, title in chosen:
-            got = await self.page_text(fetcher, url, max(1.0, deadline - time.monotonic()))
+        refused: set[str] = set()
+        for url, title in candidates:
+            if self.p_fetches >= self.settings.entry_research_max_fetches_per_pair:
+                break
+            if host_of(url) in refused:  # no second try on a refused host: the next host is tried instead
+                continue
+            got = await self.page_text(fetcher, url, max(1.0, deadline - time.monotonic()), deadline)
             if got is None:
+                if self.fails and self.fails[-1][1] in _REFUSED:
+                    refused.add(host_of(url))
                 continue
             text, final = got
             texts.append((text, final, title))
@@ -234,6 +280,7 @@ class _Run:
                     nationality=nat, destination=dest, entry_type=parsed.entry_type, max_stay_days=parsed.max_stay_days,
                     fact=self.fact(final, title, FactMethod.TEXT_RULE, parsed.quote),
                 )
+                self.sources[key] = self.result.entries[key].fact.source
                 return EntryResearchOutcome.FOUND_OFFICIAL, None
         calls_before = self.llm_calls
         for text, final, title in texts:
@@ -243,12 +290,24 @@ class _Run:
                     nationality=nat, destination=dest, entry_type=parsed.entry_type, max_stay_days=parsed.max_stay_days,
                     fact=self.fact(final, title, FactMethod.LLM, parsed.quote), via_llm=True,
                 )
+                self.sources[key] = self.result.entries[key].fact.source
                 return EntryResearchOutcome.FOUND_OFFICIAL, None
+        if texts:
+            self.sources[key] = make_source(texts[0][1], texts[0][2] or "Official page", self.official)
+        self.all_fails.extend(f"{h}:{k}" for h, k, _ in self.fails if h)
         if not texts:
-            return EntryResearchOutcome.NOT_FOUND, EntryResearchReason.FETCH_FAILED
+            return EntryResearchOutcome.NOT_FOUND, self._fail_reason()
         if self.llm_calls > calls_before:
             return EntryResearchOutcome.NOT_FOUND, EntryResearchReason.LLM_FAILED
         return EntryResearchOutcome.NOT_FOUND, EntryResearchReason.NO_MATCH
+
+    def _fail_reason(self) -> EntryResearchReason:
+        """A15.T4: the reason of the first failed fetch of the pair (policy refusals first), FETCH_FAILED otherwise."""
+        kinds = [k for _, k, _ in self.fails]
+        for k in ("robots_disallow", "breaker_open", "challenge", "deadline"):
+            if k in kinds:
+                return _REASON_BY_KIND[k]
+        return EntryResearchReason.FETCH_FAILED
 
 
 async def research_entries(
@@ -263,9 +322,12 @@ async def research_entries(
     cache: ResultCache | None = None,
     host_state: HostState | None = None,
     today: date | None = None,
+    confirmed: Collection[tuple[str, str]] = (),
 ) -> EntryResearchResult:
-    """Research each pair (ISO2 nationality, ISO2 destination). Never raises. `pairs` is already filtered to the
-    UNKNOWN ones by the caller; at most ENTRY_RESEARCH_MAX_PAIRS are processed."""
+    """Research each pair (ISO2 nationality, ISO2 destination). Never raises. `pairs` is ordered by the caller
+    (UNKNOWN first, then draft or stale curated, then the rest); at most ENTRY_RESEARCH_MAX_PAIRS are processed in
+    that order. `confirmed` pairs (a fresh curated row confirmed by a person) are not researched: they get a SKIPPED
+    row with the reason CONFIRMED_CURATED. At most MAX_OUTCOME_ROWS rows are reported."""
     started = time.monotonic()
     day = today or date.today()
     run = _Run(web, settings, official, llm, trace, host_state, day)
@@ -302,22 +364,45 @@ async def research_entries(
     except Exception as exc:  # noqa: BLE001 - research is best effort
         logger.info("entry_research failed reason=%s", type(exc).__name__)
     infos: list[EntryResearchInfo] = []
-    for nat, dest in pairs[:3]:
+    for nat, dest in [*pairs, *[c for c in confirmed if c not in pairs]][:MAX_OUTCOME_ROWS]:
         key = pair_key(nat, dest)
+        if (nat, dest) in confirmed and (nat, dest) not in pairs:
+            infos.append(EntryResearchInfo(
+                nationality=nat, destination=dest, outcome=EntryResearchOutcome.SKIPPED,
+                reason=EntryResearchReason.CONFIRMED_CURATED,
+            ))
+            continue
         if (nat, dest) not in todo:
             out = EntryResearchOutcome.SKIPPED
         else:
             out = outcomes.get(key, EntryResearchOutcome.TIMEOUT)
-        why = reasons.get(key) if out not in (EntryResearchOutcome.TIMEOUT, EntryResearchOutcome.SKIPPED) else None
-        infos.append(EntryResearchInfo(nationality=nat, destination=dest, outcome=out, reason=why))
+        why = reasons.get(key)
+        if out is EntryResearchOutcome.TIMEOUT:
+            why = EntryResearchReason.TIMEOUT
+        elif out is EntryResearchOutcome.SKIPPED:
+            why = None
+        entry = run.result.entries.get(key)
+        src = run.sources.get(key)
+        link = None
+        if out in (EntryResearchOutcome.NOT_FOUND, EntryResearchOutcome.TIMEOUT):
+            link = start_link(dest, official)
+            if link is not None and trace is not None:
+                trace.add_url(link.url, link.label)
+        checked = day if out is not EntryResearchOutcome.SKIPPED else None
+        if entry is not None and why is EntryResearchReason.CACHED:
+            checked, src = entry.fact.last_checked or day, entry.fact.source
+        infos.append(EntryResearchInfo(
+            nationality=nat, destination=dest, outcome=out, reason=why, checked_on=checked, source=src, start_link=link,
+        ))
     run.result.outcomes = infos
     # ISO2 codes, enums and counts only (A10.1 / A10.10)
     logger.info(
-        "entry_research outcome=%s reasons=%s pairs=%d searches=%d kept=%d fetched=%d fetch_outcomes=%s ms=%d",
+        "entry_research outcome=%s reasons=%s pairs=%d searches=%d kept=%d fetched=%d fetch_outcomes=%s fail_hosts=%s ms=%d",
         ",".join(f"{i.nationality}>{i.destination}:{i.outcome.value}" for i in infos) or "none",
         ",".join(f"{i.nationality}>{i.destination}:{i.reason.value}" for i in infos if i.reason) or "none",
         len(todo), run.searches, run.kept, run.fetches,
         ",".join(f"{k}:{v}" for k, v in sorted(run.fetch_outcomes.items())) or "none",
+        ",".join(dict.fromkeys(run.all_fails))[:300] or "none",
         int((time.monotonic() - started) * 1000),
     )
     return run.result

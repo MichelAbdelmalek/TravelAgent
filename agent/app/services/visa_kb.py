@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -142,6 +142,42 @@ def default_stale_days() -> int:
         return int(get_settings().visa_kb_stale_days)
     except Exception:  # settings need env secrets; the KB must not depend on them
         return DEFAULT_STALE_DAYS
+
+
+PERSON = "person"  # the only `checked_by` value that makes a row non-draft (A15.T1)
+AGENT_ROLES = frozenset({"agent_curation", "ai_review"})  # these never confirm a row
+QUOTE_REQUIRED_FROM = date(2026, 12, 5)  # agent_curation rows dated earlier are legacy (H14): warned, not failed
+
+
+def kb_rule_problems(entries: Iterable[KbEntry]) -> tuple[list[str], list[str]]:
+    """A15.2.4 rules. Returns (failures, warnings). HIGH confidence is not allowed for agent roles (needs `checked_by: person`; enforced for centres and for rows dated from 2026-12-05, older checklist rows are legacy); an `agent_curation`
+    row needs a verbatim `quote` (legacy rows, undated or dated before 2026-12-05, only warn)."""
+    fails: list[str] = []
+    warns: list[str] = []
+    for e in entries:
+        if (
+            e.confidence is Confidence.HIGH and e.checked_by in AGENT_ROLES
+            and (e.collection == "centres" or (e.last_checked is not None and e.last_checked >= QUOTE_REQUIRED_FROM))
+        ):
+            fails.append(f"{e.id}: confidence HIGH requires checked_by: person")
+        if e.checked_by == "agent_curation":
+            q = e.data.get("quote")
+            if isinstance(q, str) and 0 < len(q) <= 240:
+                continue
+            if q is not None:
+                fails.append(f"{e.id}: quote must be text of at most 240 characters")
+            elif e.last_checked is None or e.last_checked < QUOTE_REQUIRED_FROM:
+                warns.append(f"{e.id}: legacy agent_curation row without quote")
+            else:
+                fails.append(f"{e.id}: agent_curation row requires a verbatim quote")
+    return fails, warns
+
+
+def person_confirmed(entry: KbEntry) -> bool:
+    """A15.T1. True unless an agent role (agent_curation / ai_review) is the only one that checked the row. Used for
+    the application centre, where "confirmed" must never come from an agent. Other collections keep `effective_state`
+    (marking every checklist row draft would turn all document statuses into VERIFY: not intended)."""
+    return entry.checked_by not in AGENT_ROLES
 
 
 def effective_state(entry: KbEntry, today: date | None = None, stale_days: int | None = None) -> Effective:

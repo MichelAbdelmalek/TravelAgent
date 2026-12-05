@@ -31,7 +31,7 @@ from app.services.link_policy import (
     make_link,
     normalize_url,
 )
-from app.services.visa_kb import KbEntry, effective_state
+from app.services.visa_kb import KbEntry, effective_state, person_confirmed
 from app.services.visa_scope import _TLS_PAIR, Scope, _iso3_to_iso2, scope_of
 from app.tools.deeplinks import vfs_country_page_candidate
 
@@ -72,6 +72,7 @@ class CentreResolution:
     walk_in: tuple[str, str] | None = None  # (text, source url) as stated by the embassy
     source_urls: tuple[str, ...] = ()
     checked_on: date | None = None
+    curated_facts: tuple[tuple[str, str, str], ...] = ()  # A15.T6: (kind, text, source url), each with its own source
 
 
 def _walk_in(entry: KbEntry) -> tuple[str, str] | None:
@@ -79,6 +80,23 @@ def _walk_in(entry: KbEntry) -> tuple[str, str] | None:
     if isinstance(w, dict) and w.get("text") and w.get("source"):
         return str(w["text"]), str(w["source"])
     return None
+
+
+_CURATED_FACT_KEYS = {"centres": "CENTRE", "lead_time": "LEAD_TIME", "service_fee": "SERVICE_FEE", "biometrics": "BIOMETRICS"}
+
+
+def _curated_facts(entry: KbEntry) -> tuple[tuple[str, str, str], ...]:
+    """Optional `centres`, `lead_time`, `service_fee`, `biometrics` ({text, source}) and `walk_in`. An item without a
+    source URL is dropped: a fact never appears without its source."""
+    out: list[tuple[str, str, str]] = []
+    w = _walk_in(entry)
+    if w is not None:
+        out.append(("WALK_IN", w[0][:240], w[1]))
+    for key, kind in _CURATED_FACT_KEYS.items():
+        v = entry.data.get(key)
+        if isinstance(v, dict) and v.get("text") and v.get("source"):
+            out.append((kind, str(v["text"])[:240], str(v["source"])))
+    return tuple(out)
 
 
 def provider_family(url: str) -> str | None:
@@ -148,6 +166,8 @@ def resolve_centre(
         channel = channel if channel in CHANNELS else "UNKNOWN"
         curated_urls = _clean_urls(entry.data.get("provider_urls") or [])
         verify = eff.draft or eff.stale
+        agent_only = not person_confirmed(entry)  # A15.T1: an agent-read row is never confirmed
+        verify = verify or agent_only
         curated_conf = "LOW" if verify else eff.confidence.value
         if channel != "UNKNOWN":
             if verify:
@@ -157,6 +177,7 @@ def resolve_centre(
                 provider_urls=curated_urls, candidates=(), official_pages=(), form_url=form_url,
                 official_portal=portal, note=note, entry_id=entry_id, verify=verify, pattern_candidate_url=None,
                 walk_in=_walk_in(entry), source_urls=tuple(x.url for x in entry.sources), checked_on=entry.last_checked,
+                curated_facts=_curated_facts(entry),
             )
 
     # discovery from search results
@@ -189,6 +210,13 @@ def resolve_centre(
             provider_urls=tuple(c.url for c in cands[:MAX_CANDIDATES]) or curated_urls, candidates=(),
             official_pages=tuple(pages), form_url=form_url, official_portal=portal, note=note, entry_id=entry_id,
             verify=verify, pattern_candidate_url=None,
+        )
+    if official_page_channel == "EMBASSY":
+        # A15.T5: an official page says to apply at the embassy or consulate itself. No provider is named or shown.
+        return CentreResolution(
+            channel="EMBASSY", confidence="MEDIUM", origin="OFFICIAL_PAGE", channel_confirmed=False, provider_urls=(),
+            candidates=(), official_pages=tuple(pages), form_url=form_url, official_portal=portal, note=note,
+            entry_id=entry_id, verify=verify, pattern_candidate_url=None,
         )
     if len(families) == 1:
         fam, cands = next(iter(families.items()))

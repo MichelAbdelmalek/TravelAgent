@@ -98,7 +98,7 @@ def test_startup_validation_of_osm_urls():
 
 def test_bounds_and_defaults():
     s = _settings()
-    assert s.entry_research_max_pairs == 3 and s.dining_max_walk_min == 20 and s.dining_deep_llm_max_calls == 4
+    assert s.entry_research_max_pairs == 4 and s.entry_research_max_searches == 8 and s.entry_research_max_fetches == 6 and s.dining_max_walk_min == 20 and s.dining_deep_llm_max_calls == 4
     assert "MENU_READ" in s.enrich_steps and "REVIEW_SUMMARY" in s.enrich_steps
     for kw in ({"entry_research_max_pairs": 7}, {"dining_menu_max_bytes": 2_000_000}, {"place_verify_deadline_s": 1000}):
         with pytest.raises(ValidationError):

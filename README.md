@@ -257,6 +257,8 @@ real swap time with **installed models only**; it refuses to pull and exits nami
 
 ## Current status
 
+Cycle 9 (A15, `PLAN_AMENDMENT_CYCLE9.md`) implemented 2026-12-05 on `main`, contract 1.11 (visa: every traveller's pair is checked, per-row failure reasons with an official start link, embassy-direct and portal channels, sourced application facts, optional `residence.city`; centres are "Likely channel (not confirmed)" until a person signs them off; deploy the agent before web). No rebuild or manual run. New settings: `ENTRY_RESEARCH_MAX_PAIRS` 4, `ENTRY_RESEARCH_MAX_SEARCHES` 8, `ENTRY_RESEARCH_MAX_FETCHES` 6, `..._PER_PAIR` 2 each.
+
 Cycle 8 (A14, `PLAN_AMENDMENT_CYCLE8.md`) implemented 2026-12-04 on `main`, contract 1.9 (new optional fields `dates.skip_dates` and `preferences.accommodation.arranged`; deploy the agent before web). Test counts are in `docs/STATUS.md`; no rebuild or manual plan was run; the EG to Schengen visa row and the airport data are AI drafts pending H10.
 
 Last verified 2026-12-03 (branch `langgraph-on-main`; `main` itself had 1735): 1989 Python tests (ruff and mypy clean, `make check-visa-kb` OK, `pip-audit` clean) and 310 Java tests (last run 2026-12-02, Java untouched), on an Apple M2 Mac with Docker Desktop (CPU only). Default pipeline: `hybrid` with `qwen3:4b-instruct-2507-q4_K_M`. Only `web` publishes a port, on `127.0.0.1:8080`. A typical plan finishes in about 8 to 15 minutes on CPU. Per-cycle details: [docs/STATUS.md](docs/STATUS.md).

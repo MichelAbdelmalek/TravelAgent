@@ -206,6 +206,7 @@ def _city_re(city: str) -> re.Pattern[str]:
 class FetchOutcome:
     kind: str  # ok | breaker_open | robots_disallow | deadline | challenge | http_error | error
     resp: SafeResponse | None = None
+    status: int | None = None  # HTTP status for http_error and challenge (A15.T4); None otherwise
 
 
 class PoliteFetcher:
@@ -298,9 +299,9 @@ class PoliteFetcher:
         except BlockedURL:
             return FetchOutcome("breaker_open" if self.state.breaker.is_open(host) else "error")
         if challenged:
-            return FetchOutcome("challenge")
+            return FetchOutcome("challenge", status=resp.status)
         if resp.status >= 400:
-            return FetchOutcome("http_error")
+            return FetchOutcome("http_error", status=resp.status)
         return FetchOutcome("ok", resp)
 
 

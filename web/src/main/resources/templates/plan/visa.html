@@ -34,8 +34,13 @@
       <span class="badge" th:classappend="${fmt.badge(v.confidence())}" th:text="${fmt.label(v.confidence())}">High</span>
     </div>
     <div class="mb-4 ta-lead" th:if="${v.summary() != null}" th:utext="${md.toHtml(v.summary())}">Summary</div>
-    <th:block th:with="line=${fmt.researchReasonLine(v.entryResearch())}">
-      <p class="small text-body-secondary mb-3 ta-auto-check" th:if="${line != null}" th:text="${line}">Automatic check: page did not state the rule</p>
+    <th:block th:each="line : ${fmt.researchLines(v.entryResearch())}">
+      <p class="small text-body-secondary mb-2 ta-auto-check">
+        <span th:text="${line.text()}">Automatic check: page did not state the rule</span>
+        <th:block th:if="${line.startLink() != null and links.visa(line.startLink()) != null}">
+          Start here: <th:block th:replace="~{fragments/link :: ext(${links.visa(line.startLink())})}"></th:block>
+        </th:block>
+      </p>
     </th:block>
 
     <h3 class="h5 section-title"><i class="bi bi-people" aria-hidden="true"></i>Requirement per traveler</h3>
@@ -71,6 +76,8 @@
     <div class="card section-card mb-4" th:if="${v.application() != null}" th:with="app=${v.application()}">
       <div class="card-body">
         <h3 class="h5 section-title"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Where and how to apply</h3>
+        <p class="small mb-2 ta-applies-to" th:with="who=${fmt.appliesTo(v.perTraveler(), names)}" th:if="${who != null}">
+          <span th:text="'Applies to: ' + ${who}">Applies to: Jane</span></p>
         <dl class="row mb-2">
           <dt class="col-sm-3" th:if="${app.channel() != null and !vv.channelUnknown()}" th:text="${app.channelConfirmed() == null or app.channelConfirmed()} ? 'Channel' : 'Likely channel (not confirmed)'">Channel</dt>
           <dd class="col-sm-9" th:if="${app.channel() != null and !vv.channelUnknown()}">
@@ -90,10 +97,20 @@
           <dd class="col-sm-9" th:if="${links.visa(app.applicationFormLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.applicationFormLink())})}"></th:block></dd>
           <dt class="col-sm-3" th:if="${links.visa(app.appointmentLink()) != null}">Book an appointment</dt>
           <dd class="col-sm-9" th:if="${links.visa(app.appointmentLink()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(app.appointmentLink())})}"></th:block></dd>
+          <th:block th:each="f : ${app.facts()}">
+            <dt class="col-sm-3 app-fact" th:text="${fmt.factLabel(f.kind())}">Centre</dt>
+            <dd class="col-sm-9 app-fact">
+              <span th:text="${f.text()}">text</span>
+              <th:block th:if="${f.link() != null and links.visa(f.link()) != null}"><th:block th:replace="~{fragments/link :: ext(${links.visa(f.link())})}"></th:block></th:block>
+              <span class="small text-body-secondary" th:text="'(' + ${f.origin() == 'CURATED' ? 'reviewed list' : 'official page'} + ', ' + ${fmt.date(f.checkedOn())} + ', verify)'">(official page, 5 Dec 2026, verify)</span>
+            </dd>
+          </th:block>
         </dl>
+        <p class="small text-body-secondary ta-not-stated" th:if="${fmt.notStatedLine(app.unknownFacts()) != null}" th:text="${fmt.notStatedLine(app.unknownFacts())}">Not stated</p>
         <p class="small channel-unknown-note" th:if="${vv.channelUnknown()}">
           <span th:text="${vv.channelUnknownLead()}">We could not confirm which centre handles France visas in Lebanon.</span>
           <th:block th:if="${vv.portal() != null}">The official portal names it: <th:block th:replace="~{fragments/link :: ext(${vv.portal()})}"></th:block>.</th:block>
+          Do not book with a provider until the official page names it.
         </p>
         <div class="alert alert-warning small py-2 channel-unconfirmed" th:if="${app.channelConfirmed() != null and !app.channelConfirmed()}">
           The application centre is not confirmed. The providers below were found for this route but are only candidates:

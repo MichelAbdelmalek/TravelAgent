@@ -44,26 +44,90 @@ public class Fmt {
      * in words. Null when no row carries a reason. The reason is an enum from the agent; anything else is ignored.
      */
     public String researchReasonLine(java.util.List<com.travelagent.web.contract.PlanResult.EntryResearchInfo> rows) {
+        var lines = researchLines(rows);
+        return lines.isEmpty() ? null : lines.get(0).text();
+    }
+
+    /** One line of the "Automatic check" block: the text, and the official starting link when the check failed. */
+    public record ResearchLine(String text, com.travelagent.web.contract.Link startLink) {
+    }
+
+    /**
+     * A15 (contract 1.11): one line per researched row that carries a reason, in the fixed words of the plan. With a
+     * single such row the line reads "Automatic check: ..."; with several, each names its passport country code.
+     */
+    public java.util.List<ResearchLine> researchLines(java.util.List<PlanResult.EntryResearchInfo> rows) {
+        java.util.List<ResearchLine> out = new java.util.ArrayList<>();
         if (rows == null) {
+            return out;
+        }
+        java.util.List<PlanResult.EntryResearchInfo> withWords = rows.stream()
+                .filter(r -> r != null && reasonWords(r.reason(), r.destination()) != null).toList();
+        for (var row : withWords) {
+            String prefix = withWords.size() > 1 && row.nationality() != null
+                    ? "Automatic check, " + row.nationality() + " passport: " : "Automatic check: ";
+            boolean failed = !"FOUND_OFFICIAL".equals(row.outcome());
+            out.add(new ResearchLine(prefix + reasonWords(row.reason(), row.destination()), failed ? row.startLink() : null));
+        }
+        return out;
+    }
+
+    private static String reasonWords(String reason, String dest) {
+        if (reason == null) {
             return null;
         }
-        for (var row : rows) {
-            if (row == null || row.reason() == null) {
-                continue;
-            }
-            String words = switch (row.reason()) {
-                case "NO_RESULTS" -> "no official page found";
-                case "FETCH_FAILED" -> "official page could not be read";
-                case "NO_MATCH" -> "page did not state the rule";
-                case "LLM_FAILED" -> "page could not be interpreted";
-                case "CACHED" -> "from a recent check";
-                default -> null;
-            };
-            if (words != null) {
-                return "Automatic check: " + words;
-            }
+        return switch (reason) {
+            case "NO_RESULTS" -> "no official page found";
+            case "FETCH_FAILED" -> "official page could not be read";
+            case "NO_MATCH" -> "page did not state the rule";
+            case "LLM_FAILED" -> "page could not be interpreted";
+            case "CACHED" -> "from a recent check";
+            case "ROBOTS_DISALLOWED" -> "The official site does not allow automated reading, so we could not check it. "
+                    + "Open it yourself.";
+            case "SOURCE_PAUSED" -> "The official site failed shortly before, so we did not try again. Open it yourself.";
+            case "BLOCKED" -> "The official site blocked automated access. Open it yourself.";
+            case "TIMEOUT" -> "The official site did not answer in time.";
+            case "NO_OFFICIAL_SITE" -> "We have no reviewed official site for " + (dest == null ? "this country" : dest)
+                    + " yet.";
+            case "CONFIRMED_CURATED" -> "From our reviewed list, confirmed by a person.";
+            default -> null;
+        };
+    }
+
+    /** Names of the travelers a visa office applies to: visa, eVisa, ETA or not confirmed. Null when nobody. */
+    public String appliesTo(java.util.List<PlanResult.TravelerVisa> travelers, Map<String, String> names) {
+        if (travelers == null) {
+            return null;
         }
-        return null;
+        String joined = travelers.stream().filter(t -> t != null && (t.requirement() == null
+                        || java.util.Set.of("VISA_REQUIRED", "UNKNOWN", "EVISA", "ETA_REQUIRED").contains(t.requirement())))
+                .map(t -> who(names, t.travelerRef())).collect(Collectors.joining(", "));
+        return joined.isBlank() ? null : joined;
+    }
+
+    public String factLabel(String kind) {
+        if (kind == null) {
+            return "";
+        }
+        return switch (kind) {
+            case "CENTRE" -> "Centre";
+            case "BOOKING" -> "Booking";
+            case "LEAD_TIME" -> "Lead time";
+            case "VISA_FEE" -> "Visa fee";
+            case "SERVICE_FEE" -> "Service fee";
+            case "BIOMETRICS" -> "Biometrics";
+            case "WALK_IN" -> "Walk-in";
+            default -> humanize(kind);
+        };
+    }
+
+    /** "Not stated on the official page: lead time, service fee" or null when the list is empty. */
+    public String notStatedLine(java.util.List<String> kinds) {
+        if (kinds == null || kinds.isEmpty()) {
+            return null;
+        }
+        return "Not stated on the official page: "
+                + kinds.stream().map(k -> factLabel(k).toLowerCase(java.util.Locale.ROOT)).collect(Collectors.joining(", "));
     }
 
     /** Restaurant price level; UNKNOWN is never shown as "Unknown". */

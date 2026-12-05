@@ -62,6 +62,9 @@ public class TripForm {
     private String permitType;
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate permitExpiry;
+    @Size(max = 80)
+    @NoControlChars
+    private String residenceCity;
 
     @NotBlank(message = "Please enter the city you depart from")
     @Size(max = 80)
@@ -111,6 +114,8 @@ public class TripForm {
     public void setPermitType(String v) { this.permitType = v; }
     public LocalDate getPermitExpiry() { return permitExpiry; }
     public void setPermitExpiry(LocalDate v) { this.permitExpiry = v; }
+    public String getResidenceCity() { return residenceCity; }
+    public void setResidenceCity(String v) { this.residenceCity = v; }
     public String getOriginCity() { return originCity; }
     public void setOriginCity(String v) { this.originCity = v; }
     public String getOriginAirport() { return originAirport; }

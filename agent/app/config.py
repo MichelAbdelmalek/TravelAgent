@@ -173,9 +173,12 @@ class Settings(BaseSettings):
     # Official-domain search + rule extraction + an optional LLM fallback that reads short windows of fetched text.
     entry_research_enabled: bool = True
     entry_research_llm: bool = True  # false -> deterministic extraction only (no fetched text reaches a prompt)
-    entry_research_max_pairs: int = Field(default=3, ge=0, le=6)
-    entry_research_max_searches: int = Field(default=3, ge=0, le=6)
-    entry_research_max_fetches: int = Field(default=3, ge=0, le=4)
+    # A15: every distinct pair is checked (not only UNKNOWN ones); budgets are per pair, with run totals.
+    entry_research_max_pairs: int = Field(default=4, ge=0, le=6)
+    entry_research_max_searches: int = Field(default=8, ge=0, le=12)
+    entry_research_max_fetches: int = Field(default=6, ge=0, le=8)
+    entry_research_max_searches_per_pair: int = Field(default=2, ge=0, le=3)
+    entry_research_max_fetches_per_pair: int = Field(default=2, ge=0, le=3)
     entry_research_deadline_s: float = Field(default=20.0, ge=1.0, le=60.0)
     entry_research_llm_timeout_s: float = Field(default=25.0, ge=5.0, le=60.0)
     entry_research_cache_ttl: int = Field(default=604800, ge=0)

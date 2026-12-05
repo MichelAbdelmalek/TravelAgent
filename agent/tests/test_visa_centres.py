@@ -112,3 +112,11 @@ def test_centre_eg_nl_row_loads():
     assert "mfaservices.nl" in str(e.data["form_url"]) and e.last_checked == date(2026, 12, 2)
     assert e.checked_by == "agent_curation" and e.confidence is Confidence.MEDIUM  # not human-confirmed
     assert [s.url for s in e.sources] == ["https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-egypt"]
+
+
+def test_lb_de_shows_likely_channel():
+    """A15 T1: the shipped LB->DE row is agent-curated: channel known, never confirmed, no appointment link."""
+    from app.services.visa_kb import get_kb
+
+    r = resolve_centre("LB", "DE", entry=get_kb().centre("LB", "DE"), official=OFFICIAL, today=date(2026, 12, 5), stale_days=180)
+    assert r.channel == "VFS_GLOBAL" and not r.channel_confirmed and r.verify and r.walk_in is not None
