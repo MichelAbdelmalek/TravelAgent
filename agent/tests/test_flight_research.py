@@ -125,9 +125,11 @@ async def test_query_sequence_and_cap(web, cfg):
     w.install()
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
     assert w.queries[0] == "Beirut to Paris flights March 2027"
-    assert w.queries[1] == "cheap flights BEY to CDG"
+    assert w.queries[1] == "Beirut to Paris one way round trip flight stops duration"
     assert w.queries[2] == "nonstop flights BEY CDG airlines"
-    assert len(w.queries) == out.research.searches_run == 3  # no carriers found, so no carrier-site steps
+    # A16: no carrier named in snippets, so the home carrier of FR (Air France) is searched on its own domain
+    assert len(w.queries) == out.research.searches_run == 4
+    assert w.queries[3] == "Beirut Paris site:airfrance.com" or "airfrance" in w.queries[3]
 
     cap3 = cfg.model_copy(update={"flight_research_max_searches": 3})
     w2 = World()
@@ -168,7 +170,7 @@ def test_clean_query_strips_odd_characters():
 
 @respx.mock
 async def test_early_stop_at_six_observations(web, cfg):
-    items = [result(f"https://ota{i}.example.org/p", "Flights Beirut Paris", f"Beirut to Paris round trip from ${400 + 50 * i}") for i in range(6)]
+    items = [result(f"https://ota{i}.example.org/p", "Flights Beirut Paris", f"Beirut to Paris round trip in March 2027 from ${400 + 50 * i}") for i in range(6)]
     w = World(results_for={"Beirut to Paris flights": items})
     w.install()
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
@@ -207,7 +209,7 @@ async def test_airline_page_fetched_json_ld_medium_confidence(web, cfg):
     assert ("www.mea.com.lb", "/robots.txt") in w.requests and ("www.mea.com.lb", "/en/fares") in w.requests
     assert out.research.pages_checked == 1
     me = next(o for o in out.options if o.carriers == ["ME"])
-    assert me.stops == 0 and me.price is not None and me.price.amount == Decimal("450")
+    assert me.stops is None and me.stops_basis.value == "UNKNOWN" and me.price is not None and me.price.amount == Decimal("450")
     assert me.price_basis == PriceBasis.OBSERVED_UNVERIFIED and me.price_scope.value == "PER_PERSON"
     assert out.option_confidence[me.id] == Confidence.MEDIUM
     assert any(o.extraction.value == "JSON_LD" for o in me.price_observations)
@@ -233,7 +235,7 @@ async def test_robots_disallow_is_honoured(web, cfg):
     out = await fr.research_flights(req(), web=web, settings=cfg, host_state=host_state())
     assert w.requests == [("www.mea.com.lb", "/robots.txt")]
     assert out.research.pages_checked == 0 and out.stats["robots_blocked"] == 1
-    assert "skipped" in out.research.note
+    assert "robots.txt does not allow" in out.research.note
 
 
 @respx.mock
@@ -470,7 +472,7 @@ async def test_unknown_airport_and_disabled(web, cfg):
 
 def test_settings_defaults_and_spacing_floor(settings):
     s = settings
-    assert (s.flight_research_max_searches, s.flight_research_max_fetches, s.flight_research_deadline_s, s.flight_research_cache_ttl) == (6, 4, 45.0, 21600)
+    assert (s.flight_research_max_searches, s.flight_research_max_fetches, s.flight_research_deadline_s, s.flight_research_cache_ttl) == (8, 4, 45.0, 21600)
     with pytest.raises(ValueError):
         s.__class__(agent_hmac_secret="x" * 40, flight_research_host_spacing_s=0.1)
 

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.11"
+  version: "1.12"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -768,6 +768,53 @@ components:
         context: { type: string, maxLength: 160, description: "Snippet around the number. Plain text; escaped on render; never logged." }
         outlier: { type: boolean, description: "Set by the sanity filter; outliers are never used for picks." }
         date_evidence: { allOf: [{ $ref: "#/components/schemas/DateEvidence" }], description: "1.5, server-only. Default DATED." }
+        carriers: { type: array, items: { type: string }, description: "1.12, server-only. Airline names the source text states (at most 2)." }
+        stops: { type: integer, minimum: 0, maximum: 5, nullable: true, description: "1.12, server-only. Null = not stated." }
+        via_iata: { type: array, items: { type: string }, description: "1.12, server-only. Only a known IATA the text names." }
+        duration_minutes: { type: integer, minimum: 20, maximum: 2880, nullable: true, description: "1.12, server-only." }
+        depart_time: { type: string, nullable: true, description: "1.12, server-only. HH:MM." }
+        arrive_time: { type: string, nullable: true, description: "1.12, server-only. HH:MM." }
+        arrive_next_day: { type: boolean, nullable: true, description: "1.12, server-only." }
+        bags: { allOf: [{ $ref: "#/components/schemas/BagsStated" }], nullable: true, description: "1.12, server-only." }
+        scope_stated: { type: boolean, description: "1.12, server-only. False = per person is assumed, not stated." }
+        travel_dates_text: { type: string, maxLength: 40, nullable: true, description: "1.12, server-only." }
+        fx: { allOf: [{ $ref: "#/components/schemas/FxRate" }], nullable: true, description: "1.12, server-only. Rate, date and source used for amount_converted." }
+    BagsStated: { type: string, enum: [CHECKED_INCLUDED, CABIN_ONLY, NOT_INCLUDED], description: "1.12." }
+    StopsBasis: { type: string, enum: [STATED, ASSUMED_HUB, UNKNOWN], description: "1.12." }
+    RouteInfoKind: { type: string, enum: [NONSTOP_STATED, SERVES_AIRPORT, CONNECTION_STATED], description: "1.12." }
+    RouteInfoOrigin: { type: string, enum: [OFFICIAL_PAGE, SEARCH_SNIPPET], description: "1.12." }
+    SkipReason: { type: string, enum: [ROBOTS_DISALLOW, CRAWL_DELAY_TOO_LONG, BREAKER_OPEN, CHALLENGE, HTTP_ERROR, TIMEOUT, DEADLINE, SEARCH_UNAVAILABLE, NO_RESULTS, NOT_ALLOWLISTED], description: "1.12." }
+    ResearchSkip:
+      type: object
+      required: [domain, reason]
+      properties:
+        domain: { type: string }
+        reason: { $ref: "#/components/schemas/SkipReason" }
+    RouteInfoItem:
+      type: object
+      required: [kind, source, origin_kind]
+      description: "1.12, server-only. Route information from an airline's own page or snippet. Not a fare or a schedule."
+      properties:
+        kind: { $ref: "#/components/schemas/RouteInfoKind" }
+        carrier: { type: string, nullable: true }
+        airport_iata: { type: string, nullable: true }
+        via_iata: { type: string, nullable: true }
+        source: { $ref: "#/components/schemas/Source" }
+        accessed_at: { type: string, format: date-time, nullable: true }
+        origin_kind: { $ref: "#/components/schemas/RouteInfoOrigin" }
+    AirportComparisonRow:
+      type: object
+      required: [iata]
+      description: "1.12, server-only."
+      properties:
+        iata: { type: string }
+        name: { type: string, nullable: true }
+        rank_in_list: { type: integer, nullable: true }
+        low: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        median: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        observation_count: { type: integer }
+        nonstop_stated: { type: boolean }
+        source_domains: { type: array, maxItems: 6, items: { type: string } }
     FlightPicks:
       type: object
       properties:
@@ -782,6 +829,9 @@ components:
         observations: { type: integer }
         generated_at: { type: string, format: date-time, nullable: true }
         note: { type: string }
+        skipped: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/ResearchSkip" }, description: "1.12, server-only." }
+        cached: { type: boolean, description: "1.12, server-only." }
+        degraded: { type: boolean, description: "1.12, server-only." }
     FlightScoring:
       type: object
       properties:
@@ -815,6 +865,11 @@ components:
         figure_basis: { allOf: [{ $ref: "#/components/schemas/FigureBasis" }], nullable: true, description: "1.6, server-only." }
         return_stops: { type: integer, minimum: 0, nullable: true, description: "1.6, server-only. Stops on the return leg; null = not checked." }
         figure_low: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.8, server-only. Lowest round-trip teaser x season factor; set only beside a FLOOR figure and only when below it. Not a dated fare." }
+        stops_basis: { allOf: [{ $ref: "#/components/schemas/StopsBasis" }], description: "1.12, server-only." }
+        price_median: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true, description: "1.12, server-only." }
+        observation_count: { type: integer, minimum: 0, nullable: true, description: "1.12, server-only. True non-outlier count before the list cap." }
+        arrival_iata: { type: string, nullable: true, description: "1.12, server-only." }
+        departure_iata: { type: string, nullable: true, description: "1.12, server-only." }
         # ---- 1.1 additive. Model-reportable facts (null = unknown)
         kind: { $ref: "#/components/schemas/OfferKind" }
         carriers: { type: array, items: { type: string, pattern: "^[A-Z0-9]{2}$" } }
@@ -832,7 +887,7 @@ components:
         price_basis: { $ref: "#/components/schemas/PriceBasis" }
         price_low: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
         price_high: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
-        price_observations: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/PriceObservation" } }
+        price_observations: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/PriceObservation" } }
         price_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
         duration_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
         comfort_score: { type: integer, minimum: 0, maximum: 100, nullable: true }
@@ -848,6 +903,8 @@ components:
         search_params: { allOf: [{ $ref: "#/components/schemas/FlightSearchParams" }], nullable: true }
         options: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/FlightOption" } }
         open_jaw_suggestion: { type: string, nullable: true, description: "1.6, server-only. A labelled suggestion, never priced or applied." }
+        route_info: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/RouteInfoItem" }, description: "1.12, server-only." }
+        airport_comparison: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/AirportComparisonRow" }, description: "1.12, server-only." }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         tips: { type: array, items: { type: string } }
         # ---- 1.1 additive, server-computed
@@ -1201,7 +1258,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.11", description: "1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
+        contract_version: { type: string, example: "1.12", description: "1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }

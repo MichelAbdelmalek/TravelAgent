@@ -350,7 +350,24 @@ public record PlanResult(
             FlightScoring scoring,
             RouteFacts routeFacts,
             // ---- 1.6 ----
-            String openJawSuggestion) {
+            String openJawSuggestion,
+            // ---- 1.12 ----
+            List<RouteInfoItem> routeInfo,
+            List<AirportComparisonRow> airportComparison) {
+    }
+
+    /** 1.12: route information from an airline's own page or snippet. Not a fare or a schedule. */
+    public record RouteInfoItem(
+            String kind, String carrier, String airportIata, String viaIata, Source source, String accessedAt,
+            String originKind) {
+    }
+
+    public record AirportComparisonRow(
+            String iata, String name, Integer rankInList, Money low, Money median, Integer observationCount,
+            Boolean nonstopStated, List<String> sourceDomains) {
+    }
+
+    public record ResearchSkip(String domain, String reason) {
     }
 
     public record FlightPicks(String cheapestId, String bestValueId, String mostComfortableId) {
@@ -361,7 +378,11 @@ public record PlanResult(
             Integer pagesChecked,
             Integer observations,
             String generatedAt,
-            String note) {
+            String note,
+            // ---- 1.12 ----
+            List<ResearchSkip> skipped,
+            Boolean cached,
+            Boolean degraded) {
     }
 
     public record FlightScoring(String version, BigDecimal wPrice, BigDecimal wComfort, BigDecimal wDuration) {
@@ -385,7 +406,19 @@ public record PlanResult(
             String context,
             Boolean outlier,
             // ---- 1.5 ----
-            String dateEvidence) {
+            String dateEvidence,
+            // ---- 1.12 ----
+            List<String> carriers,
+            Integer stops,
+            List<String> viaIata,
+            Integer durationMinutes,
+            String departTime,
+            String arriveTime,
+            Boolean arriveNextDay,
+            String bags,
+            Boolean scopeStated,
+            String travelDatesText,
+            FxRate fx) {
     }
 
     public record FlightSearchParams(
@@ -443,7 +476,13 @@ public record PlanResult(
             String figureBasis,
             Integer returnStops,
             // ---- 1.8 ----
-            Money figureLow) {
+            Money figureLow,
+            // ---- 1.12 ----
+            String stopsBasis,
+            Money priceMedian,
+            Integer observationCount,
+            String arrivalIata,
+            String departureIata) {
     }
 
     public record FlightSegment(

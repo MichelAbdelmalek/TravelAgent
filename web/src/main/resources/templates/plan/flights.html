@@ -24,6 +24,7 @@
       </span>
     </div>
     <p class="small text-body-secondary mb-2" th:if="${v.researchLine() != null}" th:text="${v.researchLine()}">Checked 4 searches and 3 pages</p>
+    <p class="small text-body-secondary mb-2 flight-research-note" th:if="${v.researchNote() != null}" th:text="${v.researchNote()}">Not read: example.com (Robots disallow)</p>
     <div class="alert alert-info py-2 small open-jaw-suggestion" th:if="${v.openJawSuggestion() != null}">
       <i class="bi bi-lightbulb me-1" aria-hidden="true"></i><span th:text="${v.openJawSuggestion()}">Suggestion: an open-jaw ticket</span>
     </div>
@@ -52,6 +53,7 @@
                 <span class="badge text-bg-warning" th:if="${r.unverified() and !#strings.startsWith(r.basisBadge(), 'Unverified')}">Unverified</span>
               </div>
               <div class="small text-body-secondary mb-2" th:if="${r.sourceLine() != null}" th:text="${r.sourceLine()}">Seen on emirates.com</div>
+              <div class="small text-body-secondary mb-2 flight-evidence" th:if="${r.evidenceLine() != null}" th:text="${r.evidenceLine()}">3 prices seen; median USD 300</div>
 
               <div class="small mb-1" th:text="${r.comfortText()}">Comfort 72/100</div>
               <div class="progress mb-2 pct-bar" role="progressbar" th:attr="aria-label=${r.comfortText()},aria-valuenow=${r.comfort() != null ? r.comfort() : 0}" aria-valuemin="0" aria-valuemax="100">
@@ -171,11 +173,45 @@
                 <span th:if="${ob.time() != null}">&#183; <span th:text="${ob.time()}">15 Jan 2027 10:00 UTC</span></span>
                 <div th:if="${ob.link() != null}"><th:block th:replace="~{fragments/link :: ext(${ob.link()})}"></th:block></div>
                 <div class="text-body-secondary" th:if="${ob.link() == null}">Source link not available</div>
+                <div class="text-body-secondary" th:if="${ob.detail() != null}" th:text="${ob.detail()}">Aegean · 2 stops · 7h 10m</div>
                 <div class="text-body-secondary fst-italic" th:if="${ob.context() != null}" th:text="${ob.context()}">context</div>
               </li>
             </ul>
           </details>
         </th:block>
+      </div>
+    </div>
+
+    <!--/* 5b. Nearby airports of the stay city, compared on the prices seen */-->
+    <div class="card section-card mb-3 flight-airports" th:if="${!v.airportComparison().isEmpty()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-geo-alt" aria-hidden="true"></i>Nearby airports compared</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-1">
+            <caption class="visually-hidden">Prices seen per airport of the stay city</caption>
+            <thead><tr><th scope="col">Airport</th><th scope="col">Lowest seen</th><th scope="col">Median seen</th><th scope="col">Prices</th><th scope="col">Non-stop</th><th scope="col">Seen on</th></tr></thead>
+            <tbody>
+              <tr th:each="a : ${v.airportComparison()}">
+                <td th:text="${a.airport()}">Chania (CHQ)</td><td th:text="${a.low()}">USD 250</td><td th:text="${a.median()}">USD 300</td>
+                <td th:text="${a.count()}">4</td><td th:text="${a.nonstop()}">not stated</td><td th:text="${a.sources()}">example.com</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small text-body-secondary mb-0">Unverified prices seen online; a missing price means none was found, not that the airport has no flights.</p>
+      </div>
+    </div>
+
+    <!--/* 5c. Route information from airline pages */-->
+    <div class="card section-card mb-3 flight-route-info" th:if="${!v.routeInfo().isEmpty()}">
+      <div class="card-body">
+        <h3 class="h6 section-title"><i class="bi bi-signpost-2" aria-hidden="true"></i>Route information</h3>
+        <ul class="small mb-0">
+          <li th:each="ri : ${v.routeInfo()}">
+            <span th:text="${ri.text()}">Aegean states a non-stop flight to HER</span>
+            <th:block th:if="${ri.link() != null}"><th:block th:replace="~{fragments/link :: ext(${ri.link()})}"></th:block></th:block>
+          </li>
+        </ul>
       </div>
     </div>
 
@@ -206,9 +242,8 @@
     </div>
 
     <!--/* 9. Route facts footer */-->
-    <p class="small text-body-secondary mt-3 mb-0 flight-route-facts" th:if="${v.routeFacts() != null or v.routeFromWikipedia()}">
+    <p class="small text-body-secondary mt-3 mb-0 flight-route-facts" th:if="${v.routeFacts() != null}">
       <span th:if="${v.routeFacts() != null}" th:text="${v.routeFacts()}">Distance about 5,250 km</span>
-      <span th:if="${v.routeFromWikipedia()}">&#183; Route info: Wikipedia (CC BY-SA 4.0)</span>
     </p>
   </th:block>
 </div>

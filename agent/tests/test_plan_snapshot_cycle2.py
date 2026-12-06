@@ -198,7 +198,8 @@ async def test_cycle2_review_brief_snapshot(settings, monkeypatch, stubs, caplog
     assert fl.figure_basis is FigureBasis.FLOOR and fl.return_stops is None
     assert any("distance estimate" in ln.description for ln in b.lines if ln.category.value == "FLIGHTS")
     assert "non-stop flight brings you" not in r.overview.summary.lower()
-    assert any("return not checked" in h for h in r.overview.highlights)
+    # fs-3: stops are not stated, so no pick and no flight highlight
+    assert r.flights.picks.cheapest_id is None and not any("flight:" in h for h in r.overview.highlights)
     # hotels: no Sacher, Munich covered
     assert "sacher" not in low
     munich = next(s for s in r.hotels.city_stays if s.city == "Munich")

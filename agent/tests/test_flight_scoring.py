@@ -16,6 +16,7 @@ from app.models.sections import (
     PriceObservation,
     PriceScope,
     Source,
+    StopsBasis,
 )
 from app.services.flight_scoring import (
     SCORING_VERSION,
@@ -38,6 +39,8 @@ def opt(id: str = "a", price: float | None = 500, **kw) -> FlightOption:
         checked_bags_included=1,
     )
     base.update(kw)
+    if base.get("stops") is not None:
+        base.setdefault("stops_basis", StopsBasis.STATED)  # fs-3: only STATED stops are scored
     if price is not None:
         base["price"] = Money(amount=Decimal(str(price)), currency="EUR")
     return FlightOption(**base)
@@ -73,7 +76,7 @@ def test_value_formula_exact():
     A, B = by_id(r, "a"), by_id(r, "b")
     assert (A.price_score, A.duration_score, A.comfort_score, A.value_score) == (100, 100, 100, 100)
     assert (B.price_score, B.duration_score, B.comfort_score, B.value_score) == (50, 67, 53, 54)
-    assert r.scoring.version == SCORING_VERSION == "fs-2"
+    assert r.scoring.version == SCORING_VERSION == "fs-3"
     assert (r.scoring.w_price, r.scoring.w_comfort, r.scoring.w_duration) == (0.5, 0.3, 0.2)
 
 
@@ -269,11 +272,11 @@ def test_comfort_floor_at_zero():
 
 
 def test_unknown_stops_full_penalty_and_cap():
-    # fs-2: -12 stops, -5 unknown layover -> 83, capped at 55.
+    # fs-3: unknown stops give no comfort number at all (the old 55 cap is gone), and so no value number.
     o = one(opt(stops=None))
-    assert o.comfort_score == 55
+    assert o.comfort_score is None and o.value_score is None
     assert o.comfort_confidence == Confidence.LOW
-    assert {"stops", "layover", "overnight"} <= set(o.missing)
+    assert "stops" in o.missing
 
 
 def test_unknown_layover_half_penalty():
@@ -307,7 +310,7 @@ def test_sparse_option_does_not_beat_complete_one_on_comfort():
     sparse = opt("sparse", stops=None, red_eye=None, checked_bags_included=None)
     full = opt("full", stops=1, longest_layover_minutes=90, overnight_layover=False)
     r = score_flights([sparse, full], ScoringPrefs(checked_bags=1))
-    assert by_id(r, "sparse").comfort_score == 55  # fs-2: 100-12-5-2-2.5 = 78.5, capped at 55
+    assert by_id(r, "sparse").comfort_score is None  # fs-3: stops not stated
     assert by_id(r, "sparse").comfort_confidence != Confidence.HIGH
 
 
@@ -334,7 +337,7 @@ def test_no_duration_gives_null_duration_score_and_neutral_value():
     r = score_flights([opt("a", 100), opt("b", 100, total_duration_minutes=None)])
     b = by_id(r, "b")
     assert b.duration_score is None and "duration" in b.missing
-    assert b.value_score == round(0.5 * 100 + 0.3 * 100 + 0.2 * 50)
+    assert b.value_score == round((0.5 * 100 + 0.3 * 100) / 0.8)  # fs-3: the missing duration is left out, not a neutral 50
 
 
 # ------------------------------------------------------------------ preferences / eligibility
@@ -519,7 +522,7 @@ def test_most_comfortable_prefers_medium_confidence_or_better():
     solid = opt("solid", 900, stops=1, longest_layover_minutes=90, overnight_layover=False)  # 88, HIGH
     r = score_flights([sparse, solid])
     assert by_id(r, "sparse").comfort_confidence == Confidence.LOW
-    assert by_id(r, "sparse").comfort_score == 55 < by_id(r, "solid").comfort_score
+    assert by_id(r, "sparse").comfort_score is None
     assert r.picks.most_comfortable_id == "solid"
 
 
@@ -563,7 +566,7 @@ def test_single_option():
 def test_empty_list():
     r = score_flights([])
     assert r.options == [] and r.picks.cheapest_id is None
-    assert r.scoring.version == "fs-2"
+    assert r.scoring.version == "fs-3"
 
 
 def test_zero_priced_options():

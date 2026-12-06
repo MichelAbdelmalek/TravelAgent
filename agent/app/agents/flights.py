@@ -19,7 +19,14 @@ from app.agents.trace import RunTrace
 from app.models.brief import TripBrief
 from app.models.common import AgentName, DataSource, LinkKind, Section, Severity, Warning_
 from app.models.request import PlanRequest
-from app.models.sections import FlightOption, FlightPicks, FlightResearch, FlightSection, PriceBasis
+from app.models.sections import (
+    AirportComparisonRow,
+    FlightOption,
+    FlightPicks,
+    FlightResearch,
+    FlightSection,
+    PriceBasis,
+)
 from app.orchestration.fallbacks import flight_links, flight_search_params, is_iata
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
@@ -118,7 +125,12 @@ class FlightAgent(BaseSpecialist):
             return None
         ret = brief.departure_airport_iata or brief.city_plan[-1].airport_iata
         open_jaw = bool(ret and ret.upper() != d and is_iata(ret) and dest is None)
+        alt: str | None = None
+        if dest is None and origin is None:  # A16.2.6: one further airport of the first stay city, never for tool overrides
+            further = fd.other_nearby_airports(first.city, first.country)
+            alt = further[0].iata if further and further[0].iata != d else None
         return ResearchRequest(
+            alt_dest_iata=alt,
             origin_iata=o,
             dest_iata=d,
             month=brief.resolved_dates.start_date.strftime("%Y-%m"),
@@ -207,10 +219,26 @@ class FlightAgent(BaseSpecialist):
         draft = FlightSection(options=[o.model_copy(deep=True) for o in res.options[:MAX_OPTIONS]])
         draft.research = res.research
         draft.route_facts = res.route_facts
+        draft.route_info = list(res.route_info)
+        draft.airport_comparison = self._ranked_comparison(res, brief)
         section = self._finish(draft, trace, req, brief, price_observed=res.research.observations > 0)
         warnings = process_links(section, trace.seen_urls, self.ctx.official)
         warnings += self._pref_warnings
         return SpecialistResult(section_model=section, trace=trace, warnings=warnings)
+
+    @staticmethod
+    def _ranked_comparison(res: FlightResearchResult, brief: TripBrief) -> list[AirportComparisonRow]:
+        """Rows from research, ranked by their position in the stay city's airport list (data, never a guess)."""
+        if not res.airport_comparison:
+            return []
+        from app.services import country_facts
+
+        first = brief.city_plan[0]
+        order = [c.upper() for c in country_facts.nearest_airports(first.country, first.city)] if first.country else []
+        return [
+            r.model_copy(update={"rank_in_list": order.index(r.iata) + 1 if r.iata in order else None})
+            for r in res.airport_comparison
+        ]
 
     def prompt_values(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any]:
         return {"max_searches": 0 if self.ctx.amadeus is not None else min(3, self.ctx.settings.max_web_searches_per_agent)}
@@ -238,6 +266,7 @@ class FlightAgent(BaseSpecialist):
         if research is not None:
             draft.research = research.research
             draft.route_facts = research.route_facts
+            draft.route_info = list(research.route_info)
         if not quoted:
             self._guard_llm_prices(draft, research, req.budget.currency, max(1, brief.party.adults + brief.party.children))
         return self._finish(draft, trace, req, brief, price_observed=bool(research and research.research.observations), quoted=quoted)
@@ -297,8 +326,12 @@ class FlightAgent(BaseSpecialist):
             trace.add_url(link.url)
         if not draft.search_links:
             draft.search_links = list(links)
+        google = next((ln for ln in links if "google.com" in ln.url), None)
         for opt in draft.options:
             opt.price_is_indicative = True
+            if google is not None and opt.booking_links and opt.kind.value == "ROUTE_STRATEGY":
+                # A16.T10: the research link carried the month only; the section link is dated and open-jaw aware
+                opt.booking_links = [ln for ln in opt.booking_links if "google.com" not in ln.url] + [google]
             if not opt.booking_links:
                 opt.booking_links = list(links[:1])
             for ln in opt.booking_links:

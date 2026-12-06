@@ -37,9 +37,11 @@ public record FlightView(
         List<LinkView> engines,
         List<LinkView> airlines,
         String routeFacts,
-        boolean routeFromWikipedia,
         String routeAttribution,
-        String openJawSuggestion) {
+        String openJawSuggestion,
+        List<RouteLine> routeInfo,
+        List<CompRow> airportComparison,
+        String researchNote) {
 
     public static final String DISCLAIMER = "Prices come from public web pages and search snippets. They are not "
             + "live quotes and may be outdated or wrong. Confirm on the airline or booking site.";
@@ -65,11 +67,20 @@ public record FlightView(
     public record Pick(String key, String title, String icon, Row row, String noneText) {
     }
 
+    /** 1.12: one line of route information from an airline's own page; never a fare or a schedule. */
+    public record RouteLine(String text, LinkView link, String origin) {
+    }
+
+    /** 1.12: one airport of the stay city compared on the prices seen for it. */
+    public record CompRow(String airport, String low, String median, String count, String nonstop, String sources) {
+    }
+
     public record Fact(String icon, String label, String value) {
     }
 
     public record Obs(String amountSeen, String amountConverted, String domain, LinkView link, String time,
-                      String method, String scope, String context, boolean outlier, boolean routeMinimum) {
+                      String method, String scope, String context, boolean outlier, boolean routeMinimum,
+                      String detail) {
     }
 
     public record Row(
@@ -100,7 +111,8 @@ public record FlightView(
             List<Obs> observations,
             LinkView airlineLink,
             LinkView googleLink,
-            LinkView tableLink) {
+            LinkView tableLink,
+            String evidenceLine) {
 
         public String carriersVia() {
             return via == null || via.isEmpty() ? carriers : carriers + " via " + via;
@@ -161,7 +173,6 @@ public record FlightView(
 
         var routeFacts = f.routeFacts();
         String routeText = null;
-        boolean wiki = false;
         String attribution = null;
         if (routeFacts != null) {
             List<String> parts = new ArrayList<>();
@@ -175,12 +186,97 @@ public record FlightView(
                 routeText = String.join(", ", parts);
             }
             attribution = routeFacts.attribution();
-            wiki = attribution != null && attribution.toLowerCase(Locale.ROOT).contains("wikipedia");
         }
 
         return new FlightView(badge, badgeClass, researchLine(f.research()), showPicks, picks, summary, tag,
-                sorted, engines, airlines, routeText, wiki, attribution,
-                f.openJawSuggestion() == null || f.openJawSuggestion().isBlank() ? null : f.openJawSuggestion());
+                sorted, engines, airlines, routeText, attribution,
+                f.openJawSuggestion() == null || f.openJawSuggestion().isBlank() ? null : f.openJawSuggestion(),
+                routeInfo(f, links), comparison(f, fmt), researchNote(f.research()));
+    }
+
+    private static List<RouteLine> routeInfo(FlightSection f, LinkHelper links) {
+        if (f.routeInfo() == null) {
+            return List.of();
+        }
+        List<RouteLine> out = new ArrayList<>();
+        for (PlanResult.RouteInfoItem ri : f.routeInfo()) {
+            if (ri == null || ri.kind() == null) {
+                continue;
+            }
+            String who = ri.carrier() == null || ri.carrier().isBlank() ? "The airline" : ri.carrier();
+            String text = switch (ri.kind()) {
+                case "NONSTOP_STATED" -> who + " states a non-stop flight to " + nz(ri.airportIata());
+                case "SERVES_AIRPORT" -> who + " flies to " + nz(ri.airportIata());
+                case "CONNECTION_STATED" -> who + " states a connection via " + nz(ri.viaIata());
+                default -> null;
+            };
+            if (text == null) {
+                continue;
+            }
+            String origin = "OFFICIAL_PAGE".equals(ri.originKind()) ? "airline page" : "search result";
+            String when = time(ri.accessedAt());
+            out.add(new RouteLine(text + " (" + origin + (when == null ? "" : ", " + when) + "). Not a fare or a schedule.",
+                    ri.source() == null ? null : links.source(ri.source(), false), origin));
+        }
+        return out;
+    }
+
+    private static String nz(String s) {
+        return s == null || s.isBlank() ? "the destination" : s;
+    }
+
+    private static List<CompRow> comparison(FlightSection f, Fmt fmt) {
+        if (f.airportComparison() == null) {
+            return List.of();
+        }
+        List<CompRow> out = new ArrayList<>();
+        for (PlanResult.AirportComparisonRow r : f.airportComparison()) {
+            if (r == null || r.iata() == null) {
+                continue;
+            }
+            String name = r.name() == null || r.name().isBlank() ? r.iata() : r.name() + " (" + r.iata() + ")";
+            out.add(new CompRow(name,
+                    r.low() == null ? "No price seen" : fmt.money(r.low()),
+                    r.median() == null ? "n/a" : fmt.money(r.median()),
+                    r.observationCount() == null ? "0" : String.valueOf(r.observationCount()),
+                    r.nonstopStated() == null ? "not stated" : (r.nonstopStated() ? "stated" : "not stated"),
+                    r.sourceDomains() == null ? "" : String.join(", ", r.sourceDomains())));
+        }
+        return out;
+    }
+
+    private static String researchNote(FlightResearch r) {
+        if (r == null) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>();
+        if (r.skipped() != null && !r.skipped().isEmpty()) {
+            parts.add("Not read: " + String.join(", ", r.skipped().stream().filter(Objects::nonNull)
+                    .map(x -> (x.domain() == null ? "a site" : x.domain()) + " (" + Fmt.humanize(x.reason()) + ")")
+                    .distinct().limit(5).toList()));
+        }
+        if (Boolean.TRUE.equals(r.cached())) {
+            parts.add("results reused from a recent search");
+        }
+        if (Boolean.TRUE.equals(r.degraded())) {
+            parts.add("some sources could not be reached, so prices may be missing");
+        }
+        return parts.isEmpty() ? null : String.join("; ", parts);
+    }
+
+    private static String evidenceLine(FlightOption o, Fmt fmt, int usable) {
+        List<String> parts = new ArrayList<>();
+        int n = o.observationCount() != null ? o.observationCount() : usable;
+        if (n > 0) {
+            parts.add(n + (n == 1 ? " price seen" : " prices seen"));
+        }
+        if (o.priceMedian() != null && o.priceMedian().amount() != null && n > 1) {
+            parts.add("median " + fmt.money(o.priceMedian()));
+        }
+        if ("UNKNOWN".equals(o.stopsBasis())) {
+            parts.add("stops not stated by the sources");
+        }
+        return parts.isEmpty() ? null : String.join("; ", parts);
     }
 
     private static Pick pick(String key, String title, String icon, String id, List<Row> rows, String none) {
@@ -250,7 +346,7 @@ public record FlightView(
                         lv == null ? null : lv.domain(), lv,
                         po.source() == null ? null : time(po.source().accessedAt()),
                         Fmt.humanize(po.extraction()), Fmt.humanize(po.scope()), po.context(),
-                        Boolean.TRUE.equals(po.outlier()), "ROUTE_MINIMUM".equals(po.dateEvidence())));
+                        Boolean.TRUE.equals(po.outlier()), "ROUTE_MINIMUM".equals(po.dateEvidence()), obsDetail(po, fmt)));
             }
         }
         List<Obs> usable = obs.stream().filter(x -> !x.outlier()).toList();
@@ -390,7 +486,39 @@ public record FlightView(
                 basisClass, sourceLine, o.comfortScore(),
                 o.comfortScore() == null ? "Comfort: " + NOT_SCORED : "Comfort " + o.comfortScore() + "/100",
                 o.valueScore() == null ? "Value: " + NOT_SCORED : "Value " + o.valueScore() + "/100", o.valueScore(),
-                facts, reasons, obs, airline, google, tableLink);
+                facts, reasons, obs, airline, google, tableLink, evidenceLine(o, fmt, usable.size()));
+    }
+
+    private static String obsDetail(PriceObservation po, Fmt fmt) {
+        List<String> d = new ArrayList<>();
+        if (po.carriers() != null && !po.carriers().isEmpty()) {
+            d.add(String.join(", ", po.carriers().stream().filter(Objects::nonNull).toList()));
+        }
+        if (po.stops() != null) {
+            d.add(po.stops() == 0 ? "non-stop" : po.stops() + (po.stops() == 1 ? " stop" : " stops"));
+        }
+        if (po.viaIata() != null && !po.viaIata().isEmpty()) {
+            d.add("via " + String.join(", ", po.viaIata().stream().filter(Objects::nonNull).toList()));
+        }
+        if (po.durationMinutes() != null) {
+            d.add(fmt.duration(po.durationMinutes()));
+        }
+        if (po.departTime() != null && po.arriveTime() != null) {
+            d.add(po.departTime() + " to " + po.arriveTime() + (Boolean.TRUE.equals(po.arriveNextDay()) ? " (+1 day)" : ""));
+        }
+        if (po.bags() != null && !po.bags().isBlank()) {
+            d.add(po.bags());
+        }
+        if (po.travelDatesText() != null && !po.travelDatesText().isBlank()) {
+            d.add("dates: " + po.travelDatesText());
+        }
+        if (po.fx() != null && po.fx().rate() != null) {
+            d.add("converted at " + po.fx().rate().stripTrailingZeros().toPlainString() + " "
+                    + po.fx().from() + " to " + po.fx().to()
+                    + (po.fx().asOf() == null ? "" : ", " + po.fx().asOf())
+                    + (po.fx().source() == null ? "" : ", " + po.fx().source()));
+        }
+        return d.isEmpty() ? null : String.join(" \u00b7 ", d);
     }
 
     /** Whole units with thousands separators, no currency ("342", "1,610"). */

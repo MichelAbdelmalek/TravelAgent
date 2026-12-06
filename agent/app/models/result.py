@@ -68,7 +68,7 @@ class DataSources(BaseModel):
 
 
 class PlanResult(BaseModel):
-    contract_version: str = "1.11"
+    contract_version: str = "1.12"
     job_id: UUID
     generated_at: dt.datetime
     status: JobStatus

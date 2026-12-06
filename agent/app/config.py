@@ -150,7 +150,7 @@ class Settings(BaseSettings):
 
     # ---- flight price research (A2.5). Official airline domains only (no Wikipedia), robots.txt honoured.
     flight_research_enabled: bool = True
-    flight_research_max_searches: int = Field(default=6, ge=0, le=10)
+    flight_research_max_searches: int = Field(default=8, ge=0, le=10)
     flight_research_max_fetches: int = Field(default=4, ge=0, le=8)
     flight_research_deadline_s: float = Field(default=45.0, ge=1.0, le=120.0)
     flight_research_cache_ttl: int = Field(default=21600, ge=0)

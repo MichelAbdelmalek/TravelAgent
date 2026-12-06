@@ -254,4 +254,21 @@ class ContractExamplesTest {
         T value = strict.readValue(Files.readAllBytes(file), type);
         assertEquals(value, strict.readValue(strict.writeValueAsBytes(value), type), file.toString());
     }
+
+    @Test
+    void contractOneTwelveExampleDeserializesStrictly() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_12.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.12", p.contractVersion());
+        var o = p.flights().options().get(0);
+        assertEquals("STATED", o.stopsBasis());
+        assertEquals(Integer.valueOf(0), o.priceObservations().get(0).stops());
+        assertEquals("ECB via Frankfurter", o.priceObservations().get(0).fx().source());
+        assertEquals("NONSTOP_STATED", p.flights().routeInfo().get(0).kind());
+        assertEquals("CHQ", p.flights().airportComparison().get(0).iata());
+        assertEquals("ROBOTS_DISALLOW", p.flights().research().skipped().get(0).reason());
+        PlanResult old = strict.readValue(Path.of("..", "contracts", "examples", "plan_result_1_11.json").toFile(), PlanResult.class);
+        assertEquals("1.11", old.contractVersion());
+    }
 }

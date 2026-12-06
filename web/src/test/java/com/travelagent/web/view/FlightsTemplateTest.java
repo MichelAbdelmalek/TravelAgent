@@ -170,10 +170,11 @@ class FlightsTemplateTest extends AbstractWebTest {
                 o.redEye(), o.selfTransfer(), o.airportChange(), o.checkedBagsIncluded(), o.cabinBagIncluded(),
                 o.labels(), o.priceBasis(), o.priceLow(), o.priceHigh(), o.priceMaxSeen(), o.priceFigure(), o.priceObservations(), o.priceScore(),
                 o.durationScore(), o.comfortScore(), o.valueScore(), o.comfortConfidence(), o.reasons(), o.missing(),
-                List.of("max_stops"), o.figureBasis(), o.returnStops(), o.figureLow());
+                List.of("max_stops"), o.figureBasis(), o.returnStops(), o.figureLow(), o.stopsBasis(), o.priceMedian(), o.observationCount(),
+                o.arrivalIata(), o.departureIata());
         var section = new PlanResult.FlightSection(f.dataSource(), f.searchParams(), List.of(bad), f.searchLinks(),
                 f.tips(), new PlanResult.FlightPicks("f1", "f1", "f1"), f.picksSummary(), f.airlineLinks(),
-                f.research(), f.scoring(), f.routeFacts(), f.openJawSuggestion());
+                f.research(), f.scoring(), f.routeFacts(), f.openJawSuggestion(), f.routeInfo(), f.airportComparison());
         FlightView v = FlightView.of(section, links, fmt, false);
         assertEquals(3, v.picks().size());
         v.picks().forEach(p -> {
@@ -332,6 +333,34 @@ class FlightsTemplateTest extends AbstractWebTest {
             String bare = cardOf(flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.34")));
             assertFalse(bare.contains("Seen on"));
             assertFalse(bare.contains("teaser prices seen on"));
+        }
+    }
+
+    @Test
+    void a16EvidenceAirportComparisonRouteInfoAndNoWikipedia() throws Exception {
+        try (InputStream in = FlightsTemplateTest.class.getResourceAsStream("/fixtures/plan-result-flights.json")) {
+            JsonNode root = AgentJson.lenient().readTree(in);
+            ObjectNode fl = (ObjectNode) root.get("flights");
+            ObjectNode o = (ObjectNode) fl.get("options").get(0);
+            o.put("observation_count", 4).put("stops_basis", "UNKNOWN");
+            o.putObject("price_median").put("amount", 300).put("currency", "USD");
+            ObjectNode row = fl.putArray("airport_comparison").addObject();
+            row.put("iata", "CHQ").put("name", "Chania").put("observation_count", 2).put("nonstop_stated", false);
+            row.putObject("low").put("amount", 250).put("currency", "USD");
+            row.putArray("source_domains").add("example.com");
+            ObjectNode ri = fl.putArray("route_info").addObject();
+            ri.put("kind", "NONSTOP_STATED").put("carrier", "Aegean").put("airport_iata", "HER").put("origin_kind", "OFFICIAL_PAGE");
+            ObjectNode skipped = fl.with("research");
+            skipped.putArray("skipped").addObject().put("domain", "example.org").put("reason", "ROBOTS_DISALLOW");
+            skipped.put("degraded", true);
+            String tab = flightsTab(render(AgentJson.lenient().treeToValue(root, PlanResult.class), "10.60.0.50"));
+            assertTrue(tab.contains("4 prices seen"), "observation count");
+            assertTrue(tab.contains("median USD 300"), "median");
+            assertTrue(tab.contains("stops not stated by the sources"), "stops basis");
+            assertTrue(tab.contains("Nearby airports compared") && tab.contains("Chania (CHQ)") && tab.contains("USD 250"), tab);
+            assertTrue(tab.contains("Aegean states a non-stop flight to HER"), "route info");
+            assertTrue(tab.contains("Not read: example.org (Robots disallow)"), "skipped sites");
+            assertFalse(tab.toLowerCase().contains("wikipedia"), "no Wikipedia text");
         }
     }
 

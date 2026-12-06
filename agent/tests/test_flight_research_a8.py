@@ -86,14 +86,14 @@ async def test_open_jaw_accepts_return_leg_and_rejects_d_to_o(web, cfg):
 async def test_nonstop_needs_both_endpoints_and_return_stops(web, cfg):
     out = await _run(web, cfg, [result("https://blog.example.org/x", "Middle East Airlines nonstop flights from Beirut", "Middle East Airlines nonstop")], _bey_ber())
     assert not any(o.stops == 0 for o in out.options)
-    both = await _run(web, cfg, [result("https://blog.example.org/y", "Middle East Airlines nonstop Beirut to Berlin", "Middle East Airlines nonstop flights from Beirut to Berlin")], _bey_ber())
+    both = await _run(web, cfg, [result("https://www.mea.com.lb/y", "Middle East Airlines nonstop Beirut to Berlin", "Middle East Airlines nonstop flights from Beirut to Berlin")], _bey_ber())
     nonstop = [o for o in both.options if o.stops == 0]
     assert nonstop and all(o.return_stops == 0 for o in nonstop)  # round trip: same as stops
 
 
 @respx.mock
 async def test_return_stops_open_jaw_unknown(web, cfg):
-    out = await _run(web, cfg, [result("https://blog.example.org/y", "Middle East Airlines nonstop Beirut to Berlin", "Middle East Airlines nonstop flights from Beirut to Berlin")], _bey_ber(return_origin_iata="MUC"))
+    out = await _run(web, cfg, [result("https://www.mea.com.lb/y", "Middle East Airlines nonstop Beirut to Berlin", "Middle East Airlines nonstop flights from Beirut to Berlin")], _bey_ber(return_origin_iata="MUC"))
     nonstop = [o for o in out.options if o.stops == 0]
     assert nonstop and all(o.return_stops is None for o in nonstop)
 
@@ -128,7 +128,9 @@ async def test_carrier_domain_nonstop_credited(web, cfg):
 @respx.mock
 async def test_single_carrier_snippet_credited(web, cfg):
     out = await _run(web, cfg, [result("https://blog.example.org/z", "Middle East Airlines nonstop Beirut to Berlin", "Middle East Airlines flies nonstop from Beirut to Berlin")], _bey_ber())
-    assert "ME" in _nonstop_carriers(out)
+    # A16: a third-party snippet is "mentioned in search results", not a stated fact of an option
+    assert "ME" not in _nonstop_carriers(out)
+    assert [o.stops for o in out.options if o.carriers == ["ME"]] == [None]
 
 
 @respx.mock

@@ -504,6 +504,9 @@ public class MarkdownExporter {
                 if (row.sourceLine() != null) {
                     sb.append("  - ").append(esc(row.sourceLine())).append("\n");
                 }
+                if (row.evidenceLine() != null) {
+                    sb.append("  - ").append(esc(row.evidenceLine())).append("\n");
+                }
                 for (String why : row.reasons()) {
                     sb.append("  - ").append(esc(why)).append("\n");
                 }
@@ -550,6 +553,12 @@ public class MarkdownExporter {
                     if (ob.link() != null) {
                         sb.append(", ").append(render(ob.link()));
                     }
+                    if (ob.detail() != null) {
+                        sb.append(" (").append(esc(ob.detail())).append(")");
+                    }
+                    if (ob.detail() != null) {
+                        sb.append(" (").append(esc(ob.detail())).append(")");
+                    }
                     if (ob.context() != null) {
                         sb.append(" - \"").append(esc(ob.context())).append("\"");
                     }
@@ -563,12 +572,31 @@ public class MarkdownExporter {
         linkList(sb, "Compare on all engines", f.searchLinks(), false);
         linkList(sb, "Check airlines directly (official sites, check fare and bag rules)", f.airlineLinks(), false);
         bullets(sb, "Tips", f.tips());
-        if (v.routeFacts() != null || v.routeFromWikipedia()) {
-            sb.append("_").append(v.routeFacts() == null ? "" : esc(v.routeFacts()));
-            if (v.routeFromWikipedia()) {
-                sb.append(v.routeFacts() == null ? "" : ". ").append("Route info: Wikipedia (CC BY-SA 4.0)");
+        if (!v.airportComparison().isEmpty()) {
+            sb.append("### Nearby airports compared\n\n| Airport | Lowest seen | Median seen | Prices | Non-stop | Seen on |\n|---|---|---|---|---|---|\n");
+            for (FlightView.CompRow c : v.airportComparison()) {
+                sb.append("| ").append(cell(c.airport())).append(" | ").append(cell(c.low())).append(" | ")
+                        .append(cell(c.median())).append(" | ").append(cell(c.count())).append(" | ")
+                        .append(cell(c.nonstop())).append(" | ").append(cell(c.sources())).append(" |\n");
             }
-            sb.append("_\n\n");
+            sb.append("\n_Unverified prices seen online; a missing price means none was found._\n\n");
+        }
+        if (!v.routeInfo().isEmpty()) {
+            sb.append("### Route information\n\n");
+            for (FlightView.RouteLine ri : v.routeInfo()) {
+                sb.append("- ").append(esc(ri.text()));
+                if (ri.link() != null) {
+                    sb.append(" ").append(render(ri.link()));
+                }
+                sb.append("\n");
+            }
+            sb.append("\n");
+        }
+        if (v.researchNote() != null) {
+            sb.append("_").append(esc(v.researchNote())).append("_\n\n");
+        }
+        if (v.routeFacts() != null) {
+            sb.append("_").append(esc(v.routeFacts())).append("_\n\n");
         }
     }
 

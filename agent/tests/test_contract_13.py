@@ -160,7 +160,7 @@ def test_contract_12_payload_still_parses():
 
 def test_openapi_is_1_3_with_new_schemas():
     text = (pathlib.Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml").read_text()
-    assert 'version: "1.11"' in text  # superseded by 1.11 (A15)
+    assert 'version: "1.12"' in text  # superseded by 1.11 (A15)
     for name in ("FactRef:", "NationalityEntry:", "VisaTimelineItem:", "VisaTip:", "FundsCheck:", "OfficialItem:",
                  "EntryDataInfo:", "NO_ADMISSION", "DocStatus:", "FactOrigin:", "maxItems: 40"):
         assert name in text, name

@@ -1,4 +1,5 @@
-"""Deterministic comfort and value scoring for flight options (PLAN_AMENDMENT_FLIGHTS A2.4, version fs-2).
+"""Deterministic comfort and value scoring for flight options (PLAN_AMENDMENT_FLIGHTS A2.4, version fs-3: A16.ASK 4,
+no comfort or value number unless the stop count is STATED; an estimated duration is never scored).
 
 Pure functions: no LLM, no network, no clock. Every string written to ``reasons``, ``missing`` and
 ``violates_prefs`` is generated here from a fixed vocabulary plus validated codes (IATA), so it is safe to
@@ -22,14 +23,16 @@ from app.models.sections import (
     FlightPicks,
     FlightScoring,
     FlightSegment,
+    OfferKind,
     PriceBasis,
+    StopsBasis,
 )
 
 if TYPE_CHECKING:
     from app.config import Settings
     from app.models.request import FlightPrefs
 
-SCORING_VERSION = "fs-2"
+SCORING_VERSION = "fs-3"
 WARN_NO_OPTION_MATCHES_PREFS = "NO_OPTION_MATCHES_PREFS"
 WARN_COMFORT_NOT_DETERMINED = "COMFORT_NOT_DETERMINED"
 
@@ -216,10 +219,16 @@ def _preferred_all_segments(o: FlightOption, preferred: Iterable[str]) -> bool:
 
 @dataclass
 class _Comfort:
-    score: int
+    score: int | None
     confidence: Confidence
     reasons: list[str]
     missing: list[str]
+
+
+def _stops_stated(o: FlightOption) -> bool:
+    """fs-3: stops count only when a source states them (price observation or route info), or for a concrete itinerary.
+    An assumed hub routing or an unknown count is never scored."""
+    return o.stops is not None and (o.stops_basis is StopsBasis.STATED or o.kind is OfferKind.ITINERARY)
 
 
 def _comfort(
@@ -229,6 +238,9 @@ def _comfort(
     d_ref: int | None,
     domestic: bool,
 ) -> _Comfort:
+    if not _stops_stated(o):
+        why = "Routing is assumed, not stated in a source" if o.stops is not None else "Number of stops not stated"
+        return _Comfort(None, Confidence.LOW, [why], ["stops"])
     pen = 0.0
     bonus = 0.0
     missing: list[str] = []
@@ -420,7 +432,6 @@ def score_flights(
     priced_elig = [price[o.id] for o in eligible if price[o.id] is not None]
     p_min = min(priced_elig) if priced_elig else None  # type: ignore[type-var]
 
-    wsum = Decimal(str(cfg.w_price)) + Decimal(str(cfg.w_comfort)) + Decimal(str(cfg.w_duration))
     for o in opts:
         o.violates_prefs = viol[o.id]
         c = _comfort(o, sp, cfg, d_ref_global, domestic)
@@ -436,21 +447,20 @@ def score_flights(
             missing.insert(0, "price")
 
         d = o.total_duration_minutes
-        if d and d > 0:
+        if d and d > 0 and not o.duration_is_estimated:
             ref = d_ref_global if d_ref_global is not None else d
             o.duration_score = _clamp(_round_half_up(Decimal(100) * ref / d))
         else:
             o.duration_score = None
 
-        if o.price_score is None:
-            o.value_score = None
+        if o.price_score is None or o.comfort_score is None:
+            o.value_score = None  # fs-3: no value number without a price and a comfort rating
         else:
-            dur_component = o.duration_score if o.duration_score is not None else 50  # neutral when unknown
-            val = (
-                Decimal(str(cfg.w_price)) * o.price_score
-                + Decimal(str(cfg.w_comfort)) * o.comfort_score
-                + Decimal(str(cfg.w_duration)) * dur_component
-            ) / wsum
+            parts = [(cfg.w_price, o.price_score), (cfg.w_comfort, o.comfort_score)]
+            if o.duration_score is not None:
+                parts.append((cfg.w_duration, o.duration_score))
+            wtot = sum(Decimal(str(w)) for w, _ in parts)
+            val = sum(Decimal(str(w)) * sc for w, sc in parts) / wtot if wtot else Decimal(0)
             o.value_score = _clamp(_round_half_up(val))
 
         reasons = list(c.reasons)

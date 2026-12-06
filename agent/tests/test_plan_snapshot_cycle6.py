@@ -22,7 +22,7 @@ import pytest
 
 from app.llm.client import ChatResult, TokenUsage
 from app.models.common import Money
-from app.models.sections import FigureBasis, FlightLabel, FlightOption, PriceScope, VerifyStatus
+from app.models.sections import FigureBasis, FlightLabel, FlightOption, PriceScope, StopsBasis, VerifyStatus
 from app.orchestration import hybrid
 
 from .test_flights_agent_hybrid import patch_research, research_result
@@ -123,7 +123,7 @@ class LLM6(LLM4):
 @pytest.fixture
 def flights_b6(monkeypatch):
     opt = FlightOption(
-        id="R1", carriers=["ME"], stops=0, return_stops=None, price_scope=PriceScope.PER_PERSON,
+        id="R1", carriers=["ME"], stops=0, stops_basis=StopsBasis.STATED, return_stops=None, price_scope=PriceScope.PER_PERSON,
         price_figure=Money(amount=Decimal("559.94"), currency="USD"), figure_basis=FigureBasis.FLOOR,
         figure_low=Money(amount=Decimal("263.35"), currency="USD"), label=FlightLabel.OTHER,
     )

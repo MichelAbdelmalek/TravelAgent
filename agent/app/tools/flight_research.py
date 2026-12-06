@@ -13,6 +13,7 @@ Logs carry domains and counts only, never queries, page text or `context`.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import logging
 import re
@@ -30,18 +31,26 @@ from pydantic import BaseModel, Field
 from app.config import Settings
 from app.models.common import Confidence, Link, LinkKind, Money
 from app.models.sections import (
+    AirportComparisonRow,
     DateEvidence,
     ExtractionMethod,
     FigureBasis,
     FlightLabel,
     FlightOption,
     FlightResearch,
+    FxRate,
     ObservedTripKind,
     OfferKind,
     PriceBasis,
     PriceObservation,
     PriceScope,
+    ResearchSkip,
     RouteFacts,
+    RouteInfoItem,
+    RouteInfoKind,
+    RouteInfoOrigin,
+    SkipReason,
+    StopsBasis,
 )
 from app.services import cost_levels as cl
 from app.services import flight_data as fd
@@ -66,6 +75,8 @@ logger = logging.getLogger(__name__)
 MAX_OPTIONS = 8
 STOP_AFTER_OBSERVATIONS = 6
 MAX_OBS_PER_OPTION = 10
+RESULTS_PER_QUERY = 15  # A16.ASK 3: read 15 results per query (same SearXNG request; server cap is 30)
+MAX_SKIPPED = 8
 LAYOVER_MIN = 120
 CHALLENGE_STATUSES = frozenset({403, 429, 503})
 CHALLENGE_MARKERS = (b"cf-chl", b"captcha", b"px-captcha", b"datadome")
@@ -90,6 +101,10 @@ HUBS: dict[str, str] = {
     "LO": "WAW", "ET": "ADD", "SQ": "SIN", "CX": "HKG", "AC": "YYZ", "UA": "EWR", "DL": "ATL", "AA": "DFW",
 }
 
+# Carriers searched by their own domain when snippets name fewer than 2 (A16.2.1). Search targets only, never a
+# fact and never an assumed routing; every entry needs a person's check (H-F2, pending).
+SEARCH_ONLY_HOME: dict[str, str] = {"A3": "ATH"}
+
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
            "October", "November", "December"]
 _SAFE_QUERY_RE = re.compile(r"[^\w\s.,'()&/-]", re.UNICODE)
@@ -113,6 +128,7 @@ class ResearchRequest:
     return_origin_iata: str | None = None  # open-jaw: the return leg starts here
     round_trip: bool = True
     target_currency: str = "USD"
+    alt_dest_iata: str | None = None  # A16.2.6: one further airport of the first stay city, compared from the same budget
 
 
 class FlightResearchResult(BaseModel):
@@ -127,6 +143,8 @@ class FlightResearchResult(BaseModel):
     urls: list[str] = Field(default_factory=list)
     stats: dict[str, int] = Field(default_factory=dict)
     cached: bool = False
+    route_info: list[RouteInfoItem] = Field(default_factory=list)
+    airport_comparison: list[AirportComparisonRow] = Field(default_factory=list)
 
 
 # ----------------------------------------------------------------------------- allowlist
@@ -207,6 +225,7 @@ class FetchOutcome:
     kind: str  # ok | breaker_open | robots_disallow | deadline | challenge | http_error | error
     resp: SafeResponse | None = None
     status: int | None = None  # HTTP status for http_error and challenge (A15.T4); None otherwise
+    detail: str | None = None  # A16: "crawl_delay" for a robots_disallow caused by a too-long Crawl-delay
 
 
 class PoliteFetcher:
@@ -284,7 +303,7 @@ class PoliteFetcher:
                     return FetchOutcome("robots_disallow")
                 if verdict.crawl_delay:
                     if verdict.crawl_delay > MAX_CRAWL_DELAY_S:
-                        return FetchOutcome("robots_disallow")
+                        return FetchOutcome("robots_disallow", detail="crawl_delay")
                     self.state.pacer.raise_interval(host, verdict.crawl_delay)
                 if self.state.breaker.is_open(host):  # the robots request itself may have tripped it
                     return FetchOutcome("breaker_open")
@@ -314,6 +333,7 @@ class _Seen:
     carrier: str | None
     medium: bool = False
     from_origin: bool | None = None  # A11.5a: the title/snippet legs say "origin to destination" (True) or the other way (False)
+    dest: str | None = None  # A16.T9: None = the main destination, else the further airport code
 
 
 @dataclass
@@ -349,6 +369,13 @@ class _Run:
     stats: Counter[str] = field(default_factory=Counter)
     rates: dict[tuple[str, str], Decimal | None] = field(default_factory=dict)
     floor: dict[str, Decimal] = field(default_factory=dict)  # currency -> per-person round-trip distance floor x season
+    fx_info: dict[tuple[str, str], FxRate] = field(default_factory=dict)  # A16.T5: rate, date and source of each pair
+    skipped: list[ResearchSkip] = field(default_factory=list)  # A16.T10
+    route_info: list[RouteInfoItem] = field(default_factory=list)  # A16.T7
+    route_info_nonstop: set[str] = field(default_factory=set)  # carriers with a NONSTOP_STATED item
+    search_failed: int = 0
+    search_empty: int = 0
+    alt: str | None = None  # A16.T9: the further airport being searched (observations tagged in _Seen.dest)
 
     def remaining(self) -> float:
         return self.deadline - self.clock()
@@ -362,7 +389,15 @@ class _Run:
             self.trace.add_url(url, title)
 
     def good_count(self) -> int:
-        return sum(1 for s in self.seen if not s.obs.outlier)
+        return sum(1 for s in self.seen if not s.obs.outlier and s.dest is None)
+
+    def dated_good_count(self) -> int:
+        """A16.2.1: only DATED non-outlier observations stop the search; any-date teasers do not."""
+        return sum(1 for s in self.seen if not s.obs.outlier and s.dest is None and s.obs.date_evidence == DateEvidence.DATED)
+
+    def skip(self, domain: str, reason: SkipReason) -> None:
+        if len(self.skipped) < MAX_SKIPPED and not any(x.domain == domain and x.reason == reason for x in self.skipped):
+            self.skipped.append(ResearchSkip(domain=domain[:120], reason=reason))
 
 
 async def _rate(run: _Run, a: str, b: str) -> Decimal | None:
@@ -376,10 +411,35 @@ async def _rate(run: _Run, a: str, b: str) -> Decimal | None:
         try:
             r = await asyncio.wait_for(run.fx.rate(a, b), timeout=min(10.0, run.remaining()))
             rate = Decimal(str(r.rate)) if r is not None else None
+            if r is not None:
+                run.fx_info[key] = FxRate.model_validate(
+                    {"from": a, "to": b, "rate": r.rate, "as_of": getattr(r, "as_of", None), "source": str(getattr(r, "source", "") or "FX service")}
+                )
         except Exception:  # noqa: BLE001 - FX is best effort
             rate = None
     run.rates[key] = rate
     return rate
+
+
+_DETAIL_FIELDS = ("stops", "duration_minutes", "depart_time", "arrive_time", "arrive_next_day", "bags", "travel_dates_text")
+
+
+def _merge_into(existing: PriceObservation, new: PriceObservation) -> PriceObservation:
+    """Title and snippet of one result give the same price twice (A16.2.1): keep one, take the stated trip kind and any
+    stated fact the first copy lacks."""
+    upd: dict[str, Any] = {}
+    if existing.trip_kind == ObservedTripKind.UNKNOWN and new.trip_kind != ObservedTripKind.UNKNOWN:
+        upd["trip_kind"] = new.trip_kind
+    for f in _DETAIL_FIELDS:
+        if getattr(existing, f) is None and getattr(new, f) is not None:
+            upd[f] = getattr(new, f)
+    if not existing.carriers and new.carriers:
+        upd["carriers"] = new.carriers
+    if not existing.via_iata and new.via_iata:
+        upd["via_iata"] = new.via_iata
+    if not existing.scope_stated and new.scope_stated:
+        upd["scope_stated"], upd["scope"] = True, new.scope
+    return existing.model_copy(update=upd) if upd else existing
 
 
 async def _add_observations(
@@ -393,12 +453,18 @@ async def _add_observations(
     from_origin: bool | None = None,
 ) -> None:
     run.missing.update(missing)
-    known = {(s.obs.amount.amount, s.obs.amount.currency, s.obs.trip_kind, s.obs.source.url) for s in run.seen}
     for o in observations:
-        key = (o.amount.amount, o.amount.currency, o.trip_kind, o.source.url)
-        if key in known:
+        same = [
+            s for s in run.seen
+            if s.dest == run.alt and s.obs.amount.amount == o.amount.amount and s.obs.amount.currency == o.amount.currency
+            and s.obs.source.url == o.source.url
+        ]
+        dup = next((s for s in same if s.obs.trip_kind == o.trip_kind), None)
+        if dup is None and same and (o.trip_kind == ObservedTripKind.UNKNOWN or any(s.obs.trip_kind == ObservedTripKind.UNKNOWN for s in same)):
+            dup = same[0]  # same URL and amount: the unknown-kind copy merges into the stated one
+        if dup is not None:
+            dup.obs = _merge_into(dup.obs, o)
             continue
-        known.add(key)
         o = o.model_copy(update={"date_evidence": evidence})
         target = run.req.target_currency.upper()
         converted: Money | None = None
@@ -408,8 +474,11 @@ async def _add_observations(
             converted = convert_money(o.amount, target, await _rate(run, o.amount.currency, target))
         if converted is not None:
             o = o.model_copy(update={"amount_converted": converted})
+            fx = run.fx_info.get((o.amount.currency, target))
+            if fx is not None and o.amount.currency != target:
+                o = o.model_copy(update={"fx": fx})
         run.seen.append(
-            _Seen(o, carrier, medium and o.extraction in (ExtractionMethod.JSON_LD, ExtractionMethod.MICRODATA), from_origin)
+            _Seen(o, carrier, medium and o.extraction in (ExtractionMethod.JSON_LD, ExtractionMethod.MICRODATA), from_origin, run.alt)
         )
     await _flag(run)
 
@@ -555,7 +624,7 @@ async def _search(run: _Run, query: str, site: str | None = None) -> list[dict] 
     """One SearXNG query (caps, early stop and deadline enforced here). None when skipped or unavailable."""
     if run.stop or run.searches_run >= run.settings.flight_research_max_searches:
         return None
-    if run.good_count() >= STOP_AFTER_OBSERVATIONS:
+    if run.dated_good_count() >= STOP_AFTER_OBSERVATIONS:
         run.stop = True
         return None
     left = run.remaining()
@@ -566,15 +635,18 @@ async def _search(run: _Run, query: str, site: str | None = None) -> list[dict] 
     run.searches_run += 1
     try:
         results = await asyncio.wait_for(
-            run.web.search_results(clean_query(query), site=site, max_results=8), timeout=left
+            run.web.search_results(clean_query(query), site=site, max_results=RESULTS_PER_QUERY), timeout=left
         )
     except TimeoutError:
         run.deadline_hit = True
         run.stop = True
         return None
     if results is None:
+        run.search_failed += 1
         return None
     run.searches_ok += 1
+    if not results:
+        run.search_empty += 1
     await _process_results(run, results)
     return results
 
@@ -602,6 +674,8 @@ async def _process_results(run: _Run, results: list[dict]) -> None:
             elif er is not None and (_leg(route_text, er, eo) or _leg(route_text, eo, er)):
                 run.nonstop_return.update(credited)
         carrier = host_carrier or (named[0] if len(named) == 1 else None)
+        if host_carrier:
+            _route_info_from_snippet(run, route_text, src, host_carrier)
         if _stale_phrase(route_text, run):
             run.stats["stale_phrase_skipped"] += 1
             continue
@@ -611,12 +685,65 @@ async def _process_results(run: _Run, results: list[dict]) -> None:
         other = _leg(route_text, ed, eo) or (er is not None and (_leg(route_text, er, eo) or _leg(route_text, er, ed)))
         from_origin = True if fwd else (False if other else None)
         for text in (snippet, title):
-            res: ExtractionResult = extract_from_snippet(text, src)
+            res: ExtractionResult = extract_from_snippet(text, src, month=run.req.month, carriers_fn=_carrier_names)
             kept = [ob for ob in res.observations if _direction_ok(route_text, run, ob.trip_kind)]
             run.stats["reverse_direction_skipped"] += len(res.observations) - len(kept)
             await _add_observations(
                 run, kept, carrier, medium=False, missing=res.missing, evidence=evidence, from_origin=from_origin
             )
+
+
+def _carrier_names(window: str) -> list[str]:
+    out: list[str] = []
+    for c in carriers_named(window):
+        a = fd.get_airline(c)
+        if a is not None:
+            out.append(a.name)
+    return out
+
+
+def _add_route_info(
+    run: _Run, kind: RouteInfoKind, carrier: str, src: Any, origin_kind: RouteInfoOrigin,
+    *, airport: str | None = None, via: str | None = None,
+) -> None:
+    if run.alt is not None or len(run.route_info) >= 12:
+        return
+    a = fd.get_airline(carrier)
+    name = a.name if a else carrier
+    if any(i.kind == kind and i.carrier == name and i.airport_iata == airport and i.via_iata == via and i.origin_kind == origin_kind
+           for i in run.route_info):
+        return
+    run.route_info.append(
+        RouteInfoItem(kind=kind, carrier=name, airport_iata=airport, via_iata=via, source=src,
+                      accessed_at=dt.datetime.now(dt.UTC).replace(microsecond=0), origin_kind=origin_kind)
+    )
+    if kind is RouteInfoKind.NONSTOP_STATED:
+        run.route_info_nonstop.add(carrier)
+
+
+def _route_info_from_snippet(run: _Run, text: str, src: Any, carrier: str) -> None:
+    """Snippet text on the airline's OWN domain only (A16.2.3). OTA snippets never become route info."""
+    eo, ed, _ = _eps(run)
+    fwd = _leg(text, eo, ed) or _leg(text, ed, eo)
+    if fwd and _NONSTOP_RE.search(text) and not _NONSTOP_NEGATED_RE.search(text):
+        _add_route_info(run, RouteInfoKind.NONSTOP_STATED, carrier, src, RouteInfoOrigin.SEARCH_SNIPPET, airport=run.req.dest_iata)
+    elif _mentions(text.lower(), run.req.dest_iata, run.d_city):
+        _add_route_info(run, RouteInfoKind.SERVES_AIRPORT, carrier, src, RouteInfoOrigin.SEARCH_SNIPPET, airport=run.req.dest_iata)
+
+
+def _route_info_from_page(run: _Run, text: str, src: Any, carrier: str) -> None:
+    """A fetched page of the airline itself (A16.2.3): nonstop wording next to both endpoints, or the destination named."""
+    eo, ed, _ = _eps(run)
+    capped = text[:60_000]
+    for n, m in enumerate(_NONSTOP_RE.finditer(capped)):
+        if n >= 20:
+            break
+        win = capped[max(0, m.start() - 150): m.end() + 150]
+        if not _NONSTOP_NEGATED_RE.search(win) and (_leg(win, eo, ed) or _leg(win, ed, eo)):
+            _add_route_info(run, RouteInfoKind.NONSTOP_STATED, carrier, src, RouteInfoOrigin.OFFICIAL_PAGE, airport=run.req.dest_iata)
+            return
+    if _mentions(capped.lower(), run.req.dest_iata, run.d_city):
+        _add_route_info(run, RouteInfoKind.SERVES_AIRPORT, carrier, src, RouteInfoOrigin.OFFICIAL_PAGE, airport=run.req.dest_iata)
 
 
 def _first_allowlisted(results: list[dict], run: _Run) -> str | None:
@@ -626,7 +753,10 @@ def _first_allowlisted(results: list[dict], run: _Run) -> str | None:
         if norm is None:
             continue
         host = host_of(norm.url)
-        if norm.url in run.fetched or not any(host_matches(host, d) for d in allow):
+        if norm.url in run.fetched:
+            continue
+        if not any(host_matches(host, d) for d in allow):
+            run.stats["not_allowlisted"] += 1  # counted only, never fetched (OTA, metasearch, other hosts)
             continue
         return norm.url
     return None
@@ -646,20 +776,25 @@ async def _fetch_and_parse(run: _Run, urls: list[str], *, kind: str, partner_cit
         out = await run.fetcher.fetch(url, left)
         if out.kind == "robots_disallow":
             run.stats["robots_blocked"] += 1
+            run.skip(host_of(url), SkipReason.CRAWL_DELAY_TOO_LONG if out.detail == "crawl_delay" else SkipReason.ROBOTS_DISALLOW)
             continue  # robots verdicts cost no fetch; try the fallback URL
         run.fetches_started += 1
         if out.kind == "deadline":
             run.deadline_hit = True
             run.stop = True
+            run.skip(host_of(url), SkipReason.DEADLINE)
             return False
         if out.kind == "breaker_open":
             run.stats["breaker_skipped"] += 1
+            run.skip(host_of(url), SkipReason.BREAKER_OPEN)
             return False
         if out.kind == "challenge":
             run.stats["challenges"] += 1
+            run.skip(host_of(url), SkipReason.CHALLENGE)
             return False
         if out.kind != "ok" or out.resp is None:
             run.stats["fetch_errors"] += 1
+            run.skip(host_of(url), SkipReason.HTTP_ERROR)
             return False
         resp = out.resp
         run.pages_checked += 1
@@ -671,6 +806,7 @@ async def _fetch_and_parse(run: _Run, urls: list[str], *, kind: str, partner_cit
         except TimeoutError:
             run.deadline_hit = True
             run.stop = True
+            run.skip(host_of(url), SkipReason.TIMEOUT)
         return True
     return False
 
@@ -680,12 +816,16 @@ async def _parse_page(run: _Run, html: str, final_url: str, kind: str, partner_c
     if src is None:
         return
     text = await asyncio.to_thread(html_to_text, html)
+    carrier = _carrier_for_host(host_of(src.url))
+    if carrier:
+        _route_info_from_page(run, text, src, carrier)
     evidence = _page_evidence(text, run)
     if evidence is None:
         run.stats["page_off_route"] += 1
         return
-    carrier = _carrier_for_host(host_of(src.url))
-    res: ExtractionResult = await asyncio.to_thread(extract_from_html, html, src)
+    res: ExtractionResult = await asyncio.to_thread(
+        lambda: extract_from_html(html, src, month=run.req.month, carriers_fn=_carrier_names)
+    )
     await _add_observations(run, res.observations, carrier, medium=True, missing=res.missing, evidence=evidence)
 
 
@@ -726,10 +866,18 @@ class _Stats:
     unknown_kind: bool
     route_min_only: bool  # no DATED observation; only any-date teasers
     route_p75: Money | None  # 75th percentile of the teasers (route_min_only only)
+    used: tuple[_Seen, ...] = ()  # the observations behind the quantiles (A16.2.5)
+
+
+def _comparable_items(items: list[_Seen]) -> list[_Seen]:
+    """A16.2.5: amounts whose trip type is not stated stay out of the quantiles when any known-kind amount exists."""
+    known = [s for s in items if s.obs.trip_kind != ObservedTripKind.UNKNOWN]
+    return known or items
 
 
 def _normalised(items: list[_Seen], req: ResearchRequest) -> tuple[list[Decimal], str | None, bool]:
     """Comparable round-trip-equivalent values in the most common currency of `items`."""
+    items = _comparable_items(items)
     if not items:
         return [], None, False
     cur = Counter((s.obs.amount_converted or s.obs.amount).currency for s in items).most_common(1)[0][0]
@@ -759,22 +907,24 @@ def _price_stats(items: list[_Seen], req: ResearchRequest) -> _Stats:
     teasers = [s for s in usable if s.obs.date_evidence == DateEvidence.ROUTE_MINIMUM]
     if dated:
         vals, cur, unknown = _normalised(dated, req)
+        used = tuple(s for s in _comparable_items(dated) if (s.obs.amount_converted or s.obs.amount).currency == cur)
         if vals and cur:
             mx = Money(amount=_q2(max(vals)), currency=cur)
             if len(vals) == 1:
-                return _Stats(Money(amount=_q2(vals[0]), currency=cur), None, None, mx, unknown, False, None)
+                return _Stats(Money(amount=_q2(vals[0]), currency=cur), None, None, mx, unknown, False, None, used)
             return _Stats(
                 Money(amount=_q2(_quantile(vals, Decimal("0.5"))), currency=cur),
                 Money(amount=_q2(min(vals)), currency=cur),
                 Money(amount=_q2(_quantile(vals, Decimal("0.75"))), currency=cur),
-                mx, unknown, False, None,
+                mx, unknown, False, None, used,
             )
     if teasers:
         vals, cur, unknown = _normalised(teasers, req)
+        used = tuple(s for s in _comparable_items(teasers) if (s.obs.amount_converted or s.obs.amount).currency == cur)
         if vals and cur:
             return _Stats(
                 None, Money(amount=_q2(min(vals)), currency=cur), None, None, unknown, True,
-                Money(amount=_q2(_quantile(vals, Decimal("0.75"))), currency=cur),
+                Money(amount=_q2(_quantile(vals, Decimal("0.75"))), currency=cur), used,
             )
     return _Stats(None, None, None, None, False, False, None)
 
@@ -870,6 +1020,9 @@ def _build_option(
     via: list[str],
     duration: int | None,
     now: dt.datetime,
+    stops_basis: StopsBasis = StopsBasis.UNKNOWN,
+    duration_estimated: bool = True,
+    extra_note: str | None = None,
 ) -> tuple[FlightOption, Confidence]:
     st = _price_stats(items, run.req)
     price, low, high, unknown_kind = st.price, st.low, st.high, st.unknown_kind
@@ -884,12 +1037,16 @@ def _build_option(
         missing.append("trip_kind_unknown")
     if stops == 1:
         missing += ["layover_unknown", "red_eye_unknown"]
+    if stops is None:
+        missing.append("stops_not_stated")
     if duration is None:
         missing.append("duration")
     domains = sorted({host_of(s.obs.source.url) for s in good})
     note = "Unverified."
     if domains:
-        note = f"Unverified. Seen on {', '.join(domains[:4])} ({len(good)} sources), accessed {now:%Y-%m-%d} UTC."
+        note = f"Unverified. {len(good)} price{'s' if len(good) != 1 else ''} seen on {', '.join(domains[:4])}, accessed {now:%Y-%m-%d} UTC."
+    if extra_note:
+        note = f"{extra_note} {note}"
     conf = Confidence.MEDIUM if good and all(s.medium for s in good) else Confidence.LOW
     airline = fd.get_airline(carrier)
     name = airline.name if airline else ""
@@ -909,7 +1066,9 @@ def _build_option(
                 ctx += f" · {obs.context}"
             obs = obs.model_copy(update={"context": ctx})
         observations.append(obs)
-    if not run.req.return_origin_iata:
+    if stops_basis is not StopsBasis.STATED:
+        return_stops = None  # an assumed or unknown routing is never claimed for the return leg
+    elif not run.req.return_origin_iata:
         return_stops = stops  # round trip: the same carrier and routing both ways
     elif carrier is not None and carrier in run.nonstop_return:
         return_stops = 0  # open-jaw with nonstop evidence on the return leg
@@ -930,8 +1089,13 @@ def _build_option(
         return_stops=return_stops,
         price_basis=basis,
         total_duration_minutes=duration,
-        duration_is_estimated=True,
+        duration_is_estimated=duration_estimated,
         stops=stops,
+        stops_basis=stops_basis,
+        price_median=price,
+        observation_count=len(good),
+        arrival_iata=run.req.dest_iata,
+        departure_iata=run.req.origin_iata,
         carriers=[carrier] if carrier else [],
         via_iata=via,
         booking_links=_links(run, carrier, " nonstop" if stops == 0 else ""),
@@ -943,11 +1107,33 @@ def _build_option(
     return guard_low_end(opt), conf
 
 
+def _stated_facts(run: _Run, carrier: str | None, items: list[_Seen]) -> dict[str, Any]:
+    """Stops, via and duration STATED in the option's own observations or route info. Aggregated only when every stated
+    value agrees (A16.2.4); `varies` carries the readable range when they do not."""
+    good = [s.obs for s in items if not s.obs.outlier]
+    stops = {o.stops for o in good if o.stops is not None}
+    if carrier is not None and carrier in run.route_info_nonstop:
+        stops.add(0)
+    vias = {tuple(o.via_iata) for o in good if o.stops == 1 and o.via_iata}
+    durs = {o.duration_minutes for o in good if o.duration_minutes is not None}
+    out: dict[str, Any] = {"stops": None, "via": [], "duration": None, "varies": None}
+    if len(stops) == 1:
+        out["stops"] = next(iter(stops))
+        if out["stops"] == 1 and len(vias) == 1:
+            out["via"] = list(next(iter(vias)))
+    elif len(stops) > 1:
+        out["varies"] = f"{min(stops)}-{max(stops)}"
+    if len(durs) == 1:
+        out["duration"] = next(iter(durs))
+    return out
+
+
 def _build_options(run: _Run, now: dt.datetime) -> tuple[list[FlightOption], dict[str, Confidence]]:
     facts = fd.route_facts(run.req.origin_iata, run.req.dest_iata)
     by_carrier: dict[str | None, list[_Seen]] = {}
     for s in run.seen:
-        by_carrier.setdefault(s.carrier, []).append(s)
+        if s.dest is None:
+            by_carrier.setdefault(s.carrier, []).append(s)
 
     def has_price(code: str) -> bool:
         return any(not s.obs.outlier for s in by_carrier.get(code, []))
@@ -971,25 +1157,75 @@ def _build_options(run: _Run, now: dt.datetime) -> tuple[list[FlightOption], dic
     options: list[FlightOption] = []
     conf: dict[str, Confidence] = {}
 
-    def add(**kw: Any) -> None:
-        opt, c = _build_option(run, len(options) + 1, now=now, **kw)
+    def add(carrier: str | None, items: list[_Seen], *, assumed_hub: str | None = None) -> None:
+        st = _stated_facts(run, carrier, items)
+        stops, via, dur, basis, est, extra = st["stops"], st["via"], st["duration"], StopsBasis.UNKNOWN, False, None
+        if stops is not None:
+            basis = StopsBasis.STATED
+            if dur is None and stops == 0:
+                dur, est = facts.nonstop_estimate_minutes, True  # estimate, labelled; never scored (fs-3)
+        elif st["varies"]:
+            extra = f"Stops vary between sources: {st['varies']}."
+        elif assumed_hub is not None:
+            d1, d2 = fd.distance_km(run.req.origin_iata, assumed_hub), fd.distance_km(assumed_hub, run.req.dest_iata)
+            stops, via, basis, est = 1, [assumed_hub], StopsBasis.ASSUMED_HUB, True
+            dur = (
+                fd.nonstop_estimate_minutes(d1) + fd.nonstop_estimate_minutes(d2) + LAYOVER_MIN
+                if d1 is not None and d2 is not None else None
+            )
+            extra = f"Typical routing via {assumed_hub} (assumed, not seen in a fare)."
+        elif dur is not None:
+            est = False
+        if dur is not None and st["duration"] is not None and stops is not None:
+            est = False
+        opt, c = _build_option(
+            run, len(options) + 1, now=now, carrier=carrier, items=items, stops=stops, via=via, duration=dur,
+            stops_basis=basis, duration_estimated=est, extra_note=extra,
+        )
         options.append(opt)
         conf[opt.id] = c
 
     for c in nonstop:
-        add(carrier=c, items=by_carrier.get(c, []), stops=0, via=[], duration=facts.nonstop_estimate_minutes)
+        add(c, by_carrier.get(c, []))
     for c in one_stop:
-        hub = HUBS[c]
-        d1, d2 = fd.distance_km(run.req.origin_iata, hub), fd.distance_km(hub, run.req.dest_iata)
-        dur = (
-            fd.nonstop_estimate_minutes(d1) + fd.nonstop_estimate_minutes(d2) + LAYOVER_MIN
-            if d1 is not None and d2 is not None
-            else None
-        )
-        add(carrier=c, items=by_carrier.get(c, []), stops=1, via=[hub], duration=dur)
+        add(c, by_carrier.get(c, []), assumed_hub=HUBS[c])
     if unattributed:
-        add(carrier=None, items=unattributed, stops=None, via=[], duration=None)
+        add(None, unattributed)
     return options, conf
+
+
+def _home_carriers(run: _Run, exclude: list[str]) -> list[str]:
+    """Carriers whose home hub is in the origin or destination country (A16.2.1). Search targets only: they feed no
+    option, no assumed routing and no fact."""
+    o, d = fd.get_airport(run.req.origin_iata), fd.get_airport(run.req.dest_iata)
+    countries = {a.country for a in (o, d) if a is not None}
+    ends = {run.req.origin_iata, run.req.dest_iata}
+    cands: list[tuple[bool, str]] = []
+    for code, hub in {**HUBS, **SEARCH_ONLY_HOME}.items():
+        a = fd.get_airline(code)
+        h = fd.get_airport(hub)
+        if code in exclude or a is None or not a.domains or h is None or h.country not in countries:
+            continue
+        cands.append((hub not in ends, code))
+    return [c for _, c in sorted(cands)]
+
+
+def _airport_row(run: _Run, iata: str, rank: int | None, items: list[_Seen]) -> AirportComparisonRow:
+    good = [s for s in items if not s.obs.outlier]
+    vals, cur, _unknown = _normalised(good, run.req)
+    ap = fd.get_airport(iata)
+    doms = sorted({bare_host(s.obs.source.url) for s in good})
+    low = Money(amount=_q2(min(vals)), currency=cur) if vals and cur else None
+    med = Money(amount=_q2(_quantile(vals, Decimal("0.5"))), currency=cur) if vals and cur else None
+    return AirportComparisonRow(
+        iata=iata, name=ap.name if ap else None, rank_in_list=rank, low=low, median=med,
+        observation_count=len(vals), nonstop_stated=any(s.obs.stops == 0 for s in good), source_domains=doms[:6],
+    )
+
+
+def bare_host(url: str) -> str:
+    h = host_of(url)
+    return h[4:] if h.startswith("www.") else h
 
 
 def season_factor(run: _Run) -> Decimal:
@@ -1013,6 +1249,28 @@ async def _compute_floor(run: _Run) -> None:
         rate = Decimal(1) if cur == "USD" else await _rate(run, "USD", cur)
         if rate is not None:
             run.floor[cur] = _q2(usd * rate)
+
+
+_SKIP_TEXT = {
+    SkipReason.ROBOTS_DISALLOW: "robots.txt does not allow automated reading.",
+    SkipReason.CRAWL_DELAY_TOO_LONG: "robots.txt asks for a crawl delay that is too long.",
+    SkipReason.BREAKER_OPEN: "paused after earlier rate limiting or a human check.",
+    SkipReason.CHALLENGE: "asked for a human check (not bypassed).",
+    SkipReason.HTTP_ERROR: "the page could not be read.",
+    SkipReason.TIMEOUT: "reading the page took too long.",
+    SkipReason.DEADLINE: "the research time limit was reached.",
+    SkipReason.NOT_ALLOWLISTED: "not an airline site we read.",
+}
+
+
+def _skip_note(x: ResearchSkip) -> str:
+    if x.reason is SkipReason.SEARCH_UNAVAILABLE:
+        return "Flight search service unavailable."
+    if x.reason is SkipReason.NO_RESULTS:
+        return "The search returned no results for this route."
+    if x.domain == "research":
+        return "Research deadline reached."
+    return f"{x.domain}: {_SKIP_TEXT.get(x.reason, 'skipped.')}"
 
 
 # ----------------------------------------------------------------------------- entry point
@@ -1040,7 +1298,11 @@ async def research_flights(
         return FlightResearchResult(route_facts=facts, missing=["airport_unknown"],
                                     research=FlightResearch(generated_at=now, note="Unknown airport."))
 
-    key = flight_research_key(req.origin_iata, req.dest_iata, req.return_origin_iata, req.month, req.cabin)
+    alt_ap = fd.get_airport(req.alt_dest_iata) if req.alt_dest_iata and req.alt_dest_iata.upper() != req.dest_iata.upper() else None
+    key = flight_research_key(
+        req.origin_iata, req.dest_iata + (f"+{alt_ap.iata}" if alt_ap else ""), req.return_origin_iata, req.month, req.cabin,
+        version="fs-3",
+    )
     if cache is not None and settings.flight_research_cache_ttl > 0:
         cache.register(FLIGHT_RESEARCH_CACHE, settings.flight_research_cache_ttl)
         hit = cache.get(FLIGHT_RESEARCH_CACHE, key)
@@ -1048,8 +1310,7 @@ async def research_flights(
             if trace is not None:
                 for u in hit.urls:
                     trace.add_url(u)
-            hit.cached = True
-            return hit
+            return hit.model_copy(update={"cached": True, "research": hit.research.model_copy(update={"cached": True})})
 
     state = host_state or shared_host_state(settings.flight_research_breaker_ttl_s, settings.flight_research_host_spacing_s)
     fetcher = PoliteFetcher(
@@ -1084,44 +1345,70 @@ async def research_flights(
         r = fd.get_airport(req.return_origin_iata)
         if r is not None:
             await search_and_fetch(f"{r.city} to {o.city} flights {ml}")
-    # 2-3. snippet-oriented queries
-    await search_and_fetch(f"cheap flights {ocode} to {dcode}")
+    # 2-3. snippet-oriented queries (A16: query 2 asks for stops and duration; "cheap flights" repeated the OTA teasers)
+    await search_and_fetch(f"{o.city} to {d.city} one way round trip flight stops duration")
     await search_and_fetch(f"nonstop flights {ocode} {dcode} airlines")
-    # 4-5. top carriers' own sites
-    for code in _top_carriers(run):
+    # 4-5. carriers' own sites: named in snippets, else home carriers of the two countries (search targets only)
+    targets = _top_carriers(run)
+    if len(targets) < 2:
+        targets += _home_carriers(run, targets)[: 2 - len(targets)]
+    for code in targets:
         a = fd.get_airline(code)
         if a is not None and a.domains:
             await search_and_fetch(f"{o.city} {d.city}", a.domains[0])
+    # 6. one further airport of the first stay city (same search budget and deadline)
+    if alt_ap is not None and not run.stop:
+        main = (run.req, run.d_city, run.d_name, run.carriers_seen, run.nonstop)
+        run.req, run.d_city, run.d_name = dataclasses.replace(req, dest_iata=alt_ap.iata), alt_ap.city, fd.airport_short_name(alt_ap.iata)
+        run.carriers_seen, run.nonstop, run.alt = Counter(), set(), alt_ap.iata
+        try:
+            await search_and_fetch(f"{o.city} to {alt_ap.city} flights {ml}")
+        finally:
+            run.req, run.d_city, run.d_name, run.carriers_seen, run.nonstop = main
+            run.alt = None
 
     await _compute_floor(run)
     options, conf = _build_options(run, now)
+    comparison: list[AirportComparisonRow] = []
+    if alt_ap is not None:
+        comparison.append(_airport_row(run, d.iata, None, [s for s in run.seen if s.dest is None]))  # rank: set by the caller
+        comparison.append(_airport_row(run, alt_ap.iata, None, [s for s in run.seen if s.dest == alt_ap.iata]))
     good = run.good_count()
-    notes: list[str] = []
+    all_failed = run.searches_run > 0 and run.searches_ok == 0
+    if all_failed:
+        run.skip("search", SkipReason.SEARCH_UNAVAILABLE)
+    elif run.searches_ok > 0 and not run.urls:
+        run.skip("search", SkipReason.NO_RESULTS)
     if run.deadline_hit:
-        notes.append("Research deadline reached.")
-    if run.stats["robots_blocked"] or run.stats["breaker_skipped"] or run.stats["challenges"]:
-        notes.append("Some sites were skipped (robots.txt or rate limiting).")
+        run.skip("research", SkipReason.DEADLINE)
+    notes: list[str] = [_skip_note(x) for x in run.skipped]
     result = FlightResearchResult(
         options=options,
-        observations=[s.obs for s in run.seen],
+        observations=[s.obs for s in run.seen if s.dest is None],
         research=FlightResearch(
             searches_run=run.searches_run,
             pages_checked=run.pages_checked,
             observations=good,
             generated_at=now,
             note=" ".join(notes),
+            skipped=list(run.skipped),
+            cached=False,
+            degraded=bool(run.skipped),
         ),
-        route_facts=facts,
+        route_facts=facts.model_copy(update={"nonstop_carriers": sorted(run.route_info_nonstop)}),
         missing=sorted(run.missing),
         option_confidence=conf,
         urls=list(run.urls),
         stats={**run.stats, "deadline_hit": int(run.deadline_hit)},
+        route_info=list(run.route_info),
+        airport_comparison=comparison,
     )
+    reasons = Counter(x.reason.value for x in run.skipped)
     logger.info(
-        "flight research done searches=%d pages=%d observations=%d options=%d deadline_hit=%s",
+        "flight research done searches=%d pages=%d observations=%d options=%d deadline_hit=%s skipped=%s cached=%s",
         run.searches_run, run.pages_checked, good, len(options), run.deadline_hit,
+        dict(sorted(reasons.items())) or "none", False,
     )
-    all_failed = run.searches_run > 0 and run.searches_ok == 0
     if cache is not None and settings.flight_research_cache_ttl > 0 and not run.deadline_hit and not all_failed:
         cache.put(FLIGHT_RESEARCH_CACHE, key, result)
     return result

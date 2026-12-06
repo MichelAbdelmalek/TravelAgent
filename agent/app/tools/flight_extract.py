@@ -19,12 +19,14 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from statistics import median
 from typing import Any
 from urllib.parse import urlsplit
 
 from app.models.common import Money, Source
-from app.models.sections import ExtractionMethod, ObservedTripKind, PriceObservation
+from app.models.sections import BagsStated, ExtractionMethod, ObservedTripKind, PriceObservation, PriceScope
+from app.services import flight_data as fd
 from app.services.flight_figure import CABIN_MULTIPLIERS  # noqa: F401  (single table, A8.1)
 
 # ----------------------------------------------------------------------------- bounds
@@ -301,6 +303,222 @@ def _dedupe(obs: list[PriceObservation]) -> list[PriceObservation]:
     return out
 
 
+# ----------------------------------------------------------------------------- A16: facts stated next to a price
+
+WINDOW_SNIPPET = 80
+WINDOW_PAGE = 120
+_DETAIL_TEXT_CAP = 2000
+_MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
+_NONSTOP_WORD = re.compile(r"\bnon[\s-]?stop\b|\bdirect\b", re.I)
+_NEG_BEFORE = re.compile(r"\b(?:no|not|without)\s{1,3}$", re.I)
+_STOPS_RE = re.compile(r"\b(\d|one|two|three)\s{1,3}stops?\b", re.I)
+_STOP_WORDS = {"one": 1, "two": 2, "three": 3}
+_VIA_RE = re.compile(r"\s{0,2}(?:in|via|at)\s{1,3}([A-Z][A-Za-z.'-]{1,25}(?:\s{1,2}[A-Z][A-Za-z.'-]{1,25}){0,2})(?:\s{0,2}\(([A-Z]{3})\))?")
+_VIA_CODE_RE = re.compile(r"\s{0,2}(?:in|via|at)\s{1,3}\(?([A-Z]{3})\)?\b")
+_DURATION_RE = re.compile(
+    r"\b(\d{1,2})\s{0,2}(?:h|hr|hrs|hours?)\b(?:\s{0,2}(\d{1,2})\s{0,2}(?:m|min|mins|minutes?)\b)?", re.I
+)
+_TIMES_RE = re.compile(
+    r"\b(\d{1,2}):(\d{2})\s{0,2}([ap]m)?\s{0,2}(?:-|–|—|to)\s{0,2}(\d{1,2}):(\d{2})\s{0,2}([ap]m)?(\s{0,2}\+\s{0,2}1\b)?",
+    re.I,
+)
+_BAG_PATTERNS: tuple[tuple[re.Pattern[str], BagsStated], ...] = (
+    (re.compile(r"checked\s{1,3}bag(?:gage)?s?\s{1,3}(?:is\s{1,3}|are\s{1,3})?included|\b\d{1,2}\s{0,2}kg\s{1,3}(?:checked\s{1,3})?(?:bag(?:gage)?\s{1,3})?included", re.I), BagsStated.CHECKED_INCLUDED),
+    (re.compile(r"carry[\s-]?on\s{1,3}only|hand\s{1,3}bag(?:gage)?\s{1,3}only|cabin\s{1,3}bag\s{1,3}only|personal\s{1,3}item\s{1,3}only", re.I), BagsStated.CABIN_ONLY),
+    (re.compile(r"bag(?:gage)?s?\s{1,3}not\s{1,3}included|no\s{1,3}checked\s{1,3}bag", re.I), BagsStated.NOT_INCLUDED),
+)
+_PP_RE = re.compile(r"\bper\s{1,3}(?:person|adult|passenger|traveller|traveler)\b|\bpp\b|\bp\.p\.", re.I)
+_TOTAL_N_RE = re.compile(r"\bfor\s{1,3}(\d{1,2})\s{1,3}(?:travell?ers|passengers|adults|people|persons)\b", re.I)
+_TOTAL_RE = re.compile(r"\btotal\b", re.I)
+_DATES_RE = re.compile(
+    rf"\b({_MON})[a-z]{{0,6}}\.?\s{{0,2}}(\d{{1,2}})(?:\s{{0,2}}(?:-|–|to)\s{{0,2}}(?:(?:{_MON})[a-z]{{0,6}}\.?\s{{0,2}})?\d{{1,2}})?\b",
+    re.I,
+)
+_MON_LIST = _MON.split("|")
+
+
+@dataclass(frozen=True)
+class Details:
+    """Facts stated in the text around one price. Every field is None/empty unless the text states it."""
+
+    carriers: tuple[str, ...] = ()
+    stops: int | None = None
+    via_iata: tuple[str, ...] = ()
+    duration_minutes: int | None = None
+    depart_time: str | None = None
+    arrive_time: str | None = None
+    arrive_next_day: bool | None = None
+    bags: BagsStated | None = None
+    scope: PriceScope | None = None
+    scope_stated: bool = False
+    scope_n: int | None = None
+    travel_dates_text: str | None = None
+
+
+@lru_cache
+def _place_index() -> dict[str, str | None]:
+    """Exact lower-case city or short airport name -> IATA; None when the name is ambiguous."""
+    idx: dict[str, str | None] = {}
+    for a in fd.load_airports().values():
+        names = {a.city.lower()}
+        short = fd.airport_short_name(a.iata)
+        if short:
+            names.add(short.lower())
+        for n in names:
+            if n in idx and idx[n] != a.iata:
+                idx[n] = None
+            else:
+                idx.setdefault(n, a.iata)
+    return idx
+
+
+def _resolve_via(text: str, end: int) -> str | None:
+    m = _VIA_CODE_RE.match(text, end, min(len(text), end + 40))
+    if m and fd.get_airport(m.group(1)) is not None:
+        return m.group(1)
+    m = _VIA_RE.match(text, end, min(len(text), end + 80))
+    if not m:
+        return None
+    if m.group(2) and fd.get_airport(m.group(2)) is not None:
+        return m.group(2)
+    words = m.group(1).split()
+    for n in range(len(words), 0, -1):
+        hit = _place_index().get(" ".join(words[:n]).lower())
+        if hit:
+            return hit
+    return None
+
+
+def _hhmm(h: str, mnt: str, ampm: str | None) -> str | None:
+    hh, mm = int(h), int(mnt)
+    if mm > 59:
+        return None
+    if ampm:
+        if not 1 <= hh <= 12:
+            return None
+        hh = hh % 12 + (12 if ampm.lower() == "pm" else 0)
+    elif hh > 23:
+        return None
+    return f"{hh:02d}:{mm:02d}"
+
+
+def extract_details(
+    text: str,
+    price_span: tuple[int, int],
+    *,
+    whole: bool = False,
+    page: bool = False,
+    other_spans: Iterable[tuple[int, int]] = (),
+    month: str | None = None,
+    carriers_fn: Any = None,
+) -> Details:
+    """Facts stated near ONE price (A16.2.2). Window: the whole text when `whole` (a snippet holding exactly one price),
+    else +-80 chars (+-120 for page text) around the price. If another price lies inside the window, nothing can be tied
+    to this price and an empty `Details` is returned. Bounded, linear regexes on at most 2000 chars; nothing is inferred."""
+    text = text[:_DETAIL_TEXT_CAP]
+    a, b = price_span
+    if whole:
+        lo, hi = 0, len(text)
+    else:
+        w = WINDOW_PAGE if page else WINDOW_SNIPPET
+        lo, hi = max(0, a - w), min(len(text), b + w)
+    for s, e in other_spans:
+        if (s, e) != (a, b) and s < hi and lo < e:
+            return Details()
+    win = text[lo:hi]
+    center = (a + b) // 2 - lo
+
+    carriers: tuple[str, ...] = ()
+    if carriers_fn is not None:
+        carriers = tuple(carriers_fn(win)[:2])
+
+    stops: int | None = None
+    via: tuple[str, ...] = ()
+    m = _STOPS_RE.search(win)
+    if m:
+        v = m.group(1).lower()
+        stops = _STOP_WORDS.get(v) if v in _STOP_WORDS else int(v)
+        if stops == 1:
+            hit = _resolve_via(win, m.end())
+            via = (hit,) if hit else ()
+    else:
+        for nm in _NONSTOP_WORD.finditer(win):
+            if not _NEG_BEFORE.search(win[max(0, nm.start() - 8):nm.start()]):
+                stops = 0
+                break
+
+    duration: int | None = None
+    dm = _DURATION_RE.search(win)
+    if dm:
+        mins = int(dm.group(1)) * 60 + (int(dm.group(2)) if dm.group(2) else 0)
+        duration = mins if 20 <= mins <= 2880 else None
+
+    dep = arr = None
+    next_day: bool | None = None
+    tm = _TIMES_RE.search(win)
+    if tm:
+        dep, arr = _hhmm(tm.group(1), tm.group(2), tm.group(3)), _hhmm(tm.group(4), tm.group(5), tm.group(6))
+        if dep is None or arr is None:
+            dep = arr = None
+        elif tm.group(7):
+            next_day = True
+
+    bags: BagsStated | None = None
+    best: int | None = None
+    for rx, kind in _BAG_PATTERNS:
+        for bm in rx.finditer(win):
+            d = abs(bm.start() - center)
+            if best is None or d < best:
+                best, bags = d, kind
+
+    scope: PriceScope | None = None
+    stated = False
+    n: int | None = None
+    nm2 = _TOTAL_N_RE.search(win)
+    if nm2 and int(nm2.group(1)) >= 1:
+        scope, stated, n = PriceScope.TOTAL_ALL_TRAVELERS, True, int(nm2.group(1))
+    elif _PP_RE.search(win):
+        scope, stated = PriceScope.PER_PERSON, True
+    elif _TOTAL_RE.search(win):
+        scope, stated = PriceScope.TOTAL_ALL_TRAVELERS, True
+
+    dates: str | None = None
+    if month:
+        mon = _MON_LIST[int(month.split("-")[1]) - 1].lower()
+        for dmm in _DATES_RE.finditer(win):
+            if dmm.group(1).lower() == mon:
+                dates = re.sub(r"\s+", " ", dmm.group(0)).strip()[:40]
+                break
+
+    return Details(carriers, stops, via, duration, dep, arr, next_day, bags, scope, stated, n, dates)
+
+
+def apply_details(o: PriceObservation, d: Details) -> PriceObservation:
+    """Attach stated facts. TOTAL with a stated N is divided by N; TOTAL with no N cannot be a per-person figure, so the
+    observation is flagged and never enters a range."""
+    upd: dict[str, Any] = {
+        "carriers": list(d.carriers), "stops": d.stops, "via_iata": list(d.via_iata),
+        "duration_minutes": d.duration_minutes, "depart_time": d.depart_time, "arrive_time": d.arrive_time,
+        "arrive_next_day": d.arrive_next_day, "bags": d.bags, "scope_stated": d.scope_stated,
+        "travel_dates_text": d.travel_dates_text,
+    }
+    if d.scope is PriceScope.TOTAL_ALL_TRAVELERS:
+        if d.scope_n:
+            per = (o.amount.amount / d.scope_n).quantize(Decimal("0.01"))
+            upd["amount"] = Money(amount=per, currency=o.amount.currency)
+            upd["scope"] = PriceScope.PER_PERSON
+            upd["context"] = sanitize_context(f"Shown for {d.scope_n} travellers, divided by {d.scope_n}. {o.context}")
+        else:
+            upd["scope"] = PriceScope.TOTAL_ALL_TRAVELERS
+            upd["outlier"] = True
+    elif d.scope is PriceScope.PER_PERSON:
+        upd["scope"] = PriceScope.PER_PERSON
+    try:
+        return o.model_copy(update=upd)
+    except ValueError:
+        return o
+
+
 # ----------------------------------------------------------------------------- regex extraction
 
 
@@ -310,10 +528,13 @@ def _regex_scan(
     method: ExtractionMethod,
     locale: str | None,
     missing: set[str] | None,
+    month: str | None = None,
+    carriers_fn: Any = None,
 ) -> list[PriceObservation]:
     host = _host_of(source)
     out: list[PriceObservation] = []
     used_spans: list[tuple[int, int]] = []
+    spans_for: list[tuple[int, int]] = []
 
     def taken(a: int, b: int) -> bool:
         return any(a < e and s < b for s, e in used_spans)
@@ -355,26 +576,44 @@ def _regex_scan(
             o = _make(value, currency, source, method, window, kind)
             if o is not None:
                 used_spans.append((a, b))
+                spans_for.append((a, b))
                 out.append(o)
+    return _with_details(text, out, spans_for, method, month, carriers_fn)
+
+
+def _with_details(
+    text: str, obs: list[PriceObservation], spans: list[tuple[int, int]], method: ExtractionMethod,
+    month: str | None, carriers_fn: Any,
+) -> list[PriceObservation]:
+    whole = method is ExtractionMethod.SNIPPET_REGEX and len(obs) == 1
+    out: list[PriceObservation] = []
+    for o, sp in zip(obs, spans, strict=True):
+        d = extract_details(
+            text, sp, whole=whole, page=method is not ExtractionMethod.SNIPPET_REGEX, other_spans=spans, month=month,
+            carriers_fn=carriers_fn,
+        )
+        out.append(apply_details(o, d))
     return out
 
 
 def extract_snippet_regex(
-    text: str, source: Source, *, locale: str | None = None, missing: set[str] | None = None
+    text: str, source: Source, *, locale: str | None = None, missing: set[str] | None = None,
+    month: str | None = None, carriers_fn: Any = None,
 ) -> list[PriceObservation]:
     """Regex extraction over a SearXNG snippet (first 300 chars only)."""
     if not text:
         return []
-    return _dedupe(_regex_scan(text[:MAX_SNIPPET_CHARS], source, ExtractionMethod.SNIPPET_REGEX, locale, missing))
+    return _dedupe(_regex_scan(text[:MAX_SNIPPET_CHARS], source, ExtractionMethod.SNIPPET_REGEX, locale, missing, month, carriers_fn))
 
 
 def extract_page_regex(
-    text: str, source: Source, *, locale: str | None = None, missing: set[str] | None = None
+    text: str, source: Source, *, locale: str | None = None, missing: set[str] | None = None,
+    month: str | None = None, carriers_fn: Any = None,
 ) -> list[PriceObservation]:
     """Regex extraction over page text (first 200 KB only)."""
     if not text:
         return []
-    return _dedupe(_regex_scan(text[:MAX_PAGE_TEXT_CHARS], source, ExtractionMethod.PAGE_REGEX, locale, missing))
+    return _dedupe(_regex_scan(text[:MAX_PAGE_TEXT_CHARS], source, ExtractionMethod.PAGE_REGEX, locale, missing, month, carriers_fn))
 
 
 # ----------------------------------------------------------------------------- JSON-LD
@@ -437,21 +676,42 @@ def _text_field(v: Any) -> str:
     return v if isinstance(v, str) else ""
 
 
-def _walk_jsonld(doc: Any) -> list[tuple[Decimal, str, str]]:
-    """Iterative walk with depth guard; returns (amount, currency, context). Depth > 20 rejects all."""
-    found: list[tuple[Decimal, str, str]] = []
-    # (node, depth, inherited currency, inherited context)
-    stack: list[tuple[Any, int, str, str]] = [(doc, 1, "", "")]
+def _iso_hhmm(v: Any) -> tuple[str | None, str | None]:
+    """'2027-05-12T08:35:00+02:00' -> ('2027-05-12', '08:35'); anything else -> (None, None)."""
+    if not isinstance(v, str):
+        return None, None
+    m = re.match(r"(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})", v[:40])
+    return (m.group(1), f"{m.group(2)}:{m.group(3)}") if m else (None, None)
+
+
+def _flight_details(node: dict[str, Any]) -> Details:
+    """A16 T4: times, provider and nothing else, only when the Flight node states them."""
+    d_date, dep = _iso_hhmm(node.get("departureTime"))
+    a_date, arr = _iso_hhmm(node.get("arrivalTime"))
+    if dep is None or arr is None:
+        dep = arr = None
+    next_day = True if (d_date and a_date and a_date > d_date and dep and arr) else None
+    prov = node.get("provider") or node.get("airline")
+    name = _text_field(prov.get("name")) if isinstance(prov, dict) else ""
+    name = sanitize_context(name, 60)
+    return Details(carriers=(name,) if name else (), depart_time=dep, arrive_time=arr, arrive_next_day=next_day)
+
+
+def _walk_jsonld(doc: Any) -> list[tuple[Decimal, str, str, Details]]:
+    """Iterative walk with depth guard; returns (amount, currency, context, flight details). Depth > 20 rejects all."""
+    found: list[tuple[Decimal, str, str, Details]] = []
+    # (node, depth, inherited currency, inherited context, inherited flight details)
+    stack: list[tuple[Any, int, str, str, Details]] = [(doc, 1, "", "", Details())]
     visited = 0
     while stack:
-        node, depth, cur, ctx = stack.pop()
+        node, depth, cur, ctx, det = stack.pop()
         visited += 1
         if depth > MAX_JSON_DEPTH:
             return []
         if visited > MAX_JSON_NODES:
             break
         if isinstance(node, list):
-            stack.extend((x, depth + 1, cur, ctx) for x in node if isinstance(x, dict | list))
+            stack.extend((x, depth + 1, cur, ctx, det) for x in node if isinstance(x, dict | list))
             continue
         if not isinstance(node, dict):
             continue
@@ -460,6 +720,9 @@ def _walk_jsonld(doc: Any) -> list[tuple[Decimal, str, str]]:
         spec = node.get("priceSpecification")
         spec_d = spec[0] if isinstance(spec, list) and spec and isinstance(spec[0], dict) else spec
         node_ctx = ctx
+        node_det = det
+        if "Flight" in types:
+            node_det = _flight_details(node)
         if types & {"Flight", "Product"}:
             name = _text_field(node.get("name"))
             dep = node.get("departureAirport")
@@ -479,9 +742,9 @@ def _walk_jsonld(doc: Any) -> list[tuple[Decimal, str, str]]:
             for key in _PRICE_KEYS:
                 amount = _num(price_src.get(key))
                 if amount is not None and currency:
-                    found.append((amount, currency, offer_ctx))
+                    found.append((amount, currency, offer_ctx, node_det))
                     break
-        stack.extend((v, depth + 1, node_cur, node_ctx) for v in node.values() if isinstance(v, dict | list))
+        stack.extend((v, depth + 1, node_cur, node_ctx, node_det) for v in node.values() if isinstance(v, dict | list))
     return found
 
 
@@ -492,13 +755,13 @@ def extract_json_ld(html: str, source: Source) -> list[PriceObservation]:
             doc = json.loads(body)
         except (ValueError, RecursionError):
             continue
-        for amount, currency, ctx in _walk_jsonld(doc):
+        for amount, currency, ctx, det in _walk_jsonld(doc):
             if len(currency) != 3 or not currency.isalpha():
                 continue
             kind = _guess_trip_kind(ctx, 0) if ctx else ObservedTripKind.UNKNOWN
             o = _make(amount, currency.upper(), source, ExtractionMethod.JSON_LD, ctx, kind)
             if o is not None:
-                out.append(o)
+                out.append(apply_details(o, det))
     return _dedupe(out)
 
 
@@ -551,19 +814,25 @@ def extract_microdata(html: str, source: Source) -> list[PriceObservation]:
 # ----------------------------------------------------------------------------- combined entry
 
 
-def extract_from_html(html: str, source: Source, *, locale: str | None = None) -> ExtractionResult:
+def extract_from_html(
+    html: str, source: Source, *, locale: str | None = None, month: str | None = None, carriers_fn: Any = None
+) -> ExtractionResult:
     """JSON-LD, then microdata, then (only if neither found anything) regex over the page text."""
     html = html[:MAX_HTML_CHARS]
     missing: set[str] = set()
     obs = extract_json_ld(html, source) + extract_microdata(html, source)
     if not obs:
-        obs = extract_page_regex(html_to_text(html), source, locale=locale, missing=missing)
+        obs = extract_page_regex(
+            html_to_text(html), source, locale=locale, missing=missing, month=month, carriers_fn=carriers_fn
+        )
     return ExtractionResult(_dedupe(obs), sorted(missing))
 
 
-def extract_from_snippet(text: str, source: Source, *, locale: str | None = None) -> ExtractionResult:
+def extract_from_snippet(
+    text: str, source: Source, *, locale: str | None = None, month: str | None = None, carriers_fn: Any = None
+) -> ExtractionResult:
     missing: set[str] = set()
-    obs = extract_snippet_regex(text, source, locale=locale, missing=missing)
+    obs = extract_snippet_regex(text, source, locale=locale, missing=missing, month=month, carriers_fn=carriers_fn)
     return ExtractionResult(obs, sorted(missing))
 
 

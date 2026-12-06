@@ -28,7 +28,7 @@ def test_old_status_still_parses_without_question():
 
 def test_result_110_example_and_default():
     assert PlanResult.model_validate(load_example("plan_result_1_10.json")).contract_version == "1.10"
-    assert PlanResult.model_fields["contract_version"].default == "1.11"  # bumped by A15
+    assert PlanResult.model_fields["contract_version"].default == "1.12"  # bumped by A15
 
 
 def test_capabilities_default_off():
@@ -38,7 +38,7 @@ def test_capabilities_default_off():
 def test_job_status_enum_parity_with_openapi():
     m = re.search(r"JobStatus: \{ type: string, enum: \[([^\]]+)\]", SPEC)
     assert {x.strip() for x in m.group(1).split(",")} == {s.value for s in JobStatus}
-    assert "NOT_AWAITING_INPUT" in SPEC and "/v1/plans/{job_id}/answer:" in SPEC and 'version: "1.11"' in SPEC
+    assert "NOT_AWAITING_INPUT" in SPEC and "/v1/plans/{job_id}/answer:" in SPEC and 'version: "1.12"' in SPEC
 
 
 @pytest.mark.parametrize(

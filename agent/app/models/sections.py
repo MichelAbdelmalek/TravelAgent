@@ -224,6 +224,46 @@ class DateEvidence(StrEnum):
     ROUTE_MINIMUM = "ROUTE_MINIMUM"  # any-date teaser ("from $X"); never the sole budget figure
 
 
+class BagsStated(StrEnum):
+    """1.12, server-only. Only what the source text states."""
+
+    CHECKED_INCLUDED = "CHECKED_INCLUDED"
+    CABIN_ONLY = "CABIN_ONLY"
+    NOT_INCLUDED = "NOT_INCLUDED"
+
+
+class StopsBasis(StrEnum):
+    """1.12, server-only. Where an option's stop count comes from."""
+
+    STATED = "STATED"
+    ASSUMED_HUB = "ASSUMED_HUB"
+    UNKNOWN = "UNKNOWN"
+
+
+class RouteInfoKind(StrEnum):
+    NONSTOP_STATED = "NONSTOP_STATED"
+    SERVES_AIRPORT = "SERVES_AIRPORT"
+    CONNECTION_STATED = "CONNECTION_STATED"
+
+
+class RouteInfoOrigin(StrEnum):
+    OFFICIAL_PAGE = "OFFICIAL_PAGE"
+    SEARCH_SNIPPET = "SEARCH_SNIPPET"
+
+
+class SkipReason(StrEnum):
+    ROBOTS_DISALLOW = "ROBOTS_DISALLOW"
+    CRAWL_DELAY_TOO_LONG = "CRAWL_DELAY_TOO_LONG"
+    BREAKER_OPEN = "BREAKER_OPEN"
+    CHALLENGE = "CHALLENGE"
+    HTTP_ERROR = "HTTP_ERROR"
+    TIMEOUT = "TIMEOUT"
+    DEADLINE = "DEADLINE"
+    SEARCH_UNAVAILABLE = "SEARCH_UNAVAILABLE"
+    NO_RESULTS = "NO_RESULTS"
+    NOT_ALLOWLISTED = "NOT_ALLOWLISTED"
+
+
 class ChannelOrigin(StrEnum):
     CURATED = "CURATED"
     OFFICIAL_PAGE = "OFFICIAL_PAGE"  # named on a fetched official government page; not a confirmation
@@ -602,6 +642,14 @@ class VisaSection(_Lenient):
     )
 
 
+class FxRate(_Lenient):
+    from_: str = Field(alias="from")
+    to: str
+    rate: float
+    as_of: dt.date | None = None
+    source: str
+
+
 # ----------------------------------------------------------------------------- FLIGHTS
 
 
@@ -645,6 +693,18 @@ class PriceObservation(_Lenient):
     context: _Ctx = ""
     outlier: bool = False
     date_evidence: DateEvidence = Field(default=DateEvidence.DATED, json_schema_extra=SERVER_ONLY)  # 1.5
+    # ---- 1.12 additive, server-only: facts only when the source text states them (null = not stated)
+    carriers: list[Short] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    stops: int | None = Field(default=None, ge=0, le=5, json_schema_extra=SERVER_ONLY)
+    via_iata: list[str] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    duration_minutes: int | None = Field(default=None, ge=20, le=2880, json_schema_extra=SERVER_ONLY)
+    depart_time: Annotated[str, BeforeValidator(_truncating(5))] | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    arrive_time: Annotated[str, BeforeValidator(_truncating(5))] | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    arrive_next_day: bool | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    bags: BagsStated | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    scope_stated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    travel_dates_text: Annotated[str, BeforeValidator(_truncating(40))] | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    fx: FxRate | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class FlightPicks(_Lenient):
@@ -653,12 +713,44 @@ class FlightPicks(_Lenient):
     most_comfortable_id: str | None = None
 
 
+class ResearchSkip(_Lenient):
+    domain: Short
+    reason: SkipReason
+
+
+class RouteInfoItem(_Lenient):
+    """1.12, server-only. Route information from an airline's own page or snippet; never a fare or a schedule."""
+
+    kind: RouteInfoKind
+    carrier: Short | None = None
+    airport_iata: str | None = None
+    via_iata: str | None = None
+    source: Source
+    accessed_at: dt.datetime | None = None
+    origin_kind: RouteInfoOrigin
+
+
+class AirportComparisonRow(_Lenient):
+    iata: str
+    name: Short | None = None
+    rank_in_list: int | None = None
+    low: Money | None = None
+    median: Money | None = None
+    observation_count: int = 0
+    nonstop_stated: bool = False
+    source_domains: Annotated[list[Short], BeforeValidator(_cap(6))] = Field(default_factory=list)
+
+
 class FlightResearch(_Lenient):
     searches_run: int = 0
     pages_checked: int = 0
     observations: int = 0
     generated_at: dt.datetime | None = None
     note: Txt = ""
+    # ---- 1.12 additive, server-only
+    skipped: Annotated[list[ResearchSkip], BeforeValidator(_cap(8))] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    cached: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+    degraded: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
 
 
 class FlightScoring(_Lenient):
@@ -720,6 +812,12 @@ class FlightOption(_Lenient):
     return_stops: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)  # null = not checked
     # ---- 1.8 additive, server-only: lowest round-trip teaser x season factor (only beside a FLOOR figure)
     figure_low: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.12 additive, server-only
+    stops_basis: StopsBasis = Field(default=StopsBasis.UNKNOWN, json_schema_extra=SERVER_ONLY)
+    price_median: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    observation_count: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)
+    arrival_iata: str | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    departure_iata: str | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
     @field_validator("carriers", mode="before")
     @classmethod
@@ -736,7 +834,7 @@ class FlightOption(_Lenient):
     @field_validator("price_observations", mode="after")
     @classmethod
     def _cap_observations(cls, v: list[PriceObservation]) -> list[PriceObservation]:
-        return v[:5]
+        return v[:10]
 
     @field_validator("reasons", mode="after")
     @classmethod
@@ -760,6 +858,11 @@ class FlightSection(_Lenient):
     scoring: FlightScoring | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     route_facts: RouteFacts | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     open_jaw_suggestion: Txt | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
+    # ---- 1.12 additive, server-only
+    route_info: Annotated[list[RouteInfoItem], BeforeValidator(_cap(12))] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    airport_comparison: Annotated[list[AirportComparisonRow], BeforeValidator(_cap(4))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 # ----------------------------------------------------------------------------- HOTELS
@@ -931,14 +1034,6 @@ class BudgetLine(_Lenient):
     tier: CostTier | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5
     unit_note: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.5
     line_kind: BudgetLineKind | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
-
-
-class FxRate(_Lenient):
-    from_: str = Field(alias="from")
-    to: str
-    rate: float
-    as_of: dt.date | None = None
-    source: str
 
 
 class UserBudget(_Lenient):

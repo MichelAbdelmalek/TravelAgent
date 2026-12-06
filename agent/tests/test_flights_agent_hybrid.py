@@ -19,9 +19,11 @@ from app.models.sections import (
     FlightOption,
     FlightResearch,
     FlightSection,
+    OfferKind,
     PriceObservation,
     PriceScope,
     RouteFacts,
+    StopsBasis,
 )
 from app.orchestration.fallbacks import deterministic_brief
 from app.services.link_policy import load_official_domains, make_source, process_links
@@ -41,6 +43,7 @@ def usd(x) -> Money:
 def option(i: int, price, carriers=("EK",), stops=0, **kw) -> FlightOption:
     return FlightOption(
         id=f"r{i}", price=usd(price) if price is not None else None, carriers=list(carriers), stops=stops,
+        stops_basis=StopsBasis.STATED if stops is not None else StopsBasis.UNKNOWN, duration_is_estimated=False,
         total_duration_minutes=kw.pop("dur", 420), **kw,
     )
 
@@ -137,7 +140,7 @@ async def test_request_is_pii_free(env, monkeypatch):
     await FlightAgent(ctx).build_deterministic(req, brief)
     rr, _ = cap[0]
     fields = {f.name for f in dataclasses.fields(rr)}
-    assert fields == {"origin_iata", "dest_iata", "month", "cabin", "return_origin_iata", "round_trip", "target_currency"}
+    assert fields == {"origin_iata", "dest_iata", "month", "cabin", "return_origin_iata", "round_trip", "target_currency", "alt_dest_iata"}
     assert len(rr.origin_iata) == 3 and len(rr.dest_iata) == 3 and len(rr.month) == 7
     blob = repr(rr).lower()
     for t in req.travelers:
@@ -214,3 +217,57 @@ async def test_agentic_amadeus_prices_kept(env):
     trace.tool_counts["amadeus_flight_offers"] = 1
     out = FlightAgent(ctx).finalize(FlightSection(options=[option(1, 400)]), trace, req, brief)
     assert out.options[0].price is not None and out.data_source == DataSource.AMADEUS
+
+
+
+# ------------------------------------------------------------------ A16 (cycle 10)
+
+
+def _rethymno_brief(brief):
+    first = brief.city_plan[0]
+    first.city, first.country, first.airport_iata = "Rethymno", "GR", None
+    return brief
+
+
+async def test_rethymno_compares_chq_and_her(env, monkeypatch):
+    """T9: the stay city has no airport of its own, so the request carries one further airport and the ranked rows
+    come back in the section (CHQ listed first by country_facts)."""
+    from app.models.sections import AirportComparisonRow
+
+    ctx, req, brief = env
+    brief = _rethymno_brief(brief)
+    cap: list = []
+    res = research_result([option(1, 300)], observations=1)
+    res.airport_comparison = [
+        AirportComparisonRow(iata="HER", observation_count=0),
+        AirportComparisonRow(iata="CHQ", low=usd(250), observation_count=2),
+    ]
+    patch_research(monkeypatch, res, cap)
+    out = await FlightAgent(ctx).build_deterministic(req, brief)
+    rr, _ = cap[0]
+    assert rr.dest_iata != rr.alt_dest_iata and rr.alt_dest_iata in {"CHQ", "HER"}
+    rows = {r.iata: r for r in out.section_model.airport_comparison}
+    assert rows["CHQ"].rank_in_list == 1 and rows["HER"].rank_in_list == 2
+    assert rows["HER"].low is None  # shown as "No price found", never invented
+
+
+async def test_alt_airport_shares_budget_and_deadline(env, monkeypatch):
+    """T9: one research call carries both airports (no second call), so the search budget and the deadline are shared."""
+    ctx, req, brief = env
+    cap: list = []
+    patch_research(monkeypatch, research_result([]), cap)
+    await FlightAgent(ctx).build_deterministic(req, _rethymno_brief(brief))
+    assert len(cap) == 1
+
+
+async def test_option_google_link_has_dates(env, monkeypatch):
+    """T10: a route-strategy option's Google link is replaced by the dated section link."""
+    from app.models.common import Link, LinkKind
+
+    ctx, req, brief = env
+    opt = option(1, 300, kind=OfferKind.ROUTE_STRATEGY)
+    opt.booking_links = [Link(url="https://www.google.com/travel/flights?q=month-only", label="Google Flights", kind=LinkKind.SEARCH)]
+    patch_research(monkeypatch, research_result([opt], observations=1))
+    out = await FlightAgent(ctx).build_deterministic(req, brief)
+    got = out.section_model.options[0].booking_links
+    assert got and all("month-only" not in ln.url for ln in got)
