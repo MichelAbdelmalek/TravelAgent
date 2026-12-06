@@ -22,3 +22,15 @@ def test_lb_and_eg_schengen_rows_confirmed(entry_id: str, nat: str) -> None:
     got = classify_traveller([nat], "FR", kb=kb, today=date.today(), stale_days=180)
     assert got.entry_type is EntryType.VISA_REQUIRED
     assert got.entry_id == entry_id
+
+
+def test_us_schengen_visa_free_90_180() -> None:
+    kb = get_kb()
+    assert kb is not None
+    entry = kb.get("req.us.schengen")
+    assert entry is not None
+    assert person_confirmed(entry) and entry.checked_by == "person" and entry.last_checked is not None
+    got = classify_traveller(["US"], "GR", kb=kb, today=date.today(), stale_days=180)
+    assert got.entry_type is EntryType.VISA_FREE
+    assert got.max_stay_days == 90
+    assert got.entry_id == "req.us.schengen"

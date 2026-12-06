@@ -1,6 +1,6 @@
 # Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
 #
-# H1 (2026-12-06): req.lb.schengen and req.eg.schengen were confirmed by a person against Annex I (Michel read EUR-Lex); the rows below stay drafts.
+# H1 (2026-12-06): req.lb.schengen and req.eg.schengen (Annex I) and req.us.schengen (Annex II) were confirmed by a person (Michel read EUR-Lex); the other rows below stay drafts.
 #
 # A8 (2026-12-02): AI review (not a person) of GB, US and CA against official pages read that day is recorded in each note; Schengen could not be
 # verified (EUR-Lex gave no text). last_checked stays null and confidence LOW on purpose: every entry is still a DRAFT until a person confirms it.
@@ -33,6 +33,18 @@ requirements:
     max_stay: {days: 90, period_days: 180}
     note: Person-confirmed on 2026-12-06, Egypt is listed in Annex I of Regulation (EU) 2018/1806 (third countries whose nationals need a visa), read on EUR-Lex; the consolidated-version date was not recorded.
     sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I (read on EUR-Lex 2026-12-06)"}]
+    last_checked: 2026-12-06
+    checked_by: person
+    confidence: HIGH
+    status_default: REQUIRED
+  - id: req.us.schengen
+    nationality: US
+    destination_group: SCHENGEN
+    purpose: SHORT_STAY
+    requirement: VISA_FREE
+    max_stay: {days: 90, period_days: 180}
+    note: Person-confirmed on 2026-12-06, the United States is listed in Annex II of Regulation (EU) 2018/1806 (visa-exempt for stays of up to 90 days in any 180-day period), read on EUR-Lex. ETIAS status was not checked and is not stated.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex II (read on EUR-Lex 2026-12-06)"}]
     last_checked: 2026-12-06
     checked_by: person
     confidence: HIGH

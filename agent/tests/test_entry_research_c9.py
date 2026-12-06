@@ -107,9 +107,9 @@ def test_pairs_to_check_person_row_confirmed_others_rest():
     from app.orchestration.hybrid import pairs_to_check
     from app.services.visa_kb import VisaKb
     from tests.visa_helpers import req_entry
-    from tests.visa_v8_helpers import make_req, real_kb
+    from tests.visa_v8_helpers import kb_without, make_req
 
-    base = real_kb()
+    base = kb_without("req.us.schengen")  # the shipped US row is person-confirmed since H13; this test needs US unconfirmed
     e = dataclasses.replace(req_entry("req.test.person", "EG", "SCHENGEN", "VISA_REQUIRED", stay=90), checked_by="person")
     kb = VisaKb(entries=(*base.entries, e), version=base.version, _by_id={x.id: x for x in (*base.entries, e)})
     req = make_req(residence="EG", nats=("EG", "US"), dest="GR")

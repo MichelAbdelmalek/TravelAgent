@@ -46,9 +46,9 @@ async def test_cycle8_crete_brief(settings, osm4, flights_a, caplog):  # noqa: F
     # flights search Cairo to Chania, not "no airport"
     assert r.flights.search_params.origin_iata == "CAI" and r.flights.search_params.destination_iata == "CHQ"
     assert not any(w.code == "FLIGHT_NO_AIRPORT" for w in r.overview.warnings)
-    # traveller B (US passport): the US row is not shipped, so the answer is unknown; traveller A (EG) has the draft row
+    # both rows are person-confirmed since H1/H13 (2026-12-06): A (EG) needs a visa, B (US passport) is visa-free
     by_ref = {t.traveler_ref: t for t in r.visa.per_traveler}
     assert by_ref["t1"].requirement.value == "VISA_REQUIRED"
-    assert by_ref["t2"].requirement.value == "UNKNOWN"
+    assert by_ref["t2"].requirement.value == "VISA_FREE"
     # the rule-based overview may state the figure; an AI overview may not (test_synth_budget_c8 covers the rejection)
     assert "Budget status: UNDER" in " ".join([r.overview.summary or "", *r.overview.highlights])

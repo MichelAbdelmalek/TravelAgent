@@ -68,7 +68,7 @@ def test_seed_numbers_not_confirmed_stay_draft(kb):
     assert kb.get("schengen.insurance_min").data["min_cover"] == 30000
     assert kb.get("schengen.fingerprint_reuse").data["months"] == 59
     for e in kb.collection("requirements"):
-        if e.id in ("req.lb.schengen", "req.eg.schengen"):  # confirmed by a person on 2026-12-06 (H1)
+        if e.id in ("req.lb.schengen", "req.eg.schengen", "req.us.schengen"):  # confirmed by a person on 2026-12-06 (H1, H13)
             assert e.checked_by == "person", e.id
             continue
         assert e.last_checked is None, e.id

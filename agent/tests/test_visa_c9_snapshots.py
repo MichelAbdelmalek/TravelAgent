@@ -67,7 +67,10 @@ async def test_a_eg_and_us_to_gr_failures_are_per_traveller(settings, monkeypatc
     from app.models.request import PlanRequest
 
     req = PlanRequest.model_validate(d)
-    section, _ = await build(web, settings, draft_real_kb("req.eg.schengen"), req)
+    base = draft_real_kb("req.eg.schengen")  # EG and US rows are person-confirmed now: keep EG as a draft, drop US (no curated row)
+    kb = VisaKb(entries=tuple(e for e in base.entries if e.id != "req.us.schengen"), version=base.version,
+                _by_id={k: v for k, v in base._by_id.items() if k != "req.us.schengen"})
+    section, _ = await build(web, settings, kb, req)
     rows = {(r.nationality): r for r in section.entry_research}
     assert rows["EG"].reason is ER.ROBOTS_DISALLOWED and rows["US"].reason is ER.SOURCE_PAUSED
     for r in rows.values():

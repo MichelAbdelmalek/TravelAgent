@@ -1,6 +1,7 @@
 """A14.1: a mixed-nationality party (EG and US to Greece), the ETIAS tip trigger and the permissive-draft label.
 
-The `req.us.schengen` row is a TEST FIXTURE only (A14.ASK 1: it does not ship in the knowledge base)."""
+The `_us_row()` below is a DRAFT FIXTURE. Since H13 (2026-12-06) a person-confirmed `req.us.schengen` ships; `_kb()` drops it so the
+fixture can stand in for a draft permissive row."""
 
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ def _tip():
 
 def _kb(*extra) -> VisaKb:
     base = real_kb()
-    entries = (*base.entries, *extra)
+    entries = (*(e for e in base.entries if e.id != "req.us.schengen"), *extra)
     return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
 
 
@@ -40,9 +41,9 @@ def _req(nats=(("EG",), ("US",))):
     return req.model_copy(update={"travelers": travellers})
 
 
-def test_shipped_kb_has_the_eg_row_and_no_us_row():
+def test_shipped_kb_has_the_eg_and_us_rows_confirmed():
     ids = {e.id for e in real_kb().entries}
-    assert "req.eg.schengen" in ids and "req.us.schengen" not in ids
+    assert "req.eg.schengen" in ids and "req.us.schengen" in ids
     row = next(e for e in real_kb().entries if e.id == "req.eg.schengen")
     assert row.last_checked is not None and row.checked_by == "person" and row.confidence.value == "HIGH"  # H1, 2026-12-06
 
@@ -59,7 +60,7 @@ def test_eg_us_party_to_gr():
 
 
 def test_without_the_us_row_traveller_b_stays_unknown():
-    s, _ = build(_req())
+    s, _ = build(_req(), kb=_kb())
     assert s.per_traveler[1].requirement is Requirement.UNKNOWN
 
 
