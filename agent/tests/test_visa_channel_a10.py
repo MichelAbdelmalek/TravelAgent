@@ -147,7 +147,7 @@ async def test_curated_centre_skips_lookup(settings, monkeypatch):
     state(monkeypatch)
     web = portal_web()
     section, _ = await build(web, fetch_on(settings), kb=real_kb())
-    assert web.page_fetches() == [] and section.application.channel_confirmed is False  # A15.T1: agent-curated, not person-confirmed
+    assert web.page_fetches() == [] and section.application.channel_confirmed is True  # H14: centre.eg.nl is person-confirmed
     assert section.application.channel is Channel.VFS_GLOBAL
 
 

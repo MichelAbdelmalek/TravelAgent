@@ -34,3 +34,20 @@ def test_us_schengen_visa_free_90_180() -> None:
     assert got.entry_type is EntryType.VISA_FREE
     assert got.max_stay_days == 90
     assert got.entry_id == "req.us.schengen"
+
+
+@pytest.mark.parametrize("centre_id", ["centre.eg.nl", "centre.lb.de"])  # LB to NL joins when a person has read its page (H14)
+def test_centres_confirmed_by_person(centre_id: str) -> None:
+    kb = get_kb()
+    assert kb is not None
+    entry = kb.get(centre_id)
+    assert entry is not None
+    assert person_confirmed(entry) and entry.confidence.value != "LOW" and entry.last_checked is not None
+
+
+def test_lb_de_centre_names_vfs_and_no_walk_in() -> None:
+    kb = get_kb()
+    assert kb is not None
+    entry = kb.centre("LB", "DE")
+    assert entry is not None and str(entry.data["channel"]) == "VFS_GLOBAL"
+    assert "walk_in" not in entry.data  # the embassy page says walk-in is not available

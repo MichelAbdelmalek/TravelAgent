@@ -5,6 +5,7 @@
 #  - France-Visas itself refused automated access (HTTP 403 on robots.txt), so it was not read and no workaround was tried;
 #  - both candidate provider pages below come from provider sites and a web search, NOT from an official government page.
 # A maintainer must open France-Visas (end of the online form) or ask the consulate, then set channel and last_checked.
+# H14 (2026-12-06): centre.eg.nl was confirmed by a person on the same page (text read in full). centre.lb.de was confirmed the same day from the German embassy page (walk-in is NOT available any more; the old walk_in text was removed). centre.lb.nl stays agent_curation until a person reads its page.
 # A10 (2026-12-02): centre.eg.nl added from the Dutch government page for Egypt (netherlandsworldwide.nl, apply-egypt), re-read 2026-12-02; agent_curation, MEDIUM, NOT human-confirmed.
 # Candidate TLScontact page: the 'lbBEY2fr' Beirut centre page. Candidate VFS page: the usual VFS URL pattern for Lebanon and France, unverified.
 schema: 1
@@ -29,20 +30,15 @@ centres:
     destination: DE
     channel: VFS_GLOBAL
     provider_urls:
-      # A8.3: final redirect target of the former https://www.vfsglobal.com/germany/lebanon, observed 2026-12-02 (cycle review 2; the app never fetches provider pages)
+      # A8.3: final redirect target of the former https://www.vfsglobal.com/germany/lebanon, observed 2026-12-02 (the app never fetches provider pages)
       - https://visa.vfsglobal.com/lbn/en/deu
-    # A8.3: read on the embassy page 2026-12-02 (paraphrased, not copied from any review)
-    walk_in:
-      text: "walk in without an appointment daily 11:00 to 13:00; complete documents only"
-      source: https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734
     form_url: https://videx.diplo.de/
-    note: The German Embassy Beirut says applications are lodged in person at the VFS Global centre in Hamra, Beirut. Booking runs through VFS; walk-in is also possible at set hours. A VFS service fee applies on top of the visa fee.
+    note: The German Embassy Beirut says it works only with VFS Global (Gefinor Center, Block A, 1st floor, Hamra). Book an appointment; walk-in is not available. VFS sells optional paid services. The embassy usually decides within 15 days.
     sources:
-      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548734-2548734", ref: "Terminvereinbarung"}
-      - {url: "https://beirut.diplo.de/lb-de/service/05-visaeinreise/2548728-2548728", ref: "Terminvereinbarung"}
-    last_checked: 2026-12-02
-    checked_by: agent_curation
-    confidence: MEDIUM
+      - {url: "https://beirut.diplo.de/lb-ar/service/visa-einreise/2088956-2088956", ref: "Schengen visa applications (Arabic, page dated 2025-06-02, read 2026-12-06)"}
+    last_checked: 2026-12-06
+    checked_by: person
+    confidence: HIGH
     status_default: REQUIRED
   - id: centre.lb.nl
     residence: LB
@@ -65,10 +61,10 @@ centres:
     provider_urls:
       - https://visa.vfsglobal.com/egy/en/nld
     form_url: https://consular.mfaservices.nl/schengen-visa/short-stay
-    note: The Dutch government page for Egypt says Schengen visa applications are made at the VFS Global application centre in Cairo, with the appointment booked online at VFS. Do not use an intermediary.
+    note: The Dutch government page for Egypt says Schengen visa applications are made at the VFS Global application centre in Cairo, with the appointment booked online at VFS. Residents of Egypt, Iraq, Libya, Sudan and Yemen apply there. Do not use an intermediary.
     sources:
       - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-egypt", ref: "Apply for a Schengen visa in Egypt"}
-    last_checked: 2026-12-02
-    checked_by: agent_curation
-    confidence: MEDIUM
+    last_checked: 2026-12-06
+    checked_by: person
+    confidence: HIGH
     status_default: REQUIRED

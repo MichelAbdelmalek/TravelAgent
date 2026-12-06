@@ -30,7 +30,7 @@ def test_curated_steps_name_vfs_and_videx():
         pytest.fail("steps must reach the form")
     blob = json.dumps([st.model_dump(mode="json") for st in s.steps])
     assert "VFS Global" in blob and "videx.diplo.de" in blob and "site:tlscontact" not in blob
-    assert "11:00" in blob and "as stated by the embassy" in blob  # the walk-in text
+    assert "walk in" not in blob.lower()  # H14: the embassy page says walk-in is not available
 
 
 def test_unknown_channel_keeps_all_families():
@@ -59,9 +59,8 @@ def test_fallback_queries_follow_the_channel():
 
 def test_walk_in_optional_and_validated():
     kb = get_kb()
-    e = kb.centre("LB", "DE")
-    assert e.data["walk_in"]["text"] and len(e.data["walk_in"]["text"]) <= 120
-    assert "walk_in" not in kb.centre("LB", "NL").data  # optional
+    # H14 (2026-12-06): the embassy page says walk-in is not available, so no shipped centre carries a walk_in text
+    assert "walk_in" not in kb.centre("LB", "DE").data and "walk_in" not in kb.centre("LB", "NL").data  # optional
 
 
 def test_walk_in_loader_rejects_non_official_source():

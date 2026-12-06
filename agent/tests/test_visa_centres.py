@@ -109,14 +109,14 @@ def test_centre_eg_nl_row_loads():
     assert kb is not None
     e = kb.centre("EG", "NL")
     assert e is not None and e.id == "centre.eg.nl" and str(e.data["channel"]) == "VFS_GLOBAL"
-    assert "mfaservices.nl" in str(e.data["form_url"]) and e.last_checked == date(2026, 12, 2)
-    assert e.checked_by == "agent_curation" and e.confidence is Confidence.MEDIUM  # not human-confirmed
+    assert "mfaservices.nl" in str(e.data["form_url"]) and e.last_checked == date(2026, 12, 6)
+    assert e.checked_by == "person" and e.confidence is Confidence.HIGH  # H14: a person read the Dutch government page
     assert [s.url for s in e.sources] == ["https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-egypt"]
 
 
 def test_lb_de_shows_likely_channel():
-    """A15 T1: the shipped LB->DE row is agent-curated: channel known, never confirmed, no appointment link."""
+    """H14 (2026-12-06): the shipped LB->DE row is person-confirmed from the German embassy page; walk-in is not available."""
     from app.services.visa_kb import get_kb
 
     r = resolve_centre("LB", "DE", entry=get_kb().centre("LB", "DE"), official=OFFICIAL, today=date(2026, 12, 5), stale_days=180)
-    assert r.channel == "VFS_GLOBAL" and not r.channel_confirmed and r.verify and r.walk_in is not None
+    assert r.channel == "VFS_GLOBAL" and r.channel_confirmed and r.walk_in is None
