@@ -18,8 +18,8 @@ requirements:
     requirement: VISA_REQUIRED
     visa_type: Schengen C
     max_stay: {days: 90, period_days: 180}
-    note: Person-confirmed on 2026-12-06, Lebanon is listed in Annex I of Regulation (EU) 2018/1806 (third countries whose nationals need a visa), read on EUR-Lex; the consolidated-version date was not recorded.
-    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I (read on EUR-Lex 2026-12-06)"}]
+    note: Person-confirmed on 2026-12-06, Lebanon is listed in Annex I of Regulation (EU) 2018/1806 (third countries whose nationals need a visa), read on EUR-Lex as the original text of 14 November 2018 (OJ L 303); later amendments were not checked.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I (original text of 14 Nov 2018, read on EUR-Lex 2026-12-06)"}]
     last_checked: 2026-12-06
     checked_by: person
     confidence: HIGH
@@ -31,8 +31,8 @@ requirements:
     requirement: VISA_REQUIRED
     visa_type: Schengen C
     max_stay: {days: 90, period_days: 180}
-    note: Person-confirmed on 2026-12-06, Egypt is listed in Annex I of Regulation (EU) 2018/1806 (third countries whose nationals need a visa), read on EUR-Lex; the consolidated-version date was not recorded.
-    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I (read on EUR-Lex 2026-12-06)"}]
+    note: Person-confirmed on 2026-12-06, Egypt is listed in Annex I of Regulation (EU) 2018/1806 (third countries whose nationals need a visa), read on EUR-Lex as the original text of 14 November 2018 (OJ L 303); later amendments were not checked.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex I (original text of 14 Nov 2018, read on EUR-Lex 2026-12-06)"}]
     last_checked: 2026-12-06
     checked_by: person
     confidence: HIGH
@@ -43,8 +43,8 @@ requirements:
     purpose: SHORT_STAY
     requirement: VISA_FREE
     max_stay: {days: 90, period_days: 180}
-    note: Person-confirmed on 2026-12-06, the United States is listed in Annex II of Regulation (EU) 2018/1806 (visa-exempt for stays of up to 90 days in any 180-day period), read on EUR-Lex. ETIAS status was not checked and is not stated.
-    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex II (read on EUR-Lex 2026-12-06)"}]
+    note: Person-confirmed on 2026-12-06, the United States is listed in Annex II of Regulation (EU) 2018/1806 (visa-exempt for stays of up to 90 days in any 180-day period), read on EUR-Lex as the original text of 14 November 2018 (OJ L 303); later amendments and ETIAS were not checked.
+    sources: [{url: "https://eur-lex.europa.eu/eli/reg/2018/1806/oj", ref: "Annex II (original text of 14 Nov 2018, read on EUR-Lex 2026-12-06)"}]
     last_checked: 2026-12-06
     checked_by: person
     confidence: HIGH
