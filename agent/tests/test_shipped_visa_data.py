@@ -1,0 +1,24 @@
+"""Pins the SHIPPED visa data (never a fixture): a row a person confirmed must stay confirmed and must classify as expected."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.services.visa_kb import get_kb, person_confirmed
+from app.services.visa_requirements import EntryType, classify_traveller
+
+
+@pytest.mark.parametrize(("entry_id", "nat"), [("req.lb.schengen", "LB"), ("req.eg.schengen", "EG")])
+def test_lb_and_eg_schengen_rows_confirmed(entry_id: str, nat: str) -> None:
+    kb = get_kb()
+    assert kb is not None
+    entry = kb.get(entry_id)
+    assert entry is not None
+    assert person_confirmed(entry)
+    assert entry.checked_by == "person"
+    assert entry.last_checked is not None
+    got = classify_traveller([nat], "FR", kb=kb, today=date.today(), stale_days=180)
+    assert got.entry_type is EntryType.VISA_REQUIRED
+    assert got.entry_id == entry_id

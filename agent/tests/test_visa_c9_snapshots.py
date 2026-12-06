@@ -17,7 +17,7 @@ from app.tools import entry_research as er
 
 from .test_entry_research import FakeWeb, hit
 from .visa_helpers import req_entry
-from .visa_v8_helpers import brief_for, kb_without, make_req, real_kb
+from .visa_v8_helpers import brief_for, draft_real_kb, kb_without, make_req
 
 OFF = load_official_domains()
 TODAY = date(2026, 12, 5)
@@ -67,7 +67,7 @@ async def test_a_eg_and_us_to_gr_failures_are_per_traveller(settings, monkeypatc
     from app.models.request import PlanRequest
 
     req = PlanRequest.model_validate(d)
-    section, _ = await build(web, settings, real_kb(), req)
+    section, _ = await build(web, settings, draft_real_kb("req.eg.schengen"), req)
     rows = {(r.nationality): r for r in section.entry_research}
     assert rows["EG"].reason is ER.ROBOTS_DISALLOWED and rows["US"].reason is ER.SOURCE_PAUSED
     for r in rows.values():
@@ -115,7 +115,7 @@ async def test_c_embassy_direct_page_gives_embassy(settings, monkeypatch):
 async def test_d_evisa_pair_gives_portal_only(settings, monkeypatch):
     setup(monkeypatch)
     dest = next(d for d in ("FR", "NL", "DE") if OFF.portals.get(d))
-    base = kb_without("centre.eg.nl")
+    base = kb_without("centre.eg.nl", "req.eg.schengen")
     extra = req_entry("req.test.evisa", "EG", dest, "EVISA")
     kb = VisaKb(entries=(*base.entries, extra), version=base.version, _by_id={e.id: e for e in (*base.entries, extra)})
     req = make_req(residence="EG", nats=("EG",), dest=dest)

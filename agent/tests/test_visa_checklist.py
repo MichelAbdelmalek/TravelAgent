@@ -21,6 +21,7 @@ from .visa_v8_helpers import (
     TODAY,
     FakeWeb,
     brief_for,
+    draft_real_kb,
     kb_with_fresh_requirement,
     live_source,
     make_req,
@@ -54,7 +55,7 @@ def by_id(section: VisaSection, doc_id: str):
 
 def test_lb_to_fr_with_kb_fills_the_section():
     req = make_req()
-    s, w = build(req)
+    s, w = build(req, kb=draft_real_kb("req.lb.schengen"))
     t = s.per_traveler[0]
     assert t.requirement is Requirement.VISA_REQUIRED and t.checklist_kind is ChecklistKind.CONSULAR_VISA
     assert t.best_nationality == "LB" and t.max_stay_days == 90 and t.fact is not None and t.fact.origin is FactOrigin.CURATED

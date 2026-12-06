@@ -44,14 +44,13 @@ def test_shipped_kb_has_the_eg_row_and_no_us_row():
     ids = {e.id for e in real_kb().entries}
     assert "req.eg.schengen" in ids and "req.us.schengen" not in ids
     row = next(e for e in real_kb().entries if e.id == "req.eg.schengen")
-    assert row.last_checked is None and row.confidence.value == "LOW" and str(row.data["note"]).startswith("DRAFT, reviewed by AI, not by a person")
+    assert row.last_checked is not None and row.checked_by == "person" and row.confidence.value == "HIGH"  # H1, 2026-12-06
 
 
 def test_eg_us_party_to_gr():
     s, _ = build(_req(), kb=_kb(_us_row()))
     a, b = s.per_traveler
     assert a.requirement is Requirement.VISA_REQUIRED and a.checklist_kind is ChecklistKind.CONSULAR_VISA
-    assert "draft" in (a.notes or "").lower()
     assert b.requirement is Requirement.VISA_FREE and b.checklist_kind is ChecklistKind.VISA_FREE_ENTRY
     assert "draft" in (b.notes or "").lower()  # A14.1.3: a permissive draft is labelled
     assert not any(b.traveler_ref in d.applies_to for d in s.documents)

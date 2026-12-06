@@ -69,9 +69,24 @@ def real_kb() -> VisaKb:
     return kb
 
 
+def draft_real_kb(*ids: str) -> VisaKb:
+    """The bundled KB with the named rows put back to the DRAFT shape they had before a person confirmed them (H1, 2026-12-06).
+    For tests of draft behaviour that used the shipped LB/EG Schengen rows as the draft stand-in."""
+    import dataclasses
+
+    base = real_kb()
+    entries = tuple(
+        dataclasses.replace(e, last_checked=None, checked_by=None, confidence=Confidence.LOW,
+                            data={**e.data, "last_checked": None, "checked_by": None, "confidence": "LOW"})
+        if e.id in ids else e
+        for e in base.entries
+    )
+    return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
+
+
 def kb_with_fresh_requirement(nat: str = "LB", dest: str = "SCHENGEN", requirement: str = "VISA_REQUIRED") -> VisaKb:
     """The bundled KB plus one FRESH curated requirement entry (the seed entry is a draft)."""
-    base = real_kb()
+    base = draft_real_kb("req.lb.schengen", "req.eg.schengen")  # the shipped rows are person-confirmed now: restore the draft stand-in
     extra = req_entry("req.test.fresh", nat, dest, requirement, stay=90)
     entries = (*base.entries, extra)
     return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})

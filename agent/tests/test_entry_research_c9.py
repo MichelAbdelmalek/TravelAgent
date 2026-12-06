@@ -94,10 +94,10 @@ def _settings_obj():
 def test_draft_pair_is_researched():
     """EG->GR has a draft curated row: it is still checked (A15), and listed before the plain pairs."""
     from app.orchestration.hybrid import pairs_to_check
-    from tests.visa_v8_helpers import make_req, real_kb
+    from tests.visa_v8_helpers import draft_real_kb, make_req
 
     req = make_req(residence="EG", nats=("EG",), dest="GR")
-    pairs, confirmed = pairs_to_check(req, real_kb(), None, _settings_obj(), TODAY)
+    pairs, confirmed = pairs_to_check(req, draft_real_kb("req.eg.schengen"), None, _settings_obj(), TODAY)
     assert ("EG", "GR") in pairs and confirmed == []
 
 

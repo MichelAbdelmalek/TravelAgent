@@ -151,11 +151,11 @@ async def test_hybrid_llm_down_is_succeeded_with_full_sections(settings, monkeyp
     # agent states are not all FALLBACK: deterministic sections report SUCCEEDED
     assert all(p.status == AgentStatus.SUCCEEDED for p in job.agents.values())
     # visa stays honest
-    # V8: the curated LB entry is a draft, so nothing is certain: LOW confidence, every item VERIFY, honest wording
-    assert all(t.requirement.value in ("VISA_REQUIRED", "UNKNOWN") for t in result.visa.per_traveler)
-    assert all(t.confidence.value == "LOW" for t in result.visa.per_traveler)
-    assert result.visa.documents and {d.status.value for d in result.visa.documents} == {"VERIFY"}
-    assert "verify" in result.visa.summary.lower() and "not interpreted automatically" not in result.visa.summary
+    # V8 / H1: the curated LB row was confirmed by a person on 2026-12-06, so the requirement is certain; honest wording stays
+    assert all(t.requirement.value == "VISA_REQUIRED" for t in result.visa.per_traveler)
+    assert all(t.confidence.value == "HIGH" for t in result.visa.per_traveler)
+    assert result.visa.documents
+    assert "not interpreted automatically" not in result.visa.summary
 
 
 async def test_hybrid_visa_keeps_only_official_search_results(settings, monkeypatch, req, orchestrator_cls):

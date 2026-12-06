@@ -14,7 +14,7 @@ from app.services.link_policy import Trust, classify, load_official_domains
 from app.services.visa_kb import KB_FILES, effective_state, get_kb, load_kb, pinned_checksums, verified_bytes
 
 DATA = Path(__file__).resolve().parent.parent / "app" / "data"
-CURATION_DAY = date(2026, 12, 2)
+CURATION_DAY = date(2026, 12, 6)  # H1 confirmed two rows on this day
 PROVIDER_HOSTS = ("vfsglobal.com", "tlscontact.com", "blsinternational.com")
 
 
@@ -68,6 +68,9 @@ def test_seed_numbers_not_confirmed_stay_draft(kb):
     assert kb.get("schengen.insurance_min").data["min_cover"] == 30000
     assert kb.get("schengen.fingerprint_reuse").data["months"] == 59
     for e in kb.collection("requirements"):
+        if e.id in ("req.lb.schengen", "req.eg.schengen"):  # confirmed by a person on 2026-12-06 (H1)
+            assert e.checked_by == "person", e.id
+            continue
         assert e.last_checked is None, e.id
 
 
