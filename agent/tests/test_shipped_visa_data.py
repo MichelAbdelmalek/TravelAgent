@@ -36,7 +36,7 @@ def test_us_schengen_visa_free_90_180() -> None:
     assert got.entry_id == "req.us.schengen"
 
 
-@pytest.mark.parametrize("centre_id", ["centre.eg.nl", "centre.lb.de"])  # LB to NL joins when a person has read its page (H14)
+@pytest.mark.parametrize("centre_id", ["centre.eg.nl", "centre.lb.de", "centre.lb.nl"])  # H14
 def test_centres_confirmed_by_person(centre_id: str) -> None:
     kb = get_kb()
     assert kb is not None

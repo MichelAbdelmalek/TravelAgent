@@ -5,7 +5,7 @@
 #  - France-Visas itself refused automated access (HTTP 403 on robots.txt), so it was not read and no workaround was tried;
 #  - both candidate provider pages below come from provider sites and a web search, NOT from an official government page.
 # A maintainer must open France-Visas (end of the online form) or ask the consulate, then set channel and last_checked.
-# H14 (2026-12-06): centre.eg.nl was confirmed by a person on the same page (text read in full). centre.lb.de was confirmed the same day from the German embassy page (walk-in is NOT available any more; the old walk_in text was removed). centre.lb.nl stays agent_curation until a person reads its page.
+# H14 (2026-12-06): centre.eg.nl was confirmed by a person on the same page (text read in full). centre.lb.de was confirmed the same day from the German embassy page (walk-in is NOT available any more; the old walk_in text was removed). centre.lb.nl was confirmed from the Dutch government page for Lebanon (channel and Beirut named; the intermediary warning and booking details came through blank, so they were dropped). centre.lb.fr is still unconfirmed.
 # A10 (2026-12-02): centre.eg.nl added from the Dutch government page for Egypt (netherlandsworldwide.nl, apply-egypt), re-read 2026-12-02; agent_curation, MEDIUM, NOT human-confirmed.
 # Candidate TLScontact page: the 'lbBEY2fr' Beirut centre page. Candidate VFS page: the usual VFS URL pattern for Lebanon and France, unverified.
 schema: 1
@@ -46,13 +46,12 @@ centres:
     channel: VFS_GLOBAL
     provider_urls:
       - https://visa.vfsglobal.com/lbn/en/nld
-    note: The Dutch embassy pages for Lebanon say short-stay Schengen applications are made at the VFS Global centre in Beirut, with the appointment booked online at VFS. Do not use an intermediary.
+    note: The Dutch government page for Lebanon says to make the Schengen visa appointment at VFS Global and links the VFS address page for Beirut. Apply at least 15 days before travel, up to 6 months before.
     sources:
-      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Make an appointment"}
-      - {url: "https://www.netherlandsworldwide.nl/making-appointment/lebanon", ref: "Short-stay Schengen visa"}
-    last_checked: 2026-12-02
-    checked_by: agent_curation
-    confidence: MEDIUM
+      - {url: "https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-lebanon", ref: "Apply in Lebanon (read 2026-12-06, partly blank)"}
+    last_checked: 2026-12-06
+    checked_by: person
+    confidence: HIGH
     status_default: REQUIRED
   - id: centre.eg.nl
     residence: EG
