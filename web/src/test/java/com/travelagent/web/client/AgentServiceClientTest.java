@@ -197,4 +197,27 @@ class AgentServiceClientTest {
         String body = sent.getBodyAsString();
         assertTrue(body.contains("\"question_id\":\"" + q + "\"") && body.contains("\"choice_id\":\"middle\""), body);
     }
+
+    @Test
+    void pasteVisaSendsSnakeCaseNeverRetriesAndParsesTheResult() {
+        wm.stubFor(post(urlEqualTo("/v1/paste/visa")).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"status\":\"OK\",\"channel\":\"VFS_GLOBAL\",\"providers\":[\"VFS_GLOBAL\"],\"quote\":\"q\","
+                        + "\"source_host\":\"www.netherlandsworldwide.nl\",\"residence_matched\":true,\"comparison\":\"MATCHES\"}")));
+        var res = client.pasteVisa(new com.travelagent.web.contract.PasteVisaRequest("EG", "NL", "https://x.nl/a", "hello"));
+        assertEquals("OK", res.status());
+        assertEquals("MATCHES", res.comparison());
+        assertTrue(res.residenceMatched());
+        LoggedRequest sent = wm.findAll(postRequestedFor(urlEqualTo("/v1/paste/visa"))).get(0);
+        String body = sent.getBodyAsString();
+        assertTrue(body.contains("\"source_url\":\"https://x.nl/a\"") && body.contains("\"text\":\"hello\""), body);
+    }
+
+    @Test
+    void pasteVisaIsNeverRetriedOn503() {
+        wm.stubFor(post(urlEqualTo("/v1/paste/visa")).willReturn(aResponse().withStatus(503)));
+        assertThrows(AgentServiceException.Unavailable.class,
+                () -> client.pasteVisa(new com.travelagent.web.contract.PasteVisaRequest("EG", "NL", "https://x.nl/a", "hello")));
+        assertEquals(1, wm.findAll(postRequestedFor(urlEqualTo("/v1/paste/visa"))).size());
+    }
 }

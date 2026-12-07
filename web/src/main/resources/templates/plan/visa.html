@@ -135,6 +135,49 @@
       </div>
     </div>
 
+    <div class="card section-card mb-4 visa-paste" id="visa-paste" th:if="${!print}">
+      <div class="card-body">
+        <h3 class="h5 section-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Paste what the page says</h3>
+        <div class="alert alert-info small py-2 paste-result-rejected" th:if="${pasteResult != null and !pasteResult.ok()}" role="status">
+          <span th:text="${pasteResult.reason()}">Reason</span>
+        </div>
+        <div class="alert alert-warning py-2 paste-result" th:if="${pasteResult != null and pasteResult.ok()}" role="status">
+          <div class="fw-semibold">From your paste, not verified</div>
+          <dl class="row small mb-1 mt-2">
+            <dt class="col-sm-3">Channel named</dt>
+            <dd class="col-sm-9" th:text="${pasteResult.channel() == 'UNKNOWN' ? 'Not clear from the text' : fmt.label(pasteResult.channel())}">VFS Global</dd>
+            <dt class="col-sm-3">Source host</dt>
+            <dd class="col-sm-9" th:text="${pasteResult.sourceHost()}">www.example.gov</dd>
+            <dt class="col-sm-3">The text says</dt>
+            <dd class="col-sm-9 fst-italic" th:text="'&quot;' + ${pasteResult.quote()} + '&quot;'">quote</dd>
+          </dl>
+          <p class="small mb-1" th:if="${pasteResult.reason() != null}" th:text="${pasteResult.reason()}">Reason</p>
+          <p class="small mb-1 paste-comparison" th:switch="${pasteResult.comparison()}">
+            <span th:case="'MATCHES'">This matches our reviewed information.</span>
+            <span th:case="'DIFFERS'">This differs from our reviewed information. Our reviewed information is not changed; check the official page.</span>
+            <span th:case="'REVIEWED_IS_DRAFT'">Our own information for this route is still a draft, so there is nothing to compare with.</span>
+            <span th:case="'NO_REVIEWED_ROW'">We have no reviewed information for this route to compare with.</span>
+            <span th:case="*">The text does not name one channel, so it was not compared.</span>
+          </p>
+          <p class="small mb-0 text-body-secondary">Shown for this page view only: nothing is saved, and we cannot check that this text comes from that page.</p>
+        </div>
+        <p class="small text-body-secondary mb-2">Opened the official page and want to see what it says here? Paste its text and the address of the page. Only government pages are read.</p>
+        <form method="post" th:action="@{/plans/{id}/paste/visa(id=${jobId})} + '#tab-visa'" class="row g-2">
+          <input type="hidden" name="residence" th:value="${v.residenceCountry()}">
+          <input type="hidden" name="destination" th:value="${v.destinationCountry()}">
+          <div class="col-12">
+            <label class="form-label small mb-1" for="paste-url">Address of the official page</label>
+            <input class="form-control form-control-sm" id="paste-url" name="sourceUrl" type="url" maxlength="500" required autocomplete="off">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="paste-text">Text of the page (up to 20,000 characters)</label>
+            <textarea class="form-control form-control-sm" id="paste-text" name="text" rows="5" maxlength="20000" required></textarea>
+          </div>
+          <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm">Show what it says</button></div>
+        </form>
+      </div>
+    </div>
+
     <div class="mb-4" th:if="${!vv.steps().isEmpty()}">
       <h3 class="h5 section-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Step by step</h3>
       <ol class="list-group list-group-numbered ta-steps">

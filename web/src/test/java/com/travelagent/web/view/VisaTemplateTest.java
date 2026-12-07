@@ -649,4 +649,18 @@ class VisaTemplateTest extends AbstractWebTest {
         String other = visaTab(render(fromTree(root), "10.92.0.12"));
         assertFalse(other.contains("The entry rule above was read from an official page"));
     }
+
+    @Test
+    void visaTabHasThePasteFormWithCsrfAndTheCap() throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpSession owner = ownerSession(id, Map.of("t1", "Jane Traveler"));
+        when(client.result(id)).thenReturn(Optional.of(shared("plan-result.json")));
+        String html = mvc.perform(get("/plans/" + id).session(owner).with(remoteAddr("10.61.0.1")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("action=\"/plans/" + id + "/paste/visa#tab-visa\""), "form action");
+        assertTrue(html.contains("Paste what the page says"));
+        assertTrue(html.contains("maxlength=\"20000\""));
+        assertTrue(html.contains("name=\"_csrf\""));
+        assertFalse(html.contains("From your paste, not verified"), "no result card on a plain GET");
+    }
 }

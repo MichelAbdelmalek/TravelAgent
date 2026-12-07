@@ -3,6 +3,8 @@ package com.travelagent.web.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travelagent.web.contract.ApiError;
 import com.travelagent.web.contract.Capabilities;
+import com.travelagent.web.contract.PasteVisaRequest;
+import com.travelagent.web.contract.PasteVisaResult;
 import com.travelagent.web.contract.PlanAccepted;
 import com.travelagent.web.contract.PlanAnswer;
 import com.travelagent.web.contract.PlanRequest;
@@ -56,6 +58,21 @@ public class AgentServiceClient {
             throw mapError(raw);
         }
         return parse(raw, PlanAccepted.class);
+    }
+
+    /** POST /v1/paste/visa (contract 1.13). Never retried; the pasted text is never logged and never kept here. */
+    public PasteVisaResult pasteVisa(PasteVisaRequest request) {
+        byte[] body;
+        try {
+            body = mapper.writeValueAsBytes(request);
+        } catch (IOException e) {
+            throw new AgentServiceException("Could not serialize paste", e);
+        }
+        Raw raw = call(HttpMethod.POST, "/v1/paste/visa", body, false);
+        if (raw.status() != 200) {
+            throw mapError(raw);
+        }
+        return parse(raw, PasteVisaResult.class);
     }
 
     /** GET /v1/plans/{id} */
