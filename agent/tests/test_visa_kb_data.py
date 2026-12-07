@@ -14,7 +14,7 @@ from app.services.link_policy import Trust, classify, load_official_domains
 from app.services.visa_kb import KB_FILES, effective_state, get_kb, load_kb, pinned_checksums, verified_bytes
 
 DATA = Path(__file__).resolve().parent.parent / "app" / "data"
-CURATION_DAY = date(2026, 12, 6)  # H1 confirmed two rows on this day
+CURATION_DAY = date(2026, 12, 7)  # H1 and H14 confirmations up to this day
 PROVIDER_HOSTS = ("vfsglobal.com", "tlscontact.com", "blsinternational.com")
 
 
