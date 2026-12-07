@@ -28,7 +28,7 @@ from typing import Any
 
 import yaml
 
-from app.services.link_policy import Trust, classify
+from app.services.link_policy import Trust, classify, load_official_domains
 from app.services.visa_scope import Scope, scope_of
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -154,6 +154,8 @@ def kb_rule_problems(entries: Iterable[KbEntry]) -> tuple[list[str], list[str]]:
     row needs a verbatim `quote` (legacy rows, undated or dated before 2026-12-05, only warn)."""
     fails: list[str] = []
     warns: list[str] = []
+    entries = list(entries)
+    fails.extend(_requirement_conflicts(entries))
     for e in entries:
         if (
             e.confidence is Confidence.HIGH and e.checked_by in AGENT_ROLES
@@ -173,6 +175,47 @@ def kb_rule_problems(entries: Iterable[KbEntry]) -> tuple[list[str], list[str]]:
     return fails, warns
 
 
+def _req_destinations(e: KbEntry, schengen: frozenset[str]) -> set[str]:
+    out: set[str] = set()
+    for k in ("destination", "destinations", "destination_group"):
+        v = e.data.get(k)
+        for d in (v if isinstance(v, list) else [v]):
+            if isinstance(d, str) and d.strip():
+                out.add(d.strip().upper())
+    if "SCHENGEN" in out:
+        out |= set(schengen)
+    return out
+
+
+def _req_nationalities(e: KbEntry) -> set[str]:
+    out: set[str] = set()
+    for k in ("nationality", "nationalities"):
+        v = e.data.get(k)
+        for n in (v if isinstance(v, list) else [v]):
+            if isinstance(n, str) and n.strip():
+                out.add(n.strip().upper())
+    return out
+
+
+def _requirement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
+    """Two short-stay `requirements` rows that cover one destination and one nationality must give the same answer."""
+    schengen = load_official_domains().schengen_members
+    rows = [
+        (e, _req_destinations(e, schengen), _req_nationalities(e), str(e.data.get("requirement", "")).upper())
+        for e in entries
+        if e.collection == "requirements" and str(e.data.get("purpose", "SHORT_STAY")).upper() == "SHORT_STAY"
+    ]
+    fails: list[str] = []
+    for i, (a, dests_a, nats_a, req_a) in enumerate(rows):
+        for b, dests_b, nats_b, req_b in rows[i + 1:]:
+            if req_a == req_b or not (dests_a & dests_b):
+                continue
+            fails.extend(
+                f"{a.id}: nationality {n} is also in {b.id} with a different requirement" for n in sorted(nats_a & nats_b)[:20]
+            )
+    return fails
+
+
 def person_confirmed(entry: KbEntry) -> bool:
     """A15.T1. True unless an agent role (agent_curation / ai_review) is the only one that checked the row. Used for
     the application centre, where "confirmed" must never come from an agent. Other collections keep `effective_state`
@@ -181,7 +224,10 @@ def person_confirmed(entry: KbEntry) -> bool:
 
 
 def effective_state(entry: KbEntry, today: date | None = None, stale_days: int | None = None) -> Effective:
-    if entry.last_checked is None:
+    # The entry requirement is the headline fact of the visa tab: a row that only an agent role checked is a draft
+    # even when it carries a date (a printed `make curate-list` row must not read as reviewed). Checklist rows keep the
+    # date rule only (see person_confirmed).
+    if entry.last_checked is None or (entry.collection == "requirements" and not person_confirmed(entry)):
         return Effective(DocStatus.VERIFY, Confidence.LOW, draft=True, stale=False)
     limit = stale_days if stale_days is not None else default_stale_days()
     age = ((today or date.today()) - entry.last_checked).days
