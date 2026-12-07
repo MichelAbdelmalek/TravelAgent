@@ -37,6 +37,7 @@ from datetime import date
 from typing import Any
 
 from app.models.common import ChecklistKind, Confidence, FactOrigin, FactRef, FactSourceKind
+from app.services.free_movement import free_movement
 from app.services.link_policy import load_official_domains, make_source, normalize_url
 from app.services.passport_index import (
     EntryResolution,
@@ -224,6 +225,10 @@ def classify_traveller(
     meta: dict[str, tuple[str, KbEntry | FetchedEntry | None]] = {}
     for n in nats:
         if n == dest:  # own country: a rule, not a sourced fact
+            curated[(n, dest)] = EntryValue(EntryType.NOT_REQUIRED_RESIDENT)
+            meta[n] = (_RULE, None)
+            continue
+        if free_movement(n, dest):  # EU/EEA/Swiss citizen inside Schengen: a rule, like the own country
             curated[(n, dest)] = EntryValue(EntryType.NOT_REQUIRED_RESIDENT)
             meta[n] = (_RULE, None)
             continue
