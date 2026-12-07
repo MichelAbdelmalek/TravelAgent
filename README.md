@@ -257,6 +257,8 @@ real swap time with **installed models only**; it refuses to pull and exits nami
 
 ## Current status
 
+Human-pasted official sources, visa phases 1 and 2 (2026-12-07, contract 1.13, `docs/superpowers/specs/2026-12-07-human-pasted-sources-design.md`): `make curate-visa` prints a draft centre row from pasted official page text (nothing is written; a person confirms it), and the visa tab has a "Paste what the page says" form that shows an unverified result for the traveller's own plan only (stateless, never stored, no link built from the text). Flights (phase 3) are not done. Deploy the agent before web; no rebuild or manual run. Counts: `docs/STATUS.md`.
+
 Cycle 9 (A15, `PLAN_AMENDMENT_CYCLE9.md`) implemented 2026-12-05 on `main`, contract 1.11 (visa: every traveller's pair is checked, per-row failure reasons with an official start link, embassy-direct and portal channels, sourced application facts, optional `residence.city`; centres are "Likely channel (not confirmed)" until a person signs them off; deploy the agent before web). No rebuild or manual run. New settings: `ENTRY_RESEARCH_MAX_PAIRS` 4, `ENTRY_RESEARCH_MAX_SEARCHES` 8, `ENTRY_RESEARCH_MAX_FETCHES` 6, `..._PER_PAIR` 2 each.
 
 Cycle 8 (A14, `PLAN_AMENDMENT_CYCLE8.md`) implemented 2026-12-04 on `main`, contract 1.9 (new optional fields `dates.skip_dates` and `preferences.accommodation.arranged`; deploy the agent before web). Test counts are in `docs/STATUS.md`; no rebuild or manual plan was run; the EG to Schengen visa row and the airport data are AI drafts pending H10.
