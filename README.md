@@ -91,7 +91,7 @@ Two cases were used: Cairo to Amsterdam on USD 500, and Beirut to Berlin and Mun
 
 Honest list, as of 2026-12-03:
 
-- **Some data is drafted and not human-confirmed.** The Lebanon and Egypt Schengen entry rows (`req.lb.schengen`, `req.eg.schengen`) are drafts to be checked against Annex I of Regulation (EU) 2018/1806; the UK, US and Canada rows were AI-checked only. The plan pages label these as drafts.
+- **Some data is drafted and not human-confirmed.** Since 2026-12-07 a person has confirmed the Lebanon, Egypt and US Schengen rows (original 2018 text of Regulation (EU) 2018/1806, later amendments not checked) and four application centres (EG to NL, LB to NL, LB to DE, LB to FR); the UK and Canada rows were AI-checked only. Pending: Egypt to Greece (H10), the residence-permit rule (H15), ETIAS, and the flight data checks. The plan pages label these as drafts.
 - **Human data tasks (H0 to H8):** confirm those entry rows, add plug types, emergency numbers and the EES border note, add a German rail rate, review the German diet phrases and country-facts aliases, re-read the seasonal events file each cycle, and review the Dutch cost levels. See `PLAN_AMENDMENT_CYCLE5.md`.
 - **Map data depends on a public service.** The public Overpass API often answers 502, so the OpenStreetMap vegetarian list and day-trip lookups can be missing; the page says so instead of inventing places.
 - **Small local model.** The default CPU model (Qwen3 4B Instruct) limits how rich the AI text can be. A larger model through a host Ollama is possible (`make up-hostllm`).
