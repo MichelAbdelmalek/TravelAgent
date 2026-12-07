@@ -29,6 +29,7 @@ from app.models.common import Confidence, FactMethod, FactOrigin, FactRef, FactS
 from app.models.sections import EntryResearchInfo, EntryResearchOutcome, EntryResearchReason, Requirement
 from app.services import channel_extract
 from app.services.cache import ResultCache
+from app.services.free_movement import free_movement
 from app.services.link_policy import (
     OfficialDomains,
     classify,
@@ -135,7 +136,7 @@ def pairs_needing_research(
     """Distinct pairs for which `resolver(nat, dest)` says the entry type is UNKNOWN, at most `limit`."""
     out: list[tuple[str, str]] = []
     for nat, dest in pairs:
-        if nat == dest or (nat, dest) in out:
+        if nat == dest or free_movement(nat, dest) or (nat, dest) in out:
             continue
         if resolver(nat, dest):
             out.append((nat, dest))

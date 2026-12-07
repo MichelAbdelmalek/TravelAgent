@@ -38,6 +38,7 @@ from app.services import channel_extract
 from app.services import visa_checklist as vc
 from app.services import visa_requirements as vr
 from app.services.cache import ResultCache
+from app.services.free_movement import free_movement
 from app.services.link_policy import (
     OfficialDomains,
     classify,
@@ -722,7 +723,7 @@ def pairs_to_check(
     for t in req.travelers:
         for nat in t.nationalities:
             pair = (nat.upper(), dest)
-            if pair[0] == dest or pair in seen:
+            if pair[0] == dest or free_movement(pair[0], dest) or pair in seen:
                 continue
             seen.add(pair)
             entries = curated.get(pair[0], [])
