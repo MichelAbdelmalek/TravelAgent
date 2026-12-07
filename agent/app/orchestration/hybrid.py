@@ -21,7 +21,17 @@ from pydantic import BaseModel, Field
 from app.agents.trace import RunTrace
 from app.config import Settings, get_settings
 from app.models.brief import TripBrief
-from app.models.common import Confidence, ContentOrigin, Link, LinkKind, Severity, Source, Trust, Warning_
+from app.models.common import (
+    ChecklistKind,
+    Confidence,
+    ContentOrigin,
+    Link,
+    LinkKind,
+    Severity,
+    Source,
+    Trust,
+    Warning_,
+)
 from app.models.request import PlanRequest
 from app.models.sections import (
     ApplicationFact,
@@ -643,6 +653,8 @@ def build_kb_section(
         steps = centre_steps(centre, official) if channel is not None and centre.origin == "CURATED" else list(base.steps)
     if channel is not None:  # steps never link to another provider family
         steps = [st for st in steps if st.link is None or provider_family(st.link.url) in (None, channel)]
+    if classes and all(c.checklist_kind is ChecklistKind.CITIZEN for c in classes.values()):
+        steps = []  # nobody applies for anything: no application form, appointment or fee steps
     for i, st in enumerate(steps, start=1):
         st.order = i
     tips = list(out.tips)

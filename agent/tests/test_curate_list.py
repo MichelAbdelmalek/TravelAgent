@@ -86,7 +86,7 @@ def test_writes_no_file(tmp_path, monkeypatch, capsys) -> None:  # type: ignore[
 
 
 def test_footnoted_names_are_printed_and_named_in_the_note(capsys) -> None:  # type: ignore[no-untyped-def]
-    code, out = _run([], "Albania (1)\nFrance\nKosovo*", capsys)
+    code, out = _run([], "Albania (1)\nEgypt\nKosovo*", capsys)
     assert code == 0
     assert "# FOOTNOTE: Albania -> AL" in out
     assert "AL" in _row(out)["note"] and "footnote" in _row(out)["note"].lower()

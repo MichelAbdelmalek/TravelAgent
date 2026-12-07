@@ -28,6 +28,7 @@ from typing import Any
 
 import yaml
 
+from app.services.free_movement import free_movement_nationals
 from app.services.link_policy import Trust, classify, load_official_domains
 from app.services.visa_scope import Scope, scope_of
 
@@ -156,6 +157,7 @@ def kb_rule_problems(entries: Iterable[KbEntry]) -> tuple[list[str], list[str]]:
     warns: list[str] = []
     entries = list(entries)
     fails.extend(_requirement_conflicts(entries))
+    fails.extend(_free_movement_conflicts(entries))
     for e in entries:
         if (
             e.confidence is Confidence.HIGH and e.checked_by in AGENT_ROLES
@@ -213,6 +215,23 @@ def _requirement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
             fails.extend(
                 f"{a.id}: nationality {n} is also in {b.id} with a different requirement" for n in sorted(nats_a & nats_b)[:20]
             )
+    return fails
+
+
+def _free_movement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
+    """A short-stay list row that covers a Schengen state may not contain a free-movement national: the rule answers it."""
+    schengen = load_official_domains().schengen_members
+    nationals = free_movement_nationals()
+    fails: list[str] = []
+    for e in entries:
+        if e.collection != "requirements" or str(e.data.get("purpose", "SHORT_STAY")).upper() != "SHORT_STAY":
+            continue
+        if not (_req_destinations(e, schengen) & schengen):
+            continue
+        fails.extend(
+            f"{e.id}: nationality {n} has free movement in the Schengen area; a list row cannot answer it"
+            for n in sorted(_req_nationalities(e) & nationals)[:20]
+        )
     return fails
 
 

@@ -70,6 +70,7 @@ from app.models.sections import (
     VisaTip,
 )
 from app.services import country_facts, visa_deadlines
+from app.services.free_movement import free_movement
 from app.services.link_policy import (
     OfficialDomains,
     host_matches,
@@ -1196,6 +1197,11 @@ def _summary(
             parts.append(f"{who} can get a visa on arrival in {dest}.")
         elif etype == "NO_ADMISSION":
             parts.append(f"Entry to {dest} appears not to be possible for {who.lower()}.")
+        elif etype == "NOT_REQUIRED_RESIDENT" and nat and nat != trip.destination and free_movement(nat, trip.destination):
+            parts.append(
+                f"Citizens of {_country_name(nat)} can enter {dest} without a visa under EU/EEA/Swiss free movement: "
+                "carry your passport or national ID."
+            )
         elif etype == "NOT_REQUIRED_RESIDENT":
             parts.append(f"{who} are entering their own country: carry your passport or national ID.")
         else:
