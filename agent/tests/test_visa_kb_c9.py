@@ -65,7 +65,7 @@ def test_shipped_kb_passes_rules_and_centres_are_unconfirmed():
     kb = get_kb()
     assert not kb_rule_problems(kb.entries)[0]
     for e in kb.collection("centres"):
-        if e.id in ("centre.eg.nl", "centre.lb.de", "centre.lb.nl"):  # confirmed by a person on 2026-12-06 (H14)
+        if e.id in ("centre.eg.nl", "centre.lb.de", "centre.lb.nl", "centre.lb.fr"):  # confirmed by a person on 2026-12-06 (H14)
             assert e.checked_by == "person"
             continue
         assert e.checked_by != "person"  # the other shipped centres are not person-confirmed yet

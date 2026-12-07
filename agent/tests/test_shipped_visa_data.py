@@ -51,3 +51,13 @@ def test_lb_de_centre_names_vfs_and_no_walk_in() -> None:
     entry = kb.centre("LB", "DE")
     assert entry is not None and str(entry.data["channel"]) == "VFS_GLOBAL"
     assert "walk_in" not in entry.data  # the embassy page says walk-in is not available
+
+
+def test_lb_fr_channel_named() -> None:
+    kb = get_kb()
+    assert kb is not None
+    entry = kb.centre("LB", "FR")
+    assert entry is not None
+    assert str(entry.data["channel"]) == "TLSCONTACT"  # the French consulate page names TLScontact Beirut
+    assert person_confirmed(entry) and entry.checked_by == "person" and entry.last_checked is not None
+    assert not any("vfsglobal" in u for u in entry.data["provider_urls"])  # the VFS candidate was never confirmed

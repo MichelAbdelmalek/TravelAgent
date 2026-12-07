@@ -10,7 +10,7 @@ from app.services import visa_centres as vcen
 from app.services.visa_kb import KbEntry, get_kb
 
 from .test_visa_checklist import build
-from .visa_v8_helpers import make_req
+from .visa_v8_helpers import make_req, unknown_lb_fr_kb
 
 TLS = ("https://visas-de.tlscontact.com/en-us/country/lb/vac/lbBEY2de", "TLScontact Germany Beirut")
 BLS = ("https://blsinternational.com/germany/lebanon/", "BLS Germany Lebanon")
@@ -34,7 +34,8 @@ def test_curated_steps_name_vfs_and_videx():
 
 
 def test_unknown_channel_keeps_all_families():
-    s, _ = build(make_req(dest="FR"), found=[
+    # H16 (2026-12-07): the shipped LB to FR row now names TLScontact, so use the old UNKNOWN shape as the stand-in
+    s, _ = build(make_req(dest="FR"), kb=unknown_lb_fr_kb(), found=[
         ("https://visas-fr.tlscontact.com/en-us/country/lb/vac/lbBEY2fr", "TLScontact France Beirut"),
         ("https://visa.vfsglobal.com/lbn/en/fra", "VFS Global France Lebanon"),
     ])

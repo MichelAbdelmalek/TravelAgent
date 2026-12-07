@@ -98,13 +98,13 @@ def test_every_url_is_on_an_official_domain():
             assert "passportindex" not in url
 
 
-def test_lb_fr_centre_is_unknown_with_vfs_and_tls_candidates(kb):
-    c = kb.centre("LB", "FR")
-    assert c is not None and c.data["channel"] == "UNKNOWN"
+def test_lb_fr_centre_names_tlscontact_from_the_consulate_page(kb):
+    c = kb.centre("LB", "FR")  # H16, 2026-12-07: the French consulate page names TLScontact Beirut; the VFS candidate was dropped
+    assert c is not None and c.data["channel"] == "TLSCONTACT"
     urls = c.data["provider_urls"]
-    assert any("vfsglobal.com" in u for u in urls) and any("tlscontact.com" in u for u in urls)
+    assert any("tlscontact.com" in u for u in urls) and not any("vfsglobal.com" in u for u in urls)
     assert c.data["form_url"].startswith("https://france-visas.gouv.fr")
-    assert c.last_checked is None  # candidates are not confirmed by an official page
+    assert c.checked_by == "person" and c.last_checked is not None
 
 
 def test_sources_fetch_policy(kb):

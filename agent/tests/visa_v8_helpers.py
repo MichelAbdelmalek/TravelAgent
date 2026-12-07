@@ -84,6 +84,24 @@ def draft_real_kb(*ids: str) -> VisaKb:
     return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
 
 
+def unknown_lb_fr_kb() -> VisaKb:
+    """The bundled KB with centre.lb.fr put back to the UNKNOWN shape it had before H16 (2026-12-07): both provider candidates, a draft.
+    For tests of the unknown-channel behaviour that used the shipped LB to FR row as the stand-in."""
+    import dataclasses
+
+    base = real_kb()
+    entries = tuple(
+        dataclasses.replace(e, last_checked=None, checked_by=None, confidence=Confidence.LOW,
+                            data={**{k: v for k, v in e.data.items() if k not in ("lead_time", "service_fee")}, "channel": "UNKNOWN",
+                                  "provider_urls": ["https://visas-fr.tlscontact.com/en-us/country/lb/vac/lbBEY2fr",
+                                                    "https://visa.vfsglobal.com/lbn/en/fra"],
+                                  "last_checked": None, "checked_by": None, "confidence": "LOW"})
+        if e.id == "centre.lb.fr" else e
+        for e in base.entries
+    )
+    return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
+
+
 def kb_with_fresh_requirement(nat: str = "LB", dest: str = "SCHENGEN", requirement: str = "VISA_REQUIRED") -> VisaKb:
     """The bundled KB plus one FRESH curated requirement entry (the seed entry is a draft)."""
     base = draft_real_kb("req.lb.schengen", "req.eg.schengen")  # the shipped rows are person-confirmed now: restore the draft stand-in

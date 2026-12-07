@@ -27,6 +27,7 @@ from .visa_v8_helpers import (
     make_req,
     notice,
     real_kb,
+    unknown_lb_fr_kb,
     walk_urls,
 )
 
@@ -53,9 +54,20 @@ def by_id(section: VisaSection, doc_id: str):
 # ------------------------------------------------------------------ the LB -> FR example (bundled KB, draft requirement)
 
 
+def _both_drafts():
+    """LB requirement row as a draft and LB to FR centre as UNKNOWN: the shape the shipped rows had before H1 and H16."""
+    from app.services.visa_kb import VisaKb
+
+    base = unknown_lb_fr_kb()
+    drafted = draft_real_kb("req.lb.schengen")
+    by_id = {e.id: e for e in drafted.entries}
+    entries = tuple(by_id["req.lb.schengen"] if e.id == "req.lb.schengen" else e for e in base.entries)
+    return VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
+
+
 def test_lb_to_fr_with_kb_fills_the_section():
     req = make_req()
-    s, w = build(req, kb=draft_real_kb("req.lb.schengen"))
+    s, w = build(req, kb=_both_drafts())
     t = s.per_traveler[0]
     assert t.requirement is Requirement.VISA_REQUIRED and t.checklist_kind is ChecklistKind.CONSULAR_VISA
     assert t.best_nationality == "LB" and t.max_stay_days == 90 and t.fact is not None and t.fact.origin is FactOrigin.CURATED
@@ -406,7 +418,7 @@ async def test_builder_live_status_candidates_notices_and_provenance(monkeypatch
         {"url": "https://evil.example.com/visa", "title": "Official visa"},
         {"url": "https://bj.ambafrance.org/spip.php?x=1", "title": "Benin"},
     ])
-    s, w, tr = await run_builder(monkeypatch, make_req(), research, web=web)
+    s, w, tr = await run_builder(monkeypatch, make_req(), research, web=web, kb=unknown_lb_fr_kb())
     titles = {x.url: x.title for x in s.sources}
     ec = next(t for u, t in titles.items() if u.startswith("https://home-affairs"))
     assert "Checked live at 2026-11-30 12:05 UTC" in ec

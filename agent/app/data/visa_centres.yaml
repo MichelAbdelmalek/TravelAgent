@@ -7,23 +7,29 @@
 # A maintainer must open France-Visas (end of the online form) or ask the consulate, then set channel and last_checked.
 # H14 (2026-12-06): centre.eg.nl was confirmed by a person on the same page (text read in full). centre.lb.de was confirmed the same day from the German embassy page (walk-in is NOT available any more; the old walk_in text was removed). centre.lb.nl was confirmed on 2026-12-07 from the full Dutch government page for Lebanon. centre.lb.fr is still unconfirmed.
 # A10 (2026-12-02): centre.eg.nl added from the Dutch government page for Egypt (netherlandsworldwide.nl, apply-egypt), re-read 2026-12-02; agent_curation, MEDIUM, NOT human-confirmed.
-# Candidate TLScontact page: the 'lbBEY2fr' Beirut centre page. Candidate VFS page: the usual VFS URL pattern for Lebanon and France, unverified.
+# H16 (2026-12-07): centre.lb.fr now names TLScontact Beirut from the French consulate page, read by a person.
 schema: 1
 centres:
   - id: centre.lb.fr
     residence: LB
     destination: FR
-    channel: UNKNOWN
+    channel: TLSCONTACT
     provider_urls:
       - https://visas-fr.tlscontact.com/en-us/country/lb/vac/lbBEY2fr
-      - https://visa.vfsglobal.com/lbn/en/fra
     form_url: https://france-visas.gouv.fr/
-    note: France-Visas names the centre to use at the end of the online form. Candidates found on provider sites are listed; only the centre named by France-Visas applies to you.
+    note: The French consulate page for Lebanon says the Consulate General in Beirut decides and the TLScontact centre in Beirut receives applications. Book an appointment there.
+    lead_time:
+      text: "about ten days of processing once complete; book an appointment at least three weeks before departure"
+      source: https://lb.diplomatie.gouv.fr/fr/demander-un-visa
+    service_fee:
+      text: "base service fee equal to about 26 EUR per file, paid in US dollars when booking; not refundable"
+      source: https://lb.diplomatie.gouv.fr/fr/demander-un-visa
     sources:
-      - {url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa"}
-    last_checked: null
-    confidence: LOW
-    status_default: VERIFY
+      - {url: "https://lb.diplomatie.gouv.fr/fr/demander-un-visa", ref: "Demander un visa (read 2026-12-07)"}
+    last_checked: 2026-12-07
+    checked_by: person
+    confidence: HIGH
+    status_default: REQUIRED
   # 2026-12-02: DE and NL name VFS Global on their own official embassy pages (not read from the provider sites, which are link-only).
   - id: centre.lb.de
     residence: LB
