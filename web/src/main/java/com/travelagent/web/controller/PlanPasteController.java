@@ -40,7 +40,8 @@ public class PlanPasteController {
 
     @PostMapping("/plans/{id}/paste/visa")
     public String pasteVisa(@PathVariable String id, @RequestParam String residence, @RequestParam String destination,
-                            @RequestParam String sourceUrl, @RequestParam String text, HttpSession session, Model model) {
+                            @RequestParam String sourceUrl, @RequestParam("text") String rawText, HttpSession session, Model model) {
+        String text = rawText.replace("\r\n", "\n").replace('\r', '\n'); // a browser counts a break as 1 character but submits 2
         OwnedJob job = access.require(id, session);
         Optional<PlanResult> loaded = loader.load(job);
         if (loaded.isEmpty()) {

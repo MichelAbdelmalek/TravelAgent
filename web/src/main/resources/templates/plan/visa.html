@@ -153,8 +153,8 @@
           </dl>
           <p class="small mb-1" th:if="${pasteResult.reason() != null}" th:text="${pasteResult.reason()}">Reason</p>
           <p class="small mb-1 paste-comparison" th:switch="${pasteResult.comparison()}">
-            <span th:case="'MATCHES'">This matches our reviewed information.</span>
-            <span th:case="'DIFFERS'">This differs from our reviewed information. Our reviewed information is not changed; check the official page.</span>
+            <span th:case="'MATCHES'">The channel is the same provider as our reviewed information (the city is not compared).</span>
+            <span th:case="'DIFFERS'">The channel differs from our reviewed information. Our reviewed information is not changed; check the official page.</span>
             <span th:case="'REVIEWED_IS_DRAFT'">Our own information for this route is still a draft, so there is nothing to compare with.</span>
             <span th:case="'NO_REVIEWED_ROW'">We have no reviewed information for this route to compare with.</span>
             <span th:case="*">The text does not name one channel, so it was not compared.</span>

@@ -127,4 +127,27 @@ class PlanPasteControllerTest extends AbstractWebTest {
         }
         return n;
     }
+
+    @Test
+    void windowsLineBreaksDoNotPushANearCapPasteOverTheCap() throws Exception {
+        setUpPlan();
+        when(client.pasteVisa(any())).thenReturn(ok("q"));
+        String text = ("x".repeat(99) + "\r\n").repeat(190); // 19,000 characters as typed; 19,190 as a browser submits it
+        text += "y".repeat(1_000); // 20,000 once CRLF counts as one character, 20,190 as submitted
+        mvc.perform(paste("AE", "FR", text, "10.60.0.7")).andExpect(status().isOk());
+        ArgumentCaptor<PasteVisaRequest> sent = ArgumentCaptor.forClass(PasteVisaRequest.class);
+        verify(client).pasteVisa(sent.capture());
+        assertFalse(sent.getValue().text().contains("\r"), "CRLF is sent as LF");
+        assertTrue(sent.getValue().text().length() <= 20_000);
+    }
+
+    @Test
+    void comparisonWordingDoesNotClaimTheCityWasChecked() throws Exception {
+        setUpPlan();
+        when(client.pasteVisa(any())).thenReturn(new PasteVisaResult("OK", null, "VFS_GLOBAL", List.of("VFS_GLOBAL"), "q",
+                "www.netherlandsworldwide.nl", true, "MATCHES"));
+        String html = mvc.perform(paste("AE", "FR", "text", "10.60.0.8")).andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("same provider as our reviewed information"));
+        assertTrue(html.contains("the city is not compared"));
+    }
 }

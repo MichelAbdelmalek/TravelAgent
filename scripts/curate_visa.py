@@ -34,6 +34,8 @@ def _row(facts: PastedFacts, res: str, dst: str, url: str, today: date) -> dict[
     if existing is not None and existing.data.get("provider_urls"):
         row["provider_urls"] = list(existing.data["provider_urls"])  # our own reviewed data, never pasted text
     row["note"] = facts.quote
+    row["quote"] = facts.quote
+    row["checked_by"] = "agent_curation"  # a printed draft never reads as person-confirmed; the maintainer replaces it
     row["sources"] = [{"url": url, "ref": f"Pasted by a person, {today.isoformat()}"}]
     row["last_checked"] = today
     row["confidence"] = "LOW"

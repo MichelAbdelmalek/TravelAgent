@@ -155,3 +155,26 @@ def test_inconclusive_paste_is_not_compared() -> None:
     text = "تعمل السفارة الألمانية مع شركة VFS Global فقط لاستقبال طلبات التأشيرة في مركز الطلبات."
     f = _ok(extract_pasted(text, "https://beirut.diplo.de/lb-ar/service/visa-einreise/2088956-2088956", "LB", "DE"))
     assert compare_with_reviewed(f, "LB", "DE", get_kb()) == "NOT_COMPARABLE"
+
+
+# ---- final review fixes ------------------------------------------------------------------------------------------------
+def test_unclosed_tag_floods_are_fast_and_keep_text() -> None:
+    t0 = time.monotonic()
+    for flood in ("<a " * 6_600, "<a b='" * 3_300, "<a" * 9_900, "<!--" * 4_900, "<script>" * 2_400):
+        assert isinstance(extract_pasted(flood + EG_TEXT, NL_EG, "EG", "NL"), PastedFacts | PasteRejected)
+    assert time.monotonic() - t0 < 1.0
+    assert "Residents" in normalize_paste("<p>Residents <b>of</b> Egypt</p><script>x()</script>")
+    assert normalize_paste("fees < 50 and > 10") == "fees < 50 and > 10"
+    assert "x()" not in normalize_paste("<script>x()</script>ok")
+
+
+def test_arabic_word_containing_the_country_name_is_not_a_match() -> None:
+    text = "المستندات: كشف حساب مصرفي. يقدم الطلب عبر VFS Global في بيروت"
+    r = _ok(extract_pasted(text, "https://beirut.diplo.de/lb-ar/service/visa-einreise/2088956-2088956", "EG", "DE"))
+    assert r.residence_matched is False and r.channel == "UNKNOWN"
+
+
+def test_host_must_be_an_official_domain_of_the_destination() -> None:
+    for url in ("https://evil.gov/x", "https://evil.go.to/x", "https://x.gouv.xx/x",
+                "https://[foo]/x", "https://www.netherlandsworldwide.nl:8443/x"):
+        assert isinstance(extract_pasted(EG_TEXT, url, "EG", "NL"), PasteRejected), url

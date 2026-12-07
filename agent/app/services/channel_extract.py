@@ -74,7 +74,7 @@ def residence_names(iso2: str) -> list[str]:
 
 def _name_re(names: Iterable[str]) -> re.Pattern[str] | None:
     parts = [re.escape(n) for n in names]
-    return re.compile(r"(?<![A-Za-z])(?:" + "|".join(parts) + r")(?![A-Za-z])", re.I) if parts else None
+    return re.compile(r"(?<![^\W\d_])(?:" + "|".join(parts) + r")(?![^\W\d_])", re.I) if parts else None
 
 
 class _Combined:
@@ -85,9 +85,9 @@ class _Combined:
         short = [re.escape(n) for n in names if len(n) <= 4]
         self._rx: list[re.Pattern[str]] = []
         if full:
-            self._rx.append(re.compile(r"(?<![A-Za-z])(?:" + "|".join(full) + r")(?![A-Za-z])", re.I))
+            self._rx.append(re.compile(r"(?<![^\W\d_])(?:" + "|".join(full) + r")(?![^\W\d_])", re.I))
         if short:
-            self._rx.append(re.compile(r"(?<![A-Za-z])(?:" + "|".join(short) + r")(?![A-Za-z])"))
+            self._rx.append(re.compile(r"(?<![^\W\d_])(?:" + "|".join(short) + r")(?![^\W\d_])"))
 
     def finditer(self, text: str) -> Iterator[re.Match[str]]:
         for r in self._rx:

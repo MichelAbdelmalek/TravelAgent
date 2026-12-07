@@ -13,13 +13,20 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
-from html.parser import HTMLParser
+from html import unescape
 from typing import Literal
 from urllib.parse import urlsplit
 
 from app.models.sections import ApplicationFact
 from app.services.channel_extract import _PATTERNS, _quote, extract, extract_facts
-from app.services.link_policy import OfficialDomains, Trust, classify, host_of, load_official_domains
+from app.services.link_policy import (
+    OfficialDomains,
+    Trust,
+    classify,
+    host_matches,
+    host_of,
+    load_official_domains,
+)
 from app.services.visa_kb import VisaKb, effective_state, person_confirmed
 
 MAX_CHARS = 20_000
@@ -45,54 +52,79 @@ class PastedFacts:
     reason: str | None
 
 
-class _TextOnly(HTMLParser):
-    """Visible text only: tags, comments and the content of script/style/template are dropped. Linear time."""
+_SKIP_RX = re.compile(r"</(?:script|style|template|noscript)\b[^>]{0,200}>", re.I)
+_SKIP_OPEN = ("script", "style", "template", "noscript")
+_TAG_MAX = 2_000
 
-    _SKIP = frozenset({"script", "style", "template", "noscript"})
 
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self._SKIP:
-            self._skip += 1
-        self.parts.append(" ")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self._SKIP and self._skip:
-            self._skip -= 1
-        self.parts.append(" ")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            self.parts.append(data)
+def _strip_markup(text: str) -> str:
+    """Visible text only. One linear pass (every `find` moves forward): a `<` that starts no tag stays literal, a tag
+    with no `>` within 2,000 characters stays literal, comments and script/style/template content are dropped, and an
+    unterminated script or comment drops the rest. (html.parser is quadratic on floods of unclosed start tags.)"""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        j = text.find("<", i)
+        if j < 0:
+            out.append(text[i:])
+            break
+        out.append(text[i:j])
+        nxt = text[j + 1: j + 2]
+        if not (nxt.isalpha() or nxt in ("/", "!", "?")):
+            out.append("<")
+            i = j + 1
+            continue
+        if text.startswith("<!--", j):
+            k = text.find("-->", j + 4)
+            if k < 0:
+                break
+            out.append(" ")
+            i = k + 3
+            continue
+        k = text.find(">", j + 1, j + 1 + _TAG_MAX)
+        if k < 0:
+            out.append("<")
+            i = j + 1
+            continue
+        name = text[j + 1: k].lstrip().split(None, 1)[0].lower() if text[j + 1: k].strip() else ""
+        out.append(" ")
+        if name.startswith(_SKIP_OPEN):
+            m = _SKIP_RX.search(text, k + 1)
+            if m is None:
+                break
+            i = m.end()
+        else:
+            i = k + 1
+    return unescape("".join(out))
 
 
 def normalize_paste(text: str) -> str:
     """HTML stripped, NFKC, non-breaking spaces, zero-width characters and smart quotes mapped to plain ones, whitespace
     collapsed, cut at 20,000 characters. Case is kept so that a quote stays exactly what the page said."""
-    parser = _TextOnly()
-    try:
-        parser.feed(text[: MAX_CHARS * 4])
-        parser.close()
-        plain = "".join(parser.parts)
-    except Exception:  # noqa: BLE001 - malformed markup must never break the request
-        plain = text[: MAX_CHARS * 4]
+    plain = _strip_markup(text[: MAX_CHARS * 4])
     plain = unicodedata.normalize("NFKC", plain)
     plain = _INVISIBLE.sub("", plain).translate(_QUOTES)
     return " ".join(plain.split())[:MAX_CHARS]
 
 
-def _official_host(source_url: str, official: OfficialDomains) -> str | None:
-    parts = urlsplit(source_url.strip())
-    if parts.scheme != "https" or parts.username is not None or parts.password is not None or not parts.hostname:
+def _official_host(source_url: str, destination: str, official: OfficialDomains) -> str | None:
+    """The host when it is https, plain (no userinfo, port, trailing dot) and on the allowlist for THIS destination or a
+    global government domain. The pattern fallback of `classify` (any `.gov`, `gouv.xx`, ...) is not enough here."""
+    url = source_url.strip()
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
         return None
-    host = host_of(source_url.strip())
-    if not host or host != parts.hostname.lower() or classify(source_url.strip(), official) is not Trust.GOVERNMENT:
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or parts.username is not None or parts.password is not None or port is not None:
         return None
-    return host
+    if not host or host.endswith(".") or parts.netloc.lower() != host or any(c.isspace() for c in url):
+        return None
+    allowed = set(official.by_country.get(destination.upper(), ())) | set(official.government_global)
+    if host_of(url) != host or not any(host_matches(host, d) for d in allowed):
+        return None
+    return host if classify(url, official) is Trust.GOVERNMENT else None
 
 
 def extract_pasted(
@@ -107,7 +139,7 @@ def extract_pasted(
     if len(text) > MAX_CHARS:
         return PasteRejected("The pasted text is longer than 20,000 characters; paste only the part about applying.")
     official = official or load_official_domains()
-    host = _official_host(source_url, official)
+    host = _official_host(source_url, destination, official)
     if host is None:
         return PasteRejected("The source address is not an official government page we know, so the paste was not read.")
     norm = normalize_paste(text)

@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
@@ -72,7 +73,7 @@ async def paste_visa(request: Request) -> JSONResponse:
         ]
         raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
     res, dst = body.residence.upper(), body.destination.upper()
-    r = extract_pasted(body.text, body.source_url, res, dst)
+    r = await run_in_threadpool(extract_pasted, body.text, body.source_url, res, dst)  # never on the event loop
     if not isinstance(r, PastedFacts):
         return _json(PasteVisaResult(status="REJECTED", reason=r.reason))
     return _json(PasteVisaResult(

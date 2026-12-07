@@ -39,7 +39,7 @@ def test_replay_gives_draft_row_with_committed_channel(res, dst, url, text, chan
     assert row["id"] == f"centre.{res.lower()}.{dst.lower()}"
     assert row["channel"] == channel
     assert row["last_checked"] == dt.date.today()
-    assert row.get("checked_by") in (None, "")
+    assert row["checked_by"] == "agent_curation" and row["quote"] in out  # never reads as person-confirmed
     assert row["confidence"] == "LOW"
     assert "checked_by: person" not in out
 
@@ -71,3 +71,11 @@ def test_reads_a_file_argument(tmp_path, capsys) -> None:  # type: ignore[no-unt
     f.write_text(CASES[0][3], encoding="utf-8")
     code = curate_visa.main(["--url", CASES[0][2], "--residence", "EG", "--destination", "NL", "--file", str(f)])
     assert code == 0 and "VFS_GLOBAL" in capsys.readouterr().out
+
+
+def test_printed_row_is_not_person_confirmed_when_loaded(capsys) -> None:  # type: ignore[no-untyped-def]
+    from app.services.visa_kb import _entry, person_confirmed
+
+    _, out = _run(*CASES[0][:4], capsys)
+    row = yaml.safe_load("\n".join(x for x in out.splitlines() if not x.startswith("#")))[0]
+    assert not person_confirmed(_entry("visa_centres.yaml", "centres", row, set()))
