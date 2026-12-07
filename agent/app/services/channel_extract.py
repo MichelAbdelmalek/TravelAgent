@@ -43,6 +43,12 @@ _EXTRA_NAMES = {
     "AE": ("United Arab Emirates", "UAE"), "TR": ("Turkey", "Türkiye", "Turkiye"), "RU": ("Russia", "Russian Federation"),
     "KR": ("South Korea", "Republic of Korea"), "CZ": ("Czech Republic", "Czechia"), "VN": ("Vietnam", "Viet Nam"),
 }
+# Local-language country names (pasted pages, human-pasted sources): Arabic, French and German for the countries whose
+# official pages are often read in those languages.
+_LOCAL_NAMES = {
+    "LB": ("لبنان", "Liban", "Libanon"),
+    "EG": ("مصر", "Égypte", "Egypte", "Ägypten"),
+}
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,7 @@ class ChannelHit:
 
 def residence_names(iso2: str) -> list[str]:
     c = pycountry.countries.get(alpha_2=iso2.upper())
-    names: list[str] = list(_EXTRA_NAMES.get(iso2.upper(), ()))
+    names: list[str] = list(_EXTRA_NAMES.get(iso2.upper(), ())) + list(_LOCAL_NAMES.get(iso2.upper(), ()))
     if c is not None:
         names += [str(v) for v in (getattr(c, "name", None), getattr(c, "common_name", None), getattr(c, "official_name", None)) if v]
     return sorted({n for n in names if len(n) >= 3}, key=len, reverse=True)
