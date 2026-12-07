@@ -72,3 +72,26 @@ def test_rows_for_different_destinations_do_not_conflict() -> None:
     assert kb_rule_problems([a, b])[0] == []
     c = list_row("req.eg.fr", ["EG"], "VISA_FREE", dest="FR")  # a Schengen member row still conflicts with the group row
     assert kb_rule_problems([a, c])[0] != []
+
+
+# ---- Task 4: the not-verified fallback for pairs without a confirmed list ---------------------------------------------
+async def _section(nat: str, residence: str, dest: str, settings, monkeypatch):  # type: ignore[no-untyped-def]
+    from .test_visa_c9_snapshots import Web, build, setup
+    from .visa_v8_helpers import make_req, real_kb
+
+    setup(monkeypatch)
+    section, _ = await build(Web({}), settings, real_kb(), make_req(residence=residence, nats=(nat,), dest=dest))
+    return section
+
+
+async def test_pair_without_a_confirmed_list_says_not_confirmed_with_the_official_link_and_never_visa_free(settings, monkeypatch):  # type: ignore[no-untyped-def]
+    for nat, residence, dest in (("BR", "LB", "JP"), ("JP", "LB", "FR")):
+        section = await _section(nat, residence, dest, settings, monkeypatch)
+        row = section.per_traveler[0]
+        assert row.requirement.value == "UNKNOWN", (nat, dest, row.requirement)
+        assert row.confidence.value == "LOW"
+        text = section.model_dump_json().lower()
+        for phrase in ("visa free", "visa-free", "no visa needed", "no visa is needed", "visa not required"):
+            assert phrase not in text, (nat, dest, phrase)
+        assert "could not confirm whether you need a visa" in (section.summary or "").lower(), (nat, dest)
+        assert section.application is not None and section.application.official_info_link is not None, (nat, dest)
