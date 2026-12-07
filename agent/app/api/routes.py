@@ -12,10 +12,13 @@ from pydantic import BaseModel, ValidationError
 
 from app.errors import ApiError, details_from_validation_error
 from app.models.common import JobStatus
+from app.models.paste import PasteVisaRequest, PasteVisaResult
 from app.models.request import PlanAnswer, PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
 from app.services.passport_index import entry_table_status
+from app.services.paste_extract import PastedFacts, compare_with_reviewed, extract_pasted
+from app.services.visa_kb import get_kb
 
 v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
 health = APIRouter()
@@ -52,6 +55,31 @@ async def submit_plan(request: Request) -> JSONResponse:
         raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
     job = request.app.state.runner.submit(plan)
     return _json(job.to_accepted(), 202)
+
+
+@v1.post("/paste/visa")
+async def paste_visa(request: Request) -> JSONResponse:
+    """Contract 1.13. What a person pasted from an official page, read for THIS response only: nothing is stored,
+    cached or logged, no link is built from the text, and the reviewed data is only read (never changed)."""
+    raw = await request.body()
+    try:
+        if len(raw) > 200_000:
+            raise ValueError("too large")
+        body = PasteVisaRequest.model_validate(json.loads(raw))
+    except (ValueError, ValidationError) as exc:
+        details = details_from_validation_error(exc) if isinstance(exc, ValidationError) else [
+            {"field": "", "issue": "body must be valid JSON of an allowed size"}
+        ]
+        raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
+    res, dst = body.residence.upper(), body.destination.upper()
+    r = extract_pasted(body.text, body.source_url, res, dst)
+    if not isinstance(r, PastedFacts):
+        return _json(PasteVisaResult(status="REJECTED", reason=r.reason))
+    return _json(PasteVisaResult(
+        status="OK", reason=r.reason, channel=r.channel, providers=list(r.providers), quote=r.quote,
+        source_host=r.source_host, residence_matched=r.residence_matched,
+        comparison=compare_with_reviewed(r, res, dst, get_kb()),
+    ))
 
 
 @v1.get("/plans/{job_id}")

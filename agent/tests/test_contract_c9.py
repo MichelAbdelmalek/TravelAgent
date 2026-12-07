@@ -38,7 +38,7 @@ def test_server_only_fields_hidden_from_tool_schema():
 
 
 def test_openapi_parity():
-    assert 'version: "1.12"' in SPEC and "ApplicationFact:" in SPEC and "city: { type: string, nullable: true, maxLength: 80" in SPEC
+    assert 'version: "1.13"' in SPEC and "ApplicationFact:" in SPEC and "city: { type: string, nullable: true, maxLength: 80" in SPEC
     m = re.search(r"ApplicationFactKind: \{ type: string, enum: \[([^\]]+)\]", SPEC)
     assert {x.strip() for x in m.group(1).split(",")} == {k.value for k in ApplicationFactKind}
     m = re.search(r"reason: \{ type: string, enum: \[([^\]]+)\], nullable: true, description: \"1.8", SPEC)
