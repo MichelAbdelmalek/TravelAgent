@@ -107,9 +107,9 @@ def normalize_paste(text: str) -> str:
     return " ".join(plain.split())[:MAX_CHARS]
 
 
-def _official_host(source_url: str, destination: str, official: OfficialDomains) -> str | None:
+def official_host_for(source_url: str, destination: str, official: OfficialDomains) -> str | None:
     """The host when it is https, plain (no userinfo, port, trailing dot) and on the allowlist for THIS destination or a
-    global government domain. The pattern fallback of `classify` (any `.gov`, `gouv.xx`, ...) is not enough here."""
+    global government domain (`SCHENGEN` has no country list of its own: only the global domains count). The pattern fallback of `classify` (any `.gov`, `gouv.xx`, ...) is not enough here."""
     url = source_url.strip()
     try:
         parts = urlsplit(url)
@@ -139,7 +139,7 @@ def extract_pasted(
     if len(text) > MAX_CHARS:
         return PasteRejected("The pasted text is longer than 20,000 characters; paste only the part about applying.")
     official = official or load_official_domains()
-    host = _official_host(source_url, destination, official)
+    host = official_host_for(source_url, destination, official)
     if host is None:
         return PasteRejected("The source address is not an official government page we know, so the paste was not read.")
     norm = normalize_paste(text)

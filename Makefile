@@ -13,7 +13,7 @@ REPO         := $(CURDIR)
 AGENT_TEST_IMAGE ?= travelagent-agent:test
 
 .PHONY: help init check-env build up health-note up-gpu up-hostllm pull-models logs ps down clean \
-        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb curate-visa bench-tasks
+        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb curate-visa curate-list bench-tasks
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -118,6 +118,11 @@ curate-visa: ## print a DRAFT centre row from pasted official page text (stdin);
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
 	docker run --rm -i --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONPATH=/repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
 	  $(AGENT_TEST_IMAGE) python /repo/scripts/curate_visa.py $(CURATE_ARGS)
+
+curate-list: ## print a DRAFT requirements row from a pasted official country list (stdin); make curate-list CURATE_ARGS="--url <official page> --destination SCHENGEN --requirement VISA_REQUIRED --label 'Annex I'" < list.txt. Writes nothing
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm -i --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONPATH=/repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
+	  $(AGENT_TEST_IMAGE) python /repo/scripts/curate_list.py $(CURATE_ARGS)
 
 probe-visa-sources: ## polite probe of OFFICIAL visa pages (robots honoured, honest UA, >=2 s per host); statuses and hashes only. PROBE_VISA_ARGS="--update-hashes" rewrites hashes and CHECKSUMS
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
