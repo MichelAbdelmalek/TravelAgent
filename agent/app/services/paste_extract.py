@@ -14,11 +14,13 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from html.parser import HTMLParser
+from typing import Literal
 from urllib.parse import urlsplit
 
 from app.models.sections import ApplicationFact
 from app.services.channel_extract import _PATTERNS, _quote, extract, extract_facts
 from app.services.link_policy import OfficialDomains, Trust, classify, host_of, load_official_domains
+from app.services.visa_kb import VisaKb, effective_state, person_confirmed
 
 MAX_CHARS = 20_000
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "‚": "'", "‛": "'", "“": '"', "”": '"', "„": '"',
@@ -131,3 +133,20 @@ def extract_pasted(
         residence_matched=True, reason=reason,
     )
 
+
+Comparison = Literal["MATCHES", "DIFFERS", "NO_REVIEWED_ROW", "REVIEWED_IS_DRAFT", "NOT_COMPARABLE"]
+
+
+def compare_with_reviewed(facts: PastedFacts, residence: str, destination: str, kb: VisaKb | None) -> Comparison:
+    """Channel family of the paste against the shipped centre row. Only a person-confirmed row can produce DIFFERS; a
+    draft row is just shown. A paste that names no single channel for the residence (UNKNOWN) is NOT_COMPARABLE. The
+    reviewed data is never changed."""
+    row = kb.centre(residence, destination) if kb is not None else None
+    if row is None:
+        return "NO_REVIEWED_ROW"
+    if not person_confirmed(row) or effective_state(row).draft:
+        return "REVIEWED_IS_DRAFT"
+    reviewed = str(row.data.get("channel", "")).upper()
+    if facts.channel == "UNKNOWN" or not facts.residence_matched or reviewed in ("", "UNKNOWN"):
+        return "NOT_COMPARABLE"
+    return "MATCHES" if facts.channel == reviewed else "DIFFERS"

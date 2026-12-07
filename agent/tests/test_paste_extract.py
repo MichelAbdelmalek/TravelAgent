@@ -93,3 +93,65 @@ def test_hostile_paste_is_inert_and_fast() -> None:
 def test_no_channel_named_is_rejected_with_reason() -> None:
     r = extract_pasted("Opening hours are 9 to 5.", NL_EG, "EG", "NL")
     assert isinstance(r, PasteRejected) and r.reason
+
+
+# ---- Task 2: comparison with the reviewed centre row ------------------------------------------------------------------
+def _facts(text: str, res: str, dest: str, url: str) -> PastedFacts:
+    return _ok(extract_pasted(text, url, res, dest))
+
+
+def test_pasted_vfs_matches_shipped_egypt_row() -> None:
+    from app.services.paste_extract import compare_with_reviewed
+    from app.services.visa_kb import get_kb
+
+    assert compare_with_reviewed(_facts(EG_TEXT, "EG", "NL", NL_EG), "EG", "NL", get_kb()) == "MATCHES"
+
+
+def test_pasted_tls_differs_from_person_confirmed_row() -> None:
+    from app.services.paste_extract import compare_with_reviewed
+    from app.services.visa_kb import get_kb
+
+    f = _facts("Residents of Egypt apply at the TLScontact centre in Cairo.", "EG", "NL", NL_EG)
+    assert compare_with_reviewed(f, "EG", "NL", get_kb()) == "DIFFERS"
+
+
+def test_pair_without_centre_row_has_no_reviewed_row() -> None:
+    from app.services.paste_extract import compare_with_reviewed
+    from app.services.visa_kb import get_kb
+
+    assert compare_with_reviewed(_facts(EG_TEXT, "EG", "NL", NL_EG), "EG", "ES", get_kb()) == "NO_REVIEWED_ROW"
+    assert compare_with_reviewed(_facts(EG_TEXT, "EG", "NL", NL_EG), "EG", "NL", None) == "NO_REVIEWED_ROW"
+
+
+def test_draft_row_is_never_differs() -> None:
+    from app.services.paste_extract import compare_with_reviewed
+    from tests.visa_v8_helpers import draft_real_kb
+
+    kb = draft_real_kb("centre.eg.nl")
+    f = _facts("Residents of Egypt apply at the TLScontact centre in Cairo.", "EG", "NL", NL_EG)
+    assert compare_with_reviewed(f, "EG", "NL", kb) == "REVIEWED_IS_DRAFT"
+
+
+def test_agent_curated_row_is_a_draft_for_comparison() -> None:
+    import dataclasses
+
+    from app.services.paste_extract import compare_with_reviewed
+    from app.services.visa_kb import VisaKb, get_kb
+
+    base = get_kb()
+    assert base is not None
+    entries = tuple(
+        dataclasses.replace(e, checked_by="agent_curation") if e.id == "centre.eg.nl" else e for e in base.entries
+    )
+    kb = VisaKb(entries=entries, version=base.version, _by_id={e.id: e for e in entries})
+    f = _facts("Residents of Egypt apply at the TLScontact centre in Cairo.", "EG", "NL", NL_EG)
+    assert compare_with_reviewed(f, "EG", "NL", kb) == "REVIEWED_IS_DRAFT"
+
+
+def test_inconclusive_paste_is_not_compared() -> None:
+    from app.services.paste_extract import compare_with_reviewed
+    from app.services.visa_kb import get_kb
+
+    text = "تعمل السفارة الألمانية مع شركة VFS Global فقط لاستقبال طلبات التأشيرة في مركز الطلبات."
+    f = _ok(extract_pasted(text, "https://beirut.diplo.de/lb-ar/service/visa-einreise/2088956-2088956", "LB", "DE"))
+    assert compare_with_reviewed(f, "LB", "DE", get_kb()) == "NOT_COMPARABLE"
