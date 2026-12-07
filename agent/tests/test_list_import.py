@@ -45,3 +45,33 @@ def test_a_sentence_is_not_a_country_and_large_input_is_fast() -> None:
     t0 = time.monotonic()
     parse_country_list("x\n" * 30_000)
     assert time.monotonic() - t0 < 1.0
+
+
+# ---- final review fixes (C1, C2, I1, I2)
+
+
+def test_a_qualified_name_never_maps_to_a_different_country() -> None:
+    for item in ("Congo (Democratic Republic)", "Guinea (Equatorial)", "Sudan (South)", "Samoa (American)", "China (Hong Kong SAR)"):
+        got = parse_country_list(item)
+        assert got.iso2 == (), item
+        assert got.unmatched == (item,)
+
+
+def test_stray_words_and_numbers_are_not_iso_codes() -> None:
+    got = parse_country_list("and\nNo\nto\nit\nper\n250\n004\nFrance")
+    assert got.iso2 == ("FR",)
+    assert set(got.unmatched) == {"and", "No", "to", "it", "per", "250", "004"}
+
+
+def test_footnote_marks_are_reported_with_their_country() -> None:
+    got = parse_country_list("Albania (1)\nKosovo*\nVanuatu (7)\nFrance")
+    assert got.iso2 == ("AL", "FR", "VU", "XK")
+    assert {(n, c) for n, c, _m in got.flagged} == {("Albania", "AL"), ("Kosovo", "XK"), ("Vanuatu", "VU")}
+
+
+def test_oversized_input_is_cut_at_a_line_and_reported() -> None:
+    text = "France\n" + "x" * 30 + "\n" * 1 + "France\n" * 4000 + "Nigeria\nZambia"
+    got = parse_country_list(text)
+    assert got.truncated is True
+    assert "NG" not in got.iso2 and "NE" not in got.iso2
+    assert parse_country_list("France").truncated is False

@@ -60,7 +60,7 @@ FR_ITEMS = [
 def entry(eid: str, coll: str, file: str, data: dict[str, Any], url: str = FR_URL, last_checked: date | None = date(2026, 11, 1),
           conf: str = "HIGH", status: str = "REQUIRED", sources: tuple[str, ...] | None = None) -> KbEntry:
     srcs = tuple(KbSource(u) for u in (sources if sources is not None else (url,)))
-    return KbEntry(id=eid, file=file, collection=coll, sources=srcs, last_checked=last_checked, checked_by="maintainer",
+    return KbEntry(id=eid, file=file, collection=coll, sources=srcs, last_checked=last_checked, checked_by="person",
                    confidence=Confidence(conf), status_default=DocStatus(status), data=data)
 
 

@@ -80,3 +80,34 @@ def test_writes_no_file(tmp_path, monkeypatch, capsys) -> None:  # type: ignore[
     monkeypatch.chdir(tmp_path)
     _run([], ANNEX, capsys)
     assert os.listdir(tmp_path) == []
+
+
+# ---- final review fixes (I1, I2, I4)
+
+
+def test_footnoted_names_are_printed_and_named_in_the_note(capsys) -> None:  # type: ignore[no-untyped-def]
+    code, out = _run([], "Albania (1)\nFrance\nKosovo*", capsys)
+    assert code == 0
+    assert "# FOOTNOTE: Albania -> AL" in out
+    assert "AL" in _row(out)["note"] and "footnote" in _row(out)["note"].lower()
+
+
+def test_oversized_paste_is_rejected_not_cut(capsys) -> None:  # type: ignore[no-untyped-def]
+    code, out = _run([], "France\n" * 4000 + "Nigeria", capsys)
+    assert code == 2 and "REJECTED" in out and "20,000" in out
+
+
+def test_destination_must_be_schengen_or_a_real_iso2(capsys) -> None:  # type: ignore[no-untyped-def]
+    for bad in ("zz", "Schengen Area", "FRA"):
+        code = curate_list.main(["--url", EURLEX, "--destination", bad, "--requirement", "VISA_REQUIRED", "--label", "x"], stdin="France")
+        assert code == 2, bad
+        assert "REJECTED" in capsys.readouterr().out
+
+
+def test_source_host_must_match_the_destination(capsys) -> None:  # type: ignore[no-untyped-def]
+    for dest, url in (("SCHENGEN", "https://www.gov.uk/x"), ("SCHENGEN", "https://travel.state.gov/x"), ("JP", "https://www.gov.uk/x")):
+        code = curate_list.main(["--url", url, "--destination", dest, "--requirement", "VISA_REQUIRED", "--label", "x"], stdin="France")
+        assert code == 2, (dest, url)
+        capsys.readouterr()
+    code = curate_list.main(["--url", "https://www.gov.uk/x", "--destination", "GB", "--requirement", "VISA_REQUIRED", "--label", "x"], stdin="Egypt")
+    assert code == 0

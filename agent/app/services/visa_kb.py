@@ -227,7 +227,7 @@ def effective_state(entry: KbEntry, today: date | None = None, stale_days: int |
     # The entry requirement is the headline fact of the visa tab: a row that only an agent role checked is a draft
     # even when it carries a date (a printed `make curate-list` row must not read as reviewed). Checklist rows keep the
     # date rule only (see person_confirmed).
-    if entry.last_checked is None or (entry.collection == "requirements" and not person_confirmed(entry)):
+    if entry.last_checked is None or (entry.collection == "requirements" and entry.checked_by != PERSON):
         return Effective(DocStatus.VERIFY, Confidence.LOW, draft=True, stale=False)
     limit = stale_days if stale_days is not None else default_stale_days()
     age = ((today or date.today()) - entry.last_checked).days

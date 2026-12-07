@@ -17,8 +17,10 @@ from pathlib import Path
 
 import yaml
 
-from app.services.link_policy import load_official_domains
-from app.services.list_import import parse_country_list
+import pycountry
+
+from app.services.link_policy import host_matches, load_official_domains
+from app.services.list_import import MAX_CHARS, parse_country_list
 from app.services.paste_extract import normalize_paste, official_host_for
 from app.services.visa_kb import VisaKbError, _entry, kb_rule_problems
 
@@ -45,9 +47,18 @@ def main(argv: list[str], stdin: str | None = None) -> int:
         text = p.read_text(encoding="utf-8", errors="replace")
     else:
         text = stdin if stdin is not None else sys.stdin.read(MAX_FILE_BYTES)
-    dest, today = a.destination.upper(), date.today()
-    if official_host_for(a.url, dest, load_official_domains()) is None:
+    dest, today = a.destination.strip().upper(), date.today()
+    official = load_official_domains()
+    if dest != "SCHENGEN" and (len(dest) != 2 or pycountry.countries.get(alpha_2=dest) is None):
+        print("REJECTED: the destination must be SCHENGEN or a two-letter ISO country code.")
+        return 2
+    host = official_host_for(a.url, dest, official)
+    own = {"europa.eu"} if dest == "SCHENGEN" else set(official.by_country.get(dest, ()))
+    if host is None or not any(host_matches(host, d) for d in own):
         print("REJECTED: the source address is not an official government page we know for this destination.")
+        return 2
+    if len(text) > MAX_CHARS:
+        print("REJECTED: the pasted list is longer than 20,000 characters; paste one list at a time.")
         return 2
     parsed = parse_country_list(text)
     if not parsed.iso2:
@@ -63,7 +74,10 @@ def main(argv: list[str], stdin: str | None = None) -> int:
     row["requirement"] = a.requirement
     if a.max_stay_days:
         row["max_stay"] = {"days": a.max_stay_days, "period_days": a.period_days}
-    row["note"] = a.note or f"DRAFT from a pasted official list ({a.label}); a person has not confirmed it yet."
+    note = a.note or f"DRAFT from a pasted official list ({a.label}); a person has not confirmed it yet."
+    if parsed.flagged:
+        note += " Footnoted in the list (read the footnote): " + ", ".join(c for _n, c, _m in parsed.flagged) + "."
+    row["note"] = note
     row["quote"] = norm[:200]
     row["sources"] = [{"url": a.url.strip(), "ref": f"{a.label}, pasted by a person {today.isoformat()}"}]
     row["last_checked"] = today
@@ -81,6 +95,8 @@ def main(argv: list[str], stdin: str | None = None) -> int:
         return 2
     print(f"# DRAFT for {dest}: {len(parsed.iso2)} nationalities, {len(parsed.unmatched)} lines not placed.")
     print("# Read the official list yourself, decide every UNMATCHED line, then set the reviewer role and confidence by hand.")
+    for name, code, mark in parsed.flagged:
+        print(f"# FOOTNOTE: {name} -> {code} (mark {mark})")
     for name in parsed.unmatched:
         print(f"# UNMATCHED: {name}")
     print(yaml.safe_dump([row], sort_keys=False, allow_unicode=True, width=120).rstrip())

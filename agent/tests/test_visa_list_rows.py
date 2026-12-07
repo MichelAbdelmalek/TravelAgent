@@ -95,3 +95,11 @@ async def test_pair_without_a_confirmed_list_says_not_confirmed_with_the_officia
             assert phrase not in text, (nat, dest, phrase)
         assert "could not confirm whether you need a visa" in (section.summary or "").lower(), (nat, dest)
         assert section.application is not None and section.application.official_info_link is not None, (nat, dest)
+
+
+def test_a_requirements_row_without_the_person_role_is_a_draft_whatever_the_role_text() -> None:
+    from app.services.visa_kb import effective_state
+
+    for role in ("", "agent", "Agent_Curation", "person ", "agent_curation"):
+        assert effective_state(list_row("req.list.x", ["EG"], "VISA_REQUIRED", by=role), today=TODAY).draft is True, role
+    assert effective_state(list_row("req.list.x", ["EG"], "VISA_REQUIRED"), today=TODAY).draft is False
