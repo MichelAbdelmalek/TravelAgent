@@ -1,5 +1,10 @@
 # Hints, not authoritative. Used for the Schengen main-destination computation and fallback portals.
 schengen_members: [AT, BE, BG, HR, CZ, DK, EE, FI, FR, DE, GR, HU, IS, IT, LV, LI, LT, LU, MT, NL, "NO", PL, PT, RO, SK, SI, ES, SE, CH]
+# Nationals who may travel to any Schengen state without a visa: the 27 EU states (Directive 2004/38/EC), IS, LI, NO (EEA
+# Agreement) and CH (EU-Swiss Agreement on Free Movement). A rule, not a sourced row. A person must confirm it against the
+# official lists (see docs/superpowers/plans/2026-12-07-visa-eu-citizens-in-schengen.md, Task 5). Not included on purpose:
+# GB, AD, MC, SM, VA and non-EU family members.
+free_movement_nationals: [AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE, IS, LI, "NO", CH]
 countries:
   FR: { schengen: true, official_portal: "https://france-visas.gouv.fr/" }
   DE: { schengen: true, official_portal: "https://www.auswaertiges-amt.de/en/visa-service" }
