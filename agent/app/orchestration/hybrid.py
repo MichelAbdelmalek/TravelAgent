@@ -722,8 +722,10 @@ def pairs_to_check(
     req: PlanRequest, kb: VisaKb | None, idx: PassportIndex | None, settings: Settings, day: date
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """A15.2.1. (to_research, confirmed). Every distinct (nationality, destination) pair of every traveller is
-    researched, except the own country and a fresh curated row confirmed by a person (`checked_by: person`), which is
-    returned in `confirmed`. Order: UNKNOWN pairs first, then draft or stale curated pairs, then the rest."""
+    researched except the own country and free movement. A fresh curated row confirmed by a person
+    (`checked_by: person`) is also researched, last, as a check of that row (the budget caps decide whether it runs);
+    those pairs are also returned in `confirmed`. Order: UNKNOWN pairs first, then draft or stale curated pairs, then
+    the rest, then the confirmed ones."""
     dest = req.destination.country.upper()
     unknown = unknown_pairs(req, kb, idx, settings, day)
     curated = curated_entries(kb, dest)
@@ -750,7 +752,7 @@ def pairs_to_check(
                 confirmed.append(pair)
             else:
                 rest.append(pair)
-    return [*unknown, *draft, *rest], confirmed
+    return [*unknown, *draft, *rest, *confirmed], confirmed
 
 
 async def research_entry_types(

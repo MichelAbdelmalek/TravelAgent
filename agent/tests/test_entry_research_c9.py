@@ -114,7 +114,25 @@ def test_pairs_to_check_person_row_confirmed_others_rest():
     kb = VisaKb(entries=(*base.entries, e), version=base.version, _by_id={x.id: x for x in (*base.entries, e)})
     req = make_req(residence="EG", nats=("EG", "US"), dest="GR")
     pairs, confirmed = pairs_to_check(req, kb, None, _settings_obj(), TODAY)
-    assert confirmed == [("EG", "GR")] and ("US", "GR") in pairs and ("EG", "GR") not in pairs
+    assert confirmed == [("EG", "GR")] and pairs[-1] == ("EG", "GR") and ("US", "GR") in pairs[:-1]
+
+
+def test_confirmed_pairs_come_last_after_unknown_draft_rest():
+    from app.orchestration.hybrid import pairs_to_check
+    from tests.visa_v8_helpers import draft_real_kb, make_req
+
+    req = make_req(residence="LB", nats=("LB", "EG", "JP"), dest="GR")
+    pairs, confirmed = pairs_to_check(req, draft_real_kb("req.eg.schengen"), None, _settings_obj(), TODAY)
+    assert pairs == [("JP", "GR"), ("EG", "GR"), ("LB", "GR")] and confirmed == [("LB", "GR")]
+
+
+def test_confirmed_pairs_never_displace_unknown_under_the_cap():
+    from app.orchestration.hybrid import pairs_to_check
+    from tests.visa_v8_helpers import make_req, real_kb
+
+    req = make_req(residence="LB", nats=("LB", "JP", "KR"), dest="GR")
+    pairs, confirmed = pairs_to_check(req, real_kb(), None, _settings_obj(), TODAY)  # type: ignore[arg-type]
+    assert pairs[:2] == [("JP", "GR"), ("KR", "GR")] and confirmed == [("LB", "GR")]
 
 
 def test_multi_nationality_unknown_never_best():
@@ -123,9 +141,9 @@ def test_multi_nationality_unknown_never_best():
     from tests.visa_helpers import make_kb, req_entry
 
     kb = make_kb(req_entry("req.test.lb", "LB", "SCHENGEN", "VISA_REQUIRED", stay=90))
-    c = classify_traveller(["ZZ", "LB"], "FR", kb=kb, index=None, today=TODAY)
+    c = classify_traveller(["JP", "LB"], "FR", kb=kb, index=None, today=TODAY)
     assert c.entry_type is EntryType.VISA_REQUIRED and c.best_nationality == "LB"
-    c2 = classify_traveller(["ZZ"], "FR", kb=kb, index=None, today=TODAY)
+    c2 = classify_traveller(["JP"], "FR", kb=kb, index=None, today=TODAY)
     assert c2.entry_type is EntryType.UNKNOWN
 
 

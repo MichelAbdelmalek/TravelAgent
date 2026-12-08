@@ -21,3 +21,12 @@ def test_pairs_to_check_skips_free_movement() -> None:
     req = make_req(residence="EG", nats=("FR", "EG"), dest="DE")
     pairs, confirmed = pairs_to_check(req, draft_real_kb("req.eg.schengen"), None, settings, TODAY)  # type: ignore[arg-type]
     assert ("FR", "DE") not in pairs and ("FR", "DE") not in confirmed
+
+
+def test_own_country_and_free_movement_are_in_neither_list() -> None:
+    settings = SimpleNamespace(visa_kb_stale_days=180, passport_index_stale_months=12)
+    req = make_req(residence="LB", nats=("DE", "FR", "LB"), dest="DE")
+    pairs, confirmed = pairs_to_check(req, draft_real_kb("req.eg.schengen"), None, settings, TODAY)  # type: ignore[arg-type]
+    for pair in (("DE", "DE"), ("FR", "DE")):
+        assert pair not in pairs and pair not in confirmed
+    assert ("LB", "DE") in pairs
