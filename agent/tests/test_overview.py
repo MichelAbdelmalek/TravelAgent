@@ -75,6 +75,25 @@ def test_visa_note_draft_and_reviewed():
     assert "not confirmed" in synthesizer.visa_note(sec(None))
 
 
+def test_visa_note_counts_a_rule_as_reviewed():
+    from app.models.common import Confidence, FactOrigin, FactRef
+    from app.models.sections import Requirement, TravelerVisa, VisaSection
+
+    rule = FactRef(origin=FactOrigin.RULE, confidence=Confidence.HIGH)  # no date: a rule is not a dated source
+    ok = FactRef(origin=FactOrigin.CURATED, confidence=Confidence.MEDIUM, last_checked=dt.date(2026, 12, 6))
+
+    def sec(*facts):
+        return VisaSection(destination_country="DE", residence_country="LB", summary="x", per_traveler=[
+            TravelerVisa(traveler_ref=f"t{i}", requirement=Requirement.VISA_REQUIRED, fact=f) for i, f in enumerate(facts)])
+
+    mixed = synthesizer.visa_note(sec(rule, ok))
+    assert "not confirmed" not in mixed and "checked 2026-12-06" in mixed
+    only_rule = synthesizer.visa_note(sec(rule))
+    assert "not confirmed" not in only_rule and "rule" in only_rule
+    draft = FactRef(origin=FactOrigin.CURATED, draft=True)
+    assert "not confirmed" in synthesizer.visa_note(sec(rule, draft))  # one unreviewed traveller still makes it "not confirmed"
+
+
 def test_overview_nonstop_rejected_open_jaw():
     facts = json.dumps({"flights": {"picks": {"best_value": {"outbound_stops": 0, "return_stops": None, "figure_basis": "FLOOR"}}}})
     assert not synthesizer.overview_consistent("A non-stop flight from Beirut.", facts)

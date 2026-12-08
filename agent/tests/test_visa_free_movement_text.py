@@ -62,3 +62,12 @@ def test_mixed_party_keeps_the_application_card_and_steps() -> None:
     assert s.application is not None and s.steps
     lb, _ = build(make_req(residence="LB", nats=("LB",), dest="DE"))
     assert lb.application is not None and lb.steps
+
+
+def test_provider_service_fee_applies_only_to_travellers_who_need_a_visa() -> None:
+    req = make_req(residence="LB", nats=("FR",), dest="DE", ages=(35, 30))
+    req.travelers[1].nationalities = ["LB"]  # the first traveller holds FR, the second LB
+    s, _ = build(req)
+    refs = [t.traveler_ref for t in s.per_traveler]
+    fee = next(f for f in s.fees if f.label.startswith("Provider service fee"))
+    assert fee.applies_to == [refs[1]], (fee.applies_to, refs)

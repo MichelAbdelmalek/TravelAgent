@@ -11,7 +11,7 @@ from app.agents.base import AgentContext, _load_prompt, render_prompt
 from app.agents.runtime import extract_json
 from app.agents.trace import RunTrace
 from app.models.brief import TripBrief
-from app.models.common import AgentName, Confidence, Money, Warning_
+from app.models.common import AgentName, Confidence, FactOrigin, Money, Warning_
 from app.models.request import PlanRequest
 from app.models.result import SynthesisDraft, SynthOverview
 from app.models.sections import (
@@ -159,12 +159,17 @@ def visa_note(visa: VisaSection) -> str:
     (not draft, not stale, confidence at least MEDIUM); otherwise the honest 'not confirmed'. Then the channel."""
     facts = [t.fact for t in visa.per_traveler]
     reviewed = bool(facts) and all(
-        f is not None and not f.draft and not f.stale and f.confidence in (Confidence.HIGH, Confidence.MEDIUM) and f.last_checked
+        f is not None and (
+            f.origin is FactOrigin.RULE  # a rule (own country, free movement) has no source date and needs none
+            or (not f.draft and not f.stale and f.confidence in (Confidence.HIGH, Confidence.MEDIUM) and f.last_checked)
+        )
         for f in facts
     )
-    if reviewed:
-        last = max(f.last_checked for f in facts if f is not None and f.last_checked is not None)
-        note = f"Entry rule from the curated official source, checked {last.isoformat()}."
+    dated = [f.last_checked for f in facts if f is not None and f.origin is not FactOrigin.RULE and f.last_checked is not None]
+    if reviewed and dated:
+        note = f"Entry rule from the curated official source, checked {max(dated).isoformat()}."
+    elif reviewed:
+        note = "Entry by rule: own country or EU/EEA/Swiss free movement."
     else:
         note = "Entry rule not confirmed; point the traveller to the official portal."
     app = visa.application

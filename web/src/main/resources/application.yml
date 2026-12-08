@@ -40,6 +40,9 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    diskspace:
+      enabled: false  # the container root is read-only (0 bytes free): the check would report DOWN while the app is fine
 
 app:
   agent:

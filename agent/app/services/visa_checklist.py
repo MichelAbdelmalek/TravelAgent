@@ -773,7 +773,8 @@ def _fees(
     svc = rules.fact("fee_service_note") if rules is not None else None
     sfact = _curated_fact(svc, today, stale_days, changed)[0] if svc is not None else FactRef(origin=FactOrigin.RULE, confidence=Confidence.MEDIUM)
     out.append(VisaFee(
-        label="Provider service fee: see the provider page", fee=None, per=FeeUnit.PERSON, applies_to=["ALL"],
+        label="Provider service fee: see the provider page", fee=None, per=FeeUnit.PERSON,
+        applies_to=["ALL"] if len(refs_needing) == len(trip.travellers) else sorted(refs_needing),
         note=_clean(str(svc.data.get("text", ""))) if svc is not None else "Visa centres may add a service fee. See the provider page.",
         source=sfact.source, fact=sfact, amount_kind=AmountKind.PROVIDER_SEE_LINK,
     ))

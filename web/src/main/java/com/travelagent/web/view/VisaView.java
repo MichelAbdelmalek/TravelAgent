@@ -343,6 +343,9 @@ public record VisaView(
                 String d = f.lastChecked() == null || f.lastChecked().isBlank() ? "" : fmt.date(f.lastChecked());
                 text = official ? "Found on official page" + (d.isEmpty() ? "" : " " + d) : "Researched (unverified)";
                 css = official ? "text-bg-light border" : "text-bg-secondary";
+            } else if ("RULE".equals(origin)) {
+                kind = "RULE";
+                text = "By rule: own country or EU/EEA/Swiss free movement";
             } else {
                 kind = "OTHER";
                 text = "Source not listed, check the official source";
@@ -373,9 +376,9 @@ public record VisaView(
                 nats.add(new NatRow(code, countryName(code), nc.label(), nc.css(), limit(nc, n.maxStayDays()), best));
                 codes.add(code);
             }
-            LinkView checker = checker(tv.checkerLink());
+            LinkView checker = "RULE".equals(kind) ? null : checker(tv.checkerLink());
             return new EntryRow(tv.travelerRef(), fmt.who(names, tv.travelerRef()), cat.key(), cat.label(),
-                    cat.css(), limit(cat, tv.maxStayDays()), kind, text, css, source, dateText, stale, nats,
+                    cat.css(), "RULE".equals(kind) ? "" : limit(cat, tv.maxStayDays()), kind, text, css, source, dateText, stale, nats,
                     String.join(", ", codes), countryName(v.destinationCountry()), checker,
                     rowNotes(tv.travelerRef()), cat.key().equals("unknown"), unknownLead(codes), unknownEmbassy(codes),
                     portal());

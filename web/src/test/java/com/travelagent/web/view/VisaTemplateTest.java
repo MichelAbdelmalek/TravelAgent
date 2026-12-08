@@ -575,6 +575,21 @@ class VisaTemplateTest extends AbstractWebTest {
     }
 
     @Test
+    void ruleAnswerRowReadsAsARuleNotAMissingSource() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ObjectNode row = (ObjectNode) root.get("visa").get("per_traveler").get(0);
+        row.put("requirement", "NOT_REQUIRED_RESIDENT");
+        row.putNull("max_stay_days");
+        row.putObject("fact").put("origin", "RULE").put("confidence", "HIGH");
+        String tab = text(visaTab(render(fromTree(root), "10.80.0.8")));
+        assertTrue(tab.contains("By rule: own country or EU/EEA/Swiss free movement"), tab);
+        assertFalse(tab.contains("Source not listed"), tab);
+        assertFalse(tab.contains("Stay limit not confirmed"), tab);
+        assertEquals(1, tab.split("Check on Passport Index visa checker", -1).length - 1,
+                "only the other, looked-up traveller keeps the checker link");
+    }
+
+    @Test
     void provenanceNoteIsRenderedOnceAtTheTopOfTheChecklist() throws Exception {
         String tab = visaTab(render(resource("plan-result-v14.json"), "10.80.0.7"));
         assertEquals(1, tab.split("provenance-note\"", -1).length - 1, "exactly one note");

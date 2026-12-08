@@ -56,3 +56,8 @@ def test_dual_national_lebanese_and_french_to_germany() -> None:
 
 def test_lowercase_input_is_normalised() -> None:
     assert _c([" fr "], "de").entry_type is EntryType.NOT_REQUIRED_RESIDENT
+
+
+def test_a_rule_answer_carries_no_missing_table_warning() -> None:
+    for nats, dest in ((["FR"], "DE"), (["DE"], "DE"), (["LB", "FR"], "DE")):
+        assert "ENTRY_DATA_UNAVAILABLE" not in {w.code for w in _c(nats, dest).warnings}, (nats, dest)
