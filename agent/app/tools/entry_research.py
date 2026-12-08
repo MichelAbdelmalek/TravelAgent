@@ -247,7 +247,7 @@ class _Run:
         return ep.validate_llm(raw, text, nat)
 
     async def pair(
-        self, nat: str, dest: str, res_country: str | None, deadline: float
+        self, nat: str, dest: str, res_country: str | None, deadline: float, *, allow_llm: bool = True
     ) -> tuple[EntryResearchOutcome, EntryResearchReason | None]:
         key = pair_key(nat, dest)
         self.p_searches = self.p_fetches = 0
@@ -284,7 +284,7 @@ class _Run:
                 self.sources[key] = self.result.entries[key].fact.source
                 return EntryResearchOutcome.FOUND_OFFICIAL, None
         calls_before = self.llm_calls
-        for text, final, title in texts:
+        for text, final, title in texts if allow_llm else ():
             parsed = await self.llm_read(text, nat)
             if parsed is not None:
                 self.result.entries[key] = ResearchedEntry(
@@ -327,8 +327,9 @@ async def research_entries(
 ) -> EntryResearchResult:
     """Research each pair (ISO2 nationality, ISO2 destination). Never raises. `pairs` is ordered by the caller
     (UNKNOWN first, then draft or stale curated, then the rest); at most ENTRY_RESEARCH_MAX_PAIRS are processed in
-    that order. `confirmed` pairs (a fresh curated row confirmed by a person) are not researched: they get a SKIPPED
-    row with the reason CONFIRMED_CURATED. At most MAX_OUTCOME_ROWS rows are reported."""
+    that order. `confirmed` pairs (a fresh curated row confirmed by a person) come last, are read without the LLM
+    fallback, and are reported only when an official page was found; every other result (not reached, not found,
+    blocked, timed out) is a SKIPPED row with the reason CONFIRMED_CURATED. At most MAX_OUTCOME_ROWS rows are reported."""
     started = time.monotonic()
     day = today or date.today()
     run = _Run(web, settings, official, llm, trace, host_state, day)
@@ -354,7 +355,7 @@ async def research_entries(
                     outcomes[key] = EntryResearchOutcome.FOUND_OFFICIAL
                     reasons[key] = EntryResearchReason.CACHED
                     continue
-            outcomes[key], reasons[key] = await run.pair(nat, dest, residence, deadline)
+            outcomes[key], reasons[key] = await run.pair(nat, dest, residence, deadline, allow_llm=(nat, dest) not in confirmed)
             if use_cache and cache is not None and key in run.result.entries and not run.result.entries[key].via_llm:
                 cache.put(CACHE_NS, ckey, run.result.entries[key])
 
@@ -367,16 +368,17 @@ async def research_entries(
     infos: list[EntryResearchInfo] = []
     for nat, dest in [*pairs, *[c for c in confirmed if c not in pairs]][:MAX_OUTCOME_ROWS]:
         key = pair_key(nat, dest)
-        if (nat, dest) in confirmed and (nat, dest) not in pairs:
+        if (nat, dest) not in todo:
+            out = EntryResearchOutcome.SKIPPED
+        else:
+            out = outcomes.get(key, EntryResearchOutcome.TIMEOUT)
+        if (nat, dest) in confirmed and out is not EntryResearchOutcome.FOUND_OFFICIAL:
+            # the confirmed answer stands; the extra check did not run or found nothing usable: say nothing more
             infos.append(EntryResearchInfo(
                 nationality=nat, destination=dest, outcome=EntryResearchOutcome.SKIPPED,
                 reason=EntryResearchReason.CONFIRMED_CURATED,
             ))
             continue
-        if (nat, dest) not in todo:
-            out = EntryResearchOutcome.SKIPPED
-        else:
-            out = outcomes.get(key, EntryResearchOutcome.TIMEOUT)
         why = reasons.get(key)
         if out is EntryResearchOutcome.TIMEOUT:
             why = EntryResearchReason.TIMEOUT

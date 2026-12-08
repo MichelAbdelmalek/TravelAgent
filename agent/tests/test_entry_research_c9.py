@@ -153,6 +153,40 @@ def test_person_confirmed_pair_is_skipped_with_reason(settings, state):
     assert res.outcomes[0].outcome is O.SKIPPED and res.outcomes[0].reason is ER.CONFIRMED_CURATED and web.queries == []
 
 
+def _is_quiet_confirmed(row):
+    return (row.outcome is O.SKIPPED and row.reason is ER.CONFIRMED_CURATED and row.start_link is None
+            and row.checked_on is None and row.source is None)
+
+
+def test_confirmed_pair_found_officially_is_reported_found(settings, state):
+    web = Web({"Egypt": [hit(PAGE)]}, {PAGE: HTML})
+    res = run(web, settings, state, pairs=(("EG", "NL"),), confirmed=(("EG", "NL"),))
+    assert res.outcomes[0].outcome is O.FOUND_OFFICIAL and res.outcomes[0].source is not None
+    assert res.get("EG", "NL").entry_type is R.VISA_REQUIRED
+
+
+def test_confirmed_pair_not_found_is_reported_confirmed_curated(settings, state):
+    nothing = run(Web(), settings, state, pairs=(("EG", "NL"),), confirmed=(("EG", "NL"),))
+    assert _is_quiet_confirmed(nothing.outcomes[0]) and nothing.get("EG", "NL") is None
+    robots = Web({"Egypt": [hit(PAGE)]}, {PAGE: HTML}, robots="User-agent: *\nDisallow: /\n")
+    blocked = run(robots, settings, state, pairs=(("EG", "NL"),), confirmed=(("EG", "NL"),))
+    assert _is_quiet_confirmed(blocked.outcomes[0])
+
+
+def test_confirmed_pair_cut_by_cap_or_deadline_is_confirmed_curated(settings, state):
+    web = Web({"Lebanon": [hit(PAGE_LB)]}, {PAGE_LB: HTML_LB})
+    res = run(web, settings, state, pairs=(("LB", "NL"), ("EG", "NL")), confirmed=(("EG", "NL"),), entry_research_max_pairs=1)
+    assert res.outcomes[0].outcome is O.FOUND_OFFICIAL and _is_quiet_confirmed(res.outcomes[1])
+
+    class Slow(Web):
+        async def search_results(self, query, *, site=None, max_results=8):
+            await asyncio.sleep(0.5)
+            return []
+
+    late = run(Slow(), settings, state, pairs=(("EG", "NL"),), confirmed=(("EG", "NL"),), entry_research_deadline_s=0.05)
+    assert _is_quiet_confirmed(late.outcomes[0])
+
+
 def test_six_outcome_rows_cap(settings, state):
     nats = ["EG", "LB", "JO", "SY", "TN", "MA", "DZ", "IQ"]
     res = run(Web(), settings, state, pairs=tuple((n, "NL") for n in nats))

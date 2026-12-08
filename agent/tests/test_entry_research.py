@@ -134,6 +134,23 @@ def test_llm_fallback_validated_quote(settings, state):
     assert e.via_llm and e.fact.method is FactMethod.LLM and e.fact.confidence is Confidence.LOW and len(calls) == 1
 
 
+def test_confirmed_pair_never_uses_the_llm(settings, state):
+    from app.models.sections import EntryResearchReason as ER
+
+    calls = []
+
+    async def llm(system, user):
+        calls.append(user)
+        return json.dumps({"entry_type": "VISA_FREE", "max_stay_days": None, "quote": QUOTE})
+
+    res = asyncio.run(er.research_entries(
+        [("EG", "NL")], web=FakeWeb([hit()], {PAGE: VAGUE}), settings=settings, official=OFF, residence="LB", llm=llm,
+        host_state=state, today=date(2026, 12, 2), confirmed=[("EG", "NL")],
+    ))
+    assert calls == [] and res.get("EG", "NL") is None
+    assert res.outcomes[0].outcome is O.SKIPPED and res.outcomes[0].reason is ER.CONFIRMED_CURATED
+
+
 def test_llm_rejected_when_quote_invented_or_injected(settings, state):
     async def invented(system, user):
         return json.dumps({"entry_type": "VISA_FREE", "max_stay_days": 30, "quote": "Egyptian citizens do not need a visa at all"})
