@@ -119,3 +119,13 @@ def test_validate_llm_rejects_injection_text_even_if_on_page():
 def test_validate_llm_quote_whitespace_and_case_tolerant():
     page = "Egyptian   citizens\nneed a VISA for a short stay of up to 90 days."
     assert ep.validate_llm(_ans(), page, "EG") is not None
+
+
+DIPLOMATIC = "Holders of Egyptian diplomatic and service passports do not need a visa for a short stay."
+
+
+def test_special_passport_sentence_is_read_by_default_but_skipped_for_an_ordinary_only_check():
+    assert ep.parse_official_text(DIPLOMATIC, "EG").entry_type is R.VISA_FREE
+    assert ep.parse_official_text(DIPLOMATIC, "EG", ordinary_only=True) is None
+    ordinary = "Egyptian citizens need a visa for a short stay."
+    assert ep.parse_official_text(ordinary, "EG", ordinary_only=True).entry_type is R.VISA_REQUIRED

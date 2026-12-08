@@ -77,6 +77,20 @@ def test_ladder_fetched_and_fresh_curated_beat_researched_but_researched_beats_s
     assert d.origin is FactOrigin.RESEARCHED and d.entry_type is EntryType.EVISA
 
 
+def test_confirmed_pair_that_agrees_with_the_page_gets_no_not_on_our_list_warning():
+    from app.config import get_settings
+    from tests.visa_v8_helpers import brief_for, real_kb
+
+    rs = EntryResearchResult(
+        entries={"LB>FR": researched("LB", "FR", Requirement.VISA_REQUIRED)},
+        outcomes=[EntryResearchInfo(nationality="LB", destination="FR", outcome=EntryResearchOutcome.FOUND_OFFICIAL)],
+    )
+    req = make_req(nats=("LB",))
+    s, w = hybrid.build_kb_section(req, brief_for(req), OFFICIAL, __import__("app.agents.trace", fromlist=["RunTrace"]).RunTrace(),
+                                   kb=real_kb(), index=None, settings=get_settings(), today=TODAY, researched=rs)
+    assert s.per_traveler[0].fact.origin is FactOrigin.CURATED and "ENTRY_RESEARCHED" not in codes(w)
+
+
 def test_confirmed_row_stays_the_answer_when_live_page_differs():
     kb = make_kb(req_entry("req.eg.nl", "EG", "NL", "VISA_REQUIRED"))
     r = classify(["EG"], kb=kb, rs=mapping(researched(et=Requirement.VISA_FREE)))

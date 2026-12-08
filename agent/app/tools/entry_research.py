@@ -247,7 +247,7 @@ class _Run:
         return ep.validate_llm(raw, text, nat)
 
     async def pair(
-        self, nat: str, dest: str, res_country: str | None, deadline: float, *, allow_llm: bool = True
+        self, nat: str, dest: str, res_country: str | None, deadline: float, *, allow_llm: bool = True, ordinary_only: bool = False
     ) -> tuple[EntryResearchOutcome, EntryResearchReason | None]:
         key = pair_key(nat, dest)
         self.p_searches = self.p_fetches = 0
@@ -275,7 +275,7 @@ class _Run:
                 continue
             text, final = got
             texts.append((text, final, title))
-            parsed = ep.parse_official_text(text, nat)
+            parsed = ep.parse_official_text(text, nat, ordinary_only=ordinary_only)
             if parsed is not None and not parsed.conflict:
                 self.result.entries[key] = ResearchedEntry(
                     nationality=nat, destination=dest, entry_type=parsed.entry_type, max_stay_days=parsed.max_stay_days,
@@ -355,7 +355,9 @@ async def research_entries(
                     outcomes[key] = EntryResearchOutcome.FOUND_OFFICIAL
                     reasons[key] = EntryResearchReason.CACHED
                     continue
-            outcomes[key], reasons[key] = await run.pair(nat, dest, residence, deadline, allow_llm=(nat, dest) not in confirmed)
+            outcomes[key], reasons[key] = await run.pair(
+                nat, dest, residence, deadline, allow_llm=(nat, dest) not in confirmed, ordinary_only=(nat, dest) in confirmed,
+            )
             if use_cache and cache is not None and key in run.result.entries and not run.result.entries[key].via_llm:
                 cache.put(CACHE_NS, ckey, run.result.entries[key])
 

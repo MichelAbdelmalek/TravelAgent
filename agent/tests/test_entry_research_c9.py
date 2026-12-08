@@ -187,6 +187,15 @@ def test_confirmed_pair_cut_by_cap_or_deadline_is_confirmed_curated(settings, st
     assert _is_quiet_confirmed(late.outcomes[0])
 
 
+def test_confirmed_pair_ignores_a_diplomatic_passport_sentence_but_an_unknown_pair_reads_it(settings, state):
+    html = "<html><body><main><p>Holders of Egyptian diplomatic and service passports do not need a visa for a short stay.</p></main></body></html>"
+    web = Web({"Egypt": [hit(PAGE)]}, {PAGE: html})
+    sure = run(web, settings, state, pairs=(("EG", "NL"),), confirmed=(("EG", "NL"),))
+    assert _is_quiet_confirmed(sure.outcomes[0]) and sure.get("EG", "NL") is None
+    plain = run(Web({"Egypt": [hit(PAGE)]}, {PAGE: html}), settings, state, pairs=(("EG", "NL"),))
+    assert plain.outcomes[0].outcome is O.FOUND_OFFICIAL
+
+
 def test_six_outcome_rows_cap(settings, state):
     nats = ["EG", "LB", "JO", "SY", "TN", "MA", "DZ", "IQ"]
     res = run(Web(), settings, state, pairs=tuple((n, "NL") for n in nats))

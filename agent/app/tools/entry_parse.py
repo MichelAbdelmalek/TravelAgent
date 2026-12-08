@@ -174,12 +174,18 @@ def _clip_quote(text: str) -> str:
     return q[:MAX_QUOTE]
 
 
-def parse_official_text(text: str, nat_iso2: str) -> EntryParse | None:
+_SPECIAL = r"(?:diplomat\w*|service|official|special|consular)"
+_SPECIAL_PASSPORT = re.compile(rf"\b{_SPECIAL}(?:\s*(?:,|/|and|or)\s*{_SPECIAL})*\s+passports?\b|\bdiplomats?\b", re.I)
+
+
+def parse_official_text(text: str, nat_iso2: str, *, ordinary_only: bool = False) -> EntryParse | None:
     """Deterministic extraction from official-page text. None when nothing is found.
 
     A window of +-300 characters around each mention of the nationality is searched. Exactly one entry type across
     all windows gives a result. Two or more different types give `EntryParse(UNKNOWN, ..., conflict=True)` so the
-    caller can use the LLM fallback instead.
+    caller can use the LLM fallback instead. `ordinary_only` skips every window that mentions diplomatic, service,
+    official, special or consular passports (a check of a confirmed row must not read an exemption for those holders
+    as the ordinary rule).
     """
     text = text[:400_000]
     terms = nationality_terms(nat_iso2)
@@ -189,6 +195,8 @@ def parse_official_text(text: str, nat_iso2: str) -> EntryParse | None:
     types: set[Requirement] = set()
     best_span: tuple[int, int] | None = None
     for lo, hi in spans:
+        if ordinary_only and _SPECIAL_PASSPORT.search(text[lo:hi]):
+            continue
         found = keyword_types(text[lo:hi])
         if found and best_span is None:
             best_span = (lo, hi)
