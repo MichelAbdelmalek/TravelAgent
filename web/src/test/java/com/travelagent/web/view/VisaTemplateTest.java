@@ -581,6 +581,9 @@ class VisaTemplateTest extends AbstractWebTest {
         row.put("requirement", "NOT_REQUIRED_RESIDENT");
         row.putNull("max_stay_days");
         row.putObject("fact").put("origin", "RULE").put("confidence", "HIGH");
+        ObjectNode nat = (ObjectNode) row.get("by_nationality").get(0);  // the per-passport chip under the card
+        nat.put("requirement", "NOT_REQUIRED_RESIDENT");
+        nat.putNull("max_stay_days");
         String tab = text(visaTab(render(fromTree(root), "10.80.0.8")));
         assertTrue(tab.contains("By rule: own country or EU/EEA/Swiss free movement"), tab);
         assertFalse(tab.contains("Source not listed"), tab);

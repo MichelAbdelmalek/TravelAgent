@@ -373,7 +373,7 @@ public record VisaView(
                 Cat nc = classify(n.requirement());
                 boolean best = tv.bestNationality() != null && tv.bestNationality().equalsIgnoreCase(code)
                         && tv.byNationality().size() > 1;
-                nats.add(new NatRow(code, countryName(code), nc.label(), nc.css(), limit(nc, n.maxStayDays()), best));
+                nats.add(new NatRow(code, countryName(code), nc.label(), nc.css(), "NOT_REQUIRED_RESIDENT".equals(n.requirement()) ? "" : limit(nc, n.maxStayDays()), best));
                 codes.add(code);
             }
             LinkView checker = "RULE".equals(kind) ? null : checker(tv.checkerLink());
