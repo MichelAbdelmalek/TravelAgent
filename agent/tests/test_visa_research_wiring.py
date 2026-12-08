@@ -65,7 +65,8 @@ def test_ladder_fetched_and_fresh_curated_beat_researched_but_researched_beats_s
     rs = mapping(researched(et=Requirement.VISA_FREE))
     r = classify(["EG"], kb=kb, rs=rs)
     assert r.entry_type is EntryType.VISA_REQUIRED and r.origin is FactOrigin.CURATED
-    assert any(w.code == "VISA_DATA_CONFLICT" and w.severity == "INFO" and "reviewed list applies" in w.message for w in r.warnings)
+    assert any(w.code == "VISA_DATA_CONFLICT" and w.severity == "MEDIUM" and "reviewed list applies" in w.message
+               and "may have changed" in w.message for w in r.warnings)
     f = classify(["EG"], kb=kb, rs=rs, fetched=fetched("EG", "NL", EntryType.EVISA))
     assert f.entry_type is EntryType.EVISA and f.origin is FactOrigin.FETCHED
     stale = make_kb(req_entry("req.eg.nl", "EG", "NL", "VISA_REQUIRED", last_checked=date(2024, 1, 1)))
@@ -74,6 +75,26 @@ def test_ladder_fetched_and_fresh_curated_beat_researched_but_researched_beats_s
     assert any(w.code == "VISA_DATA_CONFLICT" and "found by search applies" in w.message for w in s.warnings)
     d = classify(["EG"], index=idx(**{"EG>NL": "visa required"}), rs=mapping(researched(et=Requirement.EVISA)))
     assert d.origin is FactOrigin.RESEARCHED and d.entry_type is EntryType.EVISA
+
+
+def test_confirmed_row_stays_the_answer_when_live_page_differs():
+    kb = make_kb(req_entry("req.eg.nl", "EG", "NL", "VISA_REQUIRED"))
+    r = classify(["EG"], kb=kb, rs=mapping(researched(et=Requirement.VISA_FREE)))
+    assert r.entry_type is EntryType.VISA_REQUIRED and r.origin is FactOrigin.CURATED
+    assert [w.severity for w in r.warnings if w.code == "VISA_DATA_CONFLICT"] == ["MEDIUM"]
+
+
+def test_stale_confirmed_row_agreeing_with_live_page_is_answered_from_the_page():
+    stale = make_kb(req_entry("req.eg.nl", "EG", "NL", "VISA_REQUIRED", last_checked=date(2024, 1, 1)))
+    r = classify(["EG"], kb=stale, rs=mapping(researched(et=Requirement.VISA_REQUIRED)))
+    assert r.entry_type is EntryType.VISA_REQUIRED and r.origin is FactOrigin.RESEARCHED
+    assert not [w for w in r.warnings if w.code == "VISA_DATA_CONFLICT"]
+
+
+def test_stale_row_conflict_stays_info():
+    stale = make_kb(req_entry("req.eg.nl", "EG", "NL", "VISA_REQUIRED", last_checked=date(2024, 1, 1)))
+    r = classify(["EG"], kb=stale, rs=mapping(researched(et=Requirement.VISA_FREE)))
+    assert [w.severity for w in r.warnings if w.code == "VISA_DATA_CONFLICT"] == ["INFO"]
 
 
 def test_draft_flag_is_set_on_curated_facts():

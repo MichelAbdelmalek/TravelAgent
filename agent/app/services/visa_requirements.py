@@ -49,7 +49,7 @@ from app.services.passport_index import (
     get_passport_index,
     resolve_entry,
 )
-from app.services.visa_kb import KbEntry, VisaKb, effective_state, get_kb
+from app.services.visa_kb import PERSON, KbEntry, VisaKb, effective_state, get_kb
 
 SCHENGEN = "SCHENGEN"
 W_NOT_ADMITTED = "ENTRY_NOT_ADMITTED"
@@ -286,7 +286,8 @@ def _researched_conflicts(
     nats: Sequence[str], meta: Mapping[str, tuple[str, Any]], researched: Mapping[tuple[str, str], Any] | None, dest: str,
     cur_map: Mapping[str, list[KbEntry]], day: date, stale_days: int | None,
 ) -> list[EntryWarning]:
-    """A researched value that disagrees with a curated entry loses (curated wins, or the stale entry is outranked): INFO."""
+    """A researched value that disagrees with a curated entry loses (curated wins, or the stale entry is outranked): INFO,
+    or MEDIUM when the winner is a row a person confirmed (the live page may show a rule change)."""
     out: list[EntryWarning] = []
     for n in nats:
         re_ = _official_researched((researched or {}).get((n, dest)))
@@ -295,12 +296,17 @@ def _researched_conflicts(
             continue
         cur = _entry_value(_best_curated(entries, day, stale_days))
         if cur is not None and cur.entry_type is not re_.value.entry_type:
-            winner = "our reviewed list applies" if meta.get(n, ("", None))[0] == _FRESH else "the official page found by search applies"
-            out.append(EntryWarning(
-                "VISA_DATA_CONFLICT", "INFO",
-                f"An official page found by search says {re_.value.entry_type.value}; our reviewed list says "
-                f"{cur.entry_type.value}. The conflict was kept visible and {winner}; verify on the official source.",
-            ))
+            kind, row = meta.get(n, ("", None))
+            head = (f"An official page found by search says {re_.value.entry_type.value}; our reviewed list says "
+                    f"{cur.entry_type.value}. The conflict was kept visible and ")
+            if kind == _FRESH and getattr(row, "checked_by", None) == PERSON:  # a person confirmed it: it stays, the traveller is warned
+                out.append(EntryWarning(
+                    "VISA_DATA_CONFLICT", "MEDIUM",
+                    head + "our reviewed list applies; the rule may have changed, so check the official source before you travel.",
+                ))
+                continue
+            winner = "our reviewed list applies" if kind == _FRESH else "the official page found by search applies"
+            out.append(EntryWarning("VISA_DATA_CONFLICT", "INFO", head + f"{winner}; verify on the official source."))
     return out
 
 
