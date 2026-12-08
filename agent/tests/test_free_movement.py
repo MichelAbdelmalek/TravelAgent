@@ -20,8 +20,13 @@ def test_not_covered(pair: tuple[str, str]) -> None:
     assert free_movement(*pair) is False
 
 
-@pytest.mark.parametrize("pair", [("FR", "IE"), ("FR", "CY"), ("FR", "GB"), ("DE", "TR")])
-def test_destination_must_be_schengen(pair: tuple[str, str]) -> None:
+@pytest.mark.parametrize("pair", [("FR", "IE"), ("DE", "CY"), ("NO", "IE"), ("CH", "CY"), ("IE", "CY")])
+def test_ireland_and_cyprus_are_free_movement_destinations(pair: tuple[str, str]) -> None:
+    assert free_movement(*pair) is True
+
+
+@pytest.mark.parametrize("pair", [("EG", "IE"), ("GB", "CY"), ("US", "IE"), ("FR", "GB"), ("DE", "TR")])
+def test_destination_must_be_schengen_ireland_or_cyprus(pair: tuple[str, str]) -> None:
     assert free_movement(*pair) is False
 
 

@@ -39,8 +39,14 @@ def test_uk_citizen_to_germany_is_not_covered() -> None:
     assert _c(["GB"], "DE").entry_type is EntryType.UNKNOWN
 
 
-def test_french_citizen_to_ireland_is_not_covered() -> None:
-    assert _c(["FR"], "IE").entry_type is EntryType.UNKNOWN
+@pytest.mark.parametrize("pair", [("FR", "IE"), ("DE", "CY")])
+def test_eu_citizen_to_ireland_or_cyprus_is_covered(pair: tuple[str, str]) -> None:
+    c = _c([pair[0]], pair[1])
+    assert c.entry_type is EntryType.NOT_REQUIRED_RESIDENT and c.checklist_kind is ChecklistKind.CITIZEN
+
+
+def test_uk_citizen_to_ireland_is_not_covered_by_this_rule() -> None:
+    assert _c(["GB"], "IE").entry_type is EntryType.UNKNOWN
 
 
 def test_dual_national_lebanese_and_french_to_germany() -> None:

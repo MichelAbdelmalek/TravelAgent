@@ -28,7 +28,7 @@ from typing import Any
 
 import yaml
 
-from app.services.free_movement import free_movement_nationals
+from app.services.free_movement import free_movement_destinations, free_movement_nationals
 from app.services.link_policy import Trust, classify, load_official_domains
 from app.services.visa_scope import Scope, scope_of
 
@@ -219,8 +219,9 @@ def _requirement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
 
 
 def _free_movement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
-    """A short-stay list row that covers a Schengen state may not contain a free-movement national: the rule answers it."""
-    schengen = load_official_domains().schengen_members
+    """A short-stay list row that covers a free-movement destination (Schengen, IE, CY) may not contain a free-movement
+    national: the rule answers it."""
+    schengen = free_movement_destinations()
     nationals = free_movement_nationals()
     fails: list[str] = []
     for e in entries:
@@ -229,7 +230,7 @@ def _free_movement_conflicts(entries: Iterable[KbEntry]) -> list[str]:
         if not (_req_destinations(e, schengen) & schengen):
             continue
         fails.extend(
-            f"{e.id}: nationality {n} has free movement in the Schengen area; a list row cannot answer it"
+            f"{e.id}: nationality {n} has free movement in the EU/EEA/Swiss area; a list row cannot answer it"
             for n in sorted(_req_nationalities(e) & nationals)[:20]
         )
     return fails

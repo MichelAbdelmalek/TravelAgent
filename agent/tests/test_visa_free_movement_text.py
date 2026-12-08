@@ -31,9 +31,20 @@ def test_a_list_row_may_not_contain_a_free_movement_national() -> None:
     assert any("free movement" in f for f in fails)
 
 
+def test_a_list_row_for_ireland_or_cyprus_may_not_contain_a_free_movement_national() -> None:
+    for dest in ("IE", "CY"):
+        fails, _ = kb_rule_problems([list_row("req.x", ["FR"], "VISA_REQUIRED", dest=dest)])
+        assert any("free movement" in f and "FR" in f for f in fails), dest
+
+
+def test_a_french_citizen_to_ireland_needs_no_visa() -> None:
+    s, _ = build(make_req(nats=("FR",), dest="IE"))
+    assert "free movement" in s.summary and s.application is None
+
+
 def test_rows_outside_the_rule_pass() -> None:
     assert not kb_rule_problems([list_row("req.x", ["FR"], "VISA_REQUIRED", dest="GB")])[0]
-    assert not kb_rule_problems([list_row("req.x", ["FR"], "VISA_REQUIRED", dest="IE")])[0]
+    assert not kb_rule_problems([list_row("req.x", ["EG"], "VISA_REQUIRED", dest="IE")])[0]
     assert not kb_rule_problems([list_row("req.x", ["EG", "LB"], "VISA_REQUIRED")])[0]
 
 

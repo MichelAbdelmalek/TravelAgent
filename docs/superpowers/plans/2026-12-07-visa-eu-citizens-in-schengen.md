@@ -1,5 +1,7 @@
 # EU/EEA/Swiss citizens inside Schengen Implementation Plan
 
+> **Amended 2026-12-08:** by the user's decision, IE and CY are now destinations of this rule too (`free_movement_destinations()`); the lines below that exclude them describe the first version.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A citizen of an EU, EEA or Swiss country who travels to a Schengen country gets "no visa needed" with the right wording, with no web research and no "could not confirm" answer.
