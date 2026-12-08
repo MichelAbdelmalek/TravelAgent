@@ -260,8 +260,9 @@ def classify_traveller(
         prior_visas=prior_visas, today=day, stale_months=stale_months,
     )
     warnings = [_table_text(w, researched is not None) for w in res.warnings]
-    warnings.extend(_official_conflicts(nats, meta, fetched, dest, cur_map, day, stale_days))
-    warnings.extend(_researched_conflicts(nats, meta, researched, dest, cur_map, day, stale_days))
+    if not any(m[0] == _RULE for m in meta.values()):  # a rule answers for this traveller: no list row to contradict
+        warnings.extend(_official_conflicts(nats, meta, fetched, dest, cur_map, day, stale_days))
+        warnings.extend(_researched_conflicts(nats, meta, researched, dest, cur_map, day, stale_days))
 
     return _build(res, meta, idx, warnings, day, stale_days)
 

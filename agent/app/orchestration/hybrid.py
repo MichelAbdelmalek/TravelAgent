@@ -712,12 +712,21 @@ def unknown_pairs(req: PlanRequest, kb: VisaKb | None, idx: PassportIndex | None
         stale_months=int(settings.passport_index_stale_months),
     )
     pairs: list[tuple[str, str]] = []
-    for c in classes.values():
+    ruled = {t.ref for t in req.travelers if _has_rule_nationality(t.nationalities, dest)}
+    for ref, c in classes.items():
+        if ref in ruled:  # a rule answers for this traveller: their other passports need no research
+            continue
         for r in c.by_nationality:
             pair = (r.nationality, dest.upper())
             if r.entry_type is EntryType.UNKNOWN and r.nationality != dest.upper() and pair not in pairs:
                 pairs.append(pair)
     return pairs
+
+
+def _has_rule_nationality(nationalities: Iterable[str], dest: str) -> bool:
+    """True when one passport is answered by a rule (own country or free movement), so the traveller needs no visa."""
+    d = dest.upper()
+    return any(n.upper() == d or free_movement(n, d) for n in nationalities)
 
 
 def pairs_to_check(
@@ -737,6 +746,8 @@ def pairs_to_check(
     confirmed: list[tuple[str, str]] = []
     seen = set(unknown)
     for t in req.travelers:
+        if _has_rule_nationality(t.nationalities, dest):  # their other passports are not researched either
+            continue
         for nat in t.nationalities:
             pair = (nat.upper(), dest)
             if pair[0] == dest or free_movement(pair[0], dest) or pair in seen:
