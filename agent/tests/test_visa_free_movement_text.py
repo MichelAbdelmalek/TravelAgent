@@ -35,3 +35,19 @@ def test_rows_outside_the_rule_pass() -> None:
     assert not kb_rule_problems([list_row("req.x", ["FR"], "VISA_REQUIRED", dest="GB")])[0]
     assert not kb_rule_problems([list_row("req.x", ["FR"], "VISA_REQUIRED", dest="IE")])[0]
     assert not kb_rule_problems([list_row("req.x", ["EG", "LB"], "VISA_REQUIRED")])[0]
+
+
+def test_citizen_only_plan_has_no_application_card() -> None:
+    for nats, dest in ((("FR",), "DE"), (("DE",), "DE"), (("FR", "DE"), "DE")):
+        s, _ = build(make_req(nats=nats, dest=dest))
+        assert s.application is None, (nats, dest)
+        assert s.fees == [] and s.processing_time is None
+
+
+def test_mixed_party_keeps_the_application_card_and_steps() -> None:
+    req = make_req(residence="LB", nats=("FR",), dest="DE", ages=(35, 30))
+    req.travelers[1].nationalities = ["LB"]  # one citizen and one Lebanese traveller
+    s, _ = build(req)
+    assert s.application is not None and s.steps
+    lb, _ = build(make_req(residence="LB", nats=("LB",), dest="DE"))
+    assert lb.application is not None and lb.steps

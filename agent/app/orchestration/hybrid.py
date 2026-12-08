@@ -654,7 +654,8 @@ def build_kb_section(
         steps = centre_steps(centre, official) if channel is not None and centre.origin == "CURATED" else list(base.steps)
     if channel is not None:  # steps never link to another provider family
         steps = [st for st in steps if st.link is None or provider_family(st.link.url) in (None, channel)]
-    if classes and all(c.checklist_kind is ChecklistKind.CITIZEN for c in classes.values()):
+    citizen_only = bool(classes) and all(c.checklist_kind is ChecklistKind.CITIZEN for c in classes.values())
+    if citizen_only:
         steps = []  # nobody applies for anything: no application form, appointment or fee steps
     for i, st in enumerate(steps, start=1):
         st.order = i
@@ -668,7 +669,7 @@ def build_kb_section(
         residence_country=res,
         summary=out.summary,
         per_traveler=out.per_traveler,
-        application=app,
+        application=None if citizen_only else app,  # nobody applies: no provider, centre or application link
         steps=steps[:15],
         processing_time=out.processing_time,
         fees=out.fees,
