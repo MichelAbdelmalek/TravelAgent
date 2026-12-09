@@ -19,8 +19,8 @@ EG_VISA = "Egyptian citizens need a visa to enter France."
 EG_FREE = "Egyptian citizens do not need a visa to enter France."
 
 
-def make_job(req, kb):
-    job = JobStore(3600, 10_000).create(req)
+def make_job(req, kb, store=None):
+    job = (store or JobStore(3600, 10_000)).create(req)
     b = brief_for(req)
     section, w = build_kb_section(req, b, OFFICIAL, RunTrace(), kb=kb, index=None, today=TODAY)
     result = PlanResult.model_validate(load_example("plan-result.json"))

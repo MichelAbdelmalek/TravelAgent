@@ -13,13 +13,14 @@ from pydantic import BaseModel, ValidationError
 
 from app.errors import ApiError, details_from_validation_error
 from app.models.common import JobStatus
-from app.models.paste import PasteVisaRequest, PasteVisaResult
+from app.models.paste import PasteEntryRequest, PasteVisaRequest, PasteVisaResult
 from app.models.request import PlanAnswer, PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
 from app.services.passport_index import entry_table_status
 from app.services.paste_extract import PastedFacts, compare_with_reviewed, extract_pasted
 from app.services.visa_kb import get_kb
+from app.services.visa_paste_apply import apply_entry_paste
 
 v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
 health = APIRouter()
@@ -81,6 +82,30 @@ async def paste_visa(request: Request) -> JSONResponse:
         source_host=r.source_host, residence_matched=r.residence_matched,
         comparison=compare_with_reviewed(r, res, dst, get_kb()),
     ))
+
+
+@v1.post("/plans/{job_id}/visa/paste")
+async def paste_visa_entry(request: Request, job_id: str) -> JSONResponse:
+    """Contract 1.14. Official page text a person pasted for one nationality's entry rule; it may change the visa answer
+    of THIS plan only (labelled, MEDIUM at most). The text and the link are never stored, cached or logged."""
+    job = _job_or_404(request, job_id)
+    raw = await request.body()
+    try:
+        if len(raw) > 200_000:
+            raise ValueError("too large")
+        body = PasteEntryRequest.model_validate(json.loads(raw))
+    except (ValueError, ValidationError) as exc:
+        details = details_from_validation_error(exc) if isinstance(exc, ValidationError) else [
+            {"field": "", "issue": "body must be valid JSON of an allowed size"}
+        ]
+        raise ApiError(400, "VALIDATION_ERROR", "Request validation failed", details) from None
+    if job.result is None or job.status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.AWAITING_INPUT):
+        raise ApiError(409, "NOT_READY", "Result is not ready yet")
+    r = await run_in_threadpool(
+        apply_entry_paste, job, body.nationality, body.source_url, body.text,
+        official=request.app.state.services.official, settings=request.app.state.settings,
+    )
+    return _json(r)
 
 
 @v1.get("/plans/{job_id}")
