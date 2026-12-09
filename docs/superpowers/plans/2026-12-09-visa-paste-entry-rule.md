@@ -28,7 +28,7 @@
 2. A text that mentions the nationality only in a diplomatic or service passport sentence: not read as the rule; the user is asked for more. Pinned in Task 1.
 3. A text with two different rules for the same nationality (visa free for 30 days, visa required beyond): ambiguous, so no change and a request for the right page section. Pinned in Task 1.
 4. A paste for a pair that a rule answers (FR to DE), for a nationality nobody in the party holds, or from a host that is not official for this destination: rejected with a fixed reason, plan unchanged. Pinned in Tasks 4 and 5.
-5. A second paste for the same pair replaces the first, a sixth accepted paste per job is refused, and the text appears in no log line and no cache. Pinned in Tasks 4 and 5.
+5. A second paste for the same pair replaces the first, a seventh distinct pair per job is refused (cap 6; a re-paste of a pair never counts), and the text appears in no log line and no cache. Pinned in Tasks 4 and 5.
 6. After a paste the overview text and highlights were written before it: a fixed INFO notice says so. Pinned in Task 4.
 
 ---

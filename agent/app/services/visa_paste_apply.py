@@ -27,6 +27,7 @@ from app.tools.entry_research import ResearchedEntry, pair_key
 logger = logging.getLogger(__name__)
 
 MAX_PASTES = 6
+_SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2, Severity.INFO: 3}
 NOTICE_CODE = "VISA_PASTE_APPLIED"
 NOTICE_TEXT = (
     "A page you pasted changed the entry answer for this plan only. The overview above, the checklist dates and the "
@@ -39,6 +40,7 @@ NEEDS_TEXT = {
 }
 REJECT = {
     "NO_PLAN": "This plan is not ready or its data has expired.",
+    "NO_INPUTS": "The visa section of this plan was not built from live data (a fallback was used), so a pasted page cannot be applied. Run the plan again, then paste.",
     "NOT_IN_PARTY": "No traveller in this plan holds that nationality.",
     "RULE_PAIR": "This entry is answered by a rule (own country or EU/EEA/Swiss free movement); a pasted page cannot change it.",
     "TOO_MANY": "Too many pasted pages for this plan.",
@@ -76,8 +78,10 @@ def _apply(
 ) -> PasteEntryResult:
     day = today or date.today()
     result, inputs, ctx = job.result, job.visa_inputs, job.visa_context
-    if result is None or result.visa is None or inputs is None or ctx is None:
+    if result is None or result.visa is None:
         return _rejected("NO_PLAN")
+    if inputs is None or ctx is None:
+        return _rejected("NO_INPUTS")
     req, brief = ctx
     nat, dest = nationality.strip().upper(), req.destination.country
     def rule(n: str) -> bool:
@@ -127,7 +131,8 @@ def _apply(
 
     def swap(current: list[Warning_]) -> list[Warning_]:
         kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE)]
-        return [*kept, *warns, *([notice] if want_notice else [])]
+        merged = [*kept, *warns, *([notice] if want_notice else [])]
+        return sorted(merged, key=lambda w: _SEVERITY_ORDER[w.severity])  # stable: the order the plan uses
 
     job.pasted = pasted
     job.visa_warnings = [*warns]

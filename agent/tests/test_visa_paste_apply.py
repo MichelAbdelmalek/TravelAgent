@@ -205,3 +205,28 @@ def test_apply_runs_under_the_job_lock(monkeypatch):  # final review I5
     monkeypatch.setattr(hybrid, "rebuild_visa_section", spy)
     apply(job, kb)
     assert seen == [True]
+
+
+def test_failed_job_drops_the_visa_copy():  # minor M1
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    store = JobStore(3600, 10_000)
+    store._jobs[job.job_id] = job  # noqa: SLF001
+    store.set_failed(job, "INTERNAL", "x")
+    assert job.visa_inputs is None and job.visa_context is None and job.pasted == {}
+
+
+def test_missing_build_inputs_get_their_own_reason():  # minor M2
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    job.visa_inputs = None
+    res = apply(job, kb)
+    assert res.status == "REJECTED" and "fallback was used" in (res.reason or "")
+
+
+def test_swapped_warnings_stay_sorted_by_severity():  # minor M4
+    job, kb = lb_job()
+    apply(job, kb, nat="LB", text="Lebanese citizens do not need a visa to enter France.")
+    order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
+    sev = [order[w.severity.value] for w in job.result.overview.warnings]
+    assert sev == sorted(sev)

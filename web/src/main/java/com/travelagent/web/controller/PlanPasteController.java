@@ -112,7 +112,12 @@ public class PlanPasteController {
             throw new ResourceNotFoundException();
         }
         registry.evictResult(job.jobId());
-        PlanResult plan = loader.load(job).orElse(loaded.get());
+        PlanResult plan;
+        try {
+            plan = loader.load(job).orElse(loaded.get());
+        } catch (AgentServiceException e) {
+            plan = loaded.get(); // the paste was applied; if the reload fails, show the banner on the plan as it was loaded
+        }
         model.addAllAttributes(support.variables(plan, job.refToName(), job.jobId()));
         model.addAttribute("pdf", false);
         model.addAttribute("printView", false);

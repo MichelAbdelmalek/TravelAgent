@@ -247,6 +247,7 @@ class JobStore:
             job.error = {"code": code, "message": message}
             job.updated_at = now()
             self._scrub(job)
+            job.visa_inputs, job.visa_context, job.pasted, job.visa_warnings = None, None, {}, []  # a failed plan takes no paste
 
     @staticmethod
     def _scrub(job: Job) -> None:

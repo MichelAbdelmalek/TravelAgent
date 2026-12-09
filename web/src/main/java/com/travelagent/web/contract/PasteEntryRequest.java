@@ -5,6 +5,6 @@ public record PasteEntryRequest(String nationality, String sourceUrl, String tex
 
     @Override
     public String toString() {
-        return "PasteEntryRequest[" + nationality + "]"; // the text and the URL stay out of any log
+        return "PasteEntryRequest[redacted]"; // the nationality, the text and the URL stay out of any log
     }
 }

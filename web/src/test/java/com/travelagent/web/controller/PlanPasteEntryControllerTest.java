@@ -99,6 +99,22 @@ class PlanPasteEntryControllerTest extends AbstractWebTest {
     }
 
     @Test
+    void aFailedReloadAfterAnAppliedPasteStillShowsThePlanAndTheBanner() throws Exception {
+        setUpPlan();
+        when(client.pasteEntry(eq(id), any())).thenReturn(applied());
+        when(client.result(id)).thenReturn(Optional.of(fixture("plan-result-v14.json")))
+                .thenThrow(new com.travelagent.web.client.AgentServiceException.Unavailable("busy", 503));
+        String html = mvc.perform(paste("EG", "text", "10.70.0.9")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("Used for this plan only"));
+    }
+
+    @Test
+    void thePasteRequestNeverPrintsItsContent() {
+        String s = new PasteEntryRequest("EG", URL, "secret text").toString();
+        assertFalse(s.contains("EG") || s.contains("secret") || s.contains("diplomatie"));
+    }
+
+    @Test
     void theFormReturnsToTheVisaTab() throws Exception {
         setUpPlan();
         when(client.pasteEntry(eq(id), any())).thenReturn(applied());
