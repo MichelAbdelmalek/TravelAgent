@@ -91,7 +91,9 @@ public record PlanResult(
             String sourceKind,
             String method,
             String quote,
-            Boolean draft) {
+            Boolean draft,
+            // ---- 1.14 ----
+            Boolean viaPaste) {
     }
 
     // ---- contract 1.4 (research): all optional, absent in 1.0-1.3 payloads ----

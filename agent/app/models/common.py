@@ -443,6 +443,8 @@ class FactRef(_Lenient):
     method: FactMethod | None = None
     quote: str | None = Field(default=None, max_length=240)
     draft: bool = False
+    # contract 1.14 (server-set): the fact was read from text a person pasted, not fetched; never shown as "found on the page"
+    via_paste: bool = False
 
 
 class Warning_(_Lenient):  # noqa: N801  (avoid clashing with builtin Warning)

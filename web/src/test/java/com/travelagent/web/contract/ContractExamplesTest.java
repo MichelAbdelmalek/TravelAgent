@@ -271,4 +271,30 @@ class ContractExamplesTest {
         PlanResult old = strict.readValue(Path.of("..", "contracts", "examples", "plan_result_1_11.json").toFile(), PlanResult.class);
         assertEquals("1.11", old.contractVersion());
     }
+
+    @Test
+    void pasteEntryResultExampleParsesStrictly() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "paste-entry-result.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        PasteEntryResult r = strict.readValue(file.toFile(), PasteEntryResult.class);
+        assertEquals("APPLIED", r.status());
+        assertEquals("VISA_REQUIRED", r.entry());
+        assertEquals(90, r.maxStayDays());
+        assertTrue(r.missing().isEmpty());
+    }
+
+    @Test
+    void factRefWithoutViaPasteStillParses() throws IOException {
+        PlanResult.FactRef f = strict.readValue("{\"origin\":\"CURATED\"}", PlanResult.FactRef.class);
+        assertEquals("CURATED", f.origin());
+        assertEquals(null, f.viaPaste());
+        PlanResult.FactRef p = strict.readValue("{\"origin\":\"RESEARCHED\",\"via_paste\":true}", PlanResult.FactRef.class);
+        assertEquals(Boolean.TRUE, p.viaPaste());
+    }
+
+    @Test
+    void pasteEntryRequestKeepsTextAndUrlOutOfToString() {
+        PasteEntryRequest q = new PasteEntryRequest("LB", "https://www.auswaertiges-amt.de/secret", "secret text");
+        assertTrue(!q.toString().contains("secret"));
+    }
 }

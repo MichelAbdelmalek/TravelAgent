@@ -1,0 +1,10 @@
+{
+  "status": "APPLIED",
+  "reason": null,
+  "missing": [],
+  "entry": "VISA_REQUIRED",
+  "max_stay_days": 90,
+  "quote": "Lebanese citizens require a visa before travelling.",
+  "source_host": "www.auswaertiges-amt.de",
+  "comparison": "CONFIRMED_ROW_KEPT"
+}
