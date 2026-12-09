@@ -33,6 +33,7 @@
               <span class="badge" th:classappend="${e.originCss()}" th:text="${e.originText()}">Found on official page</span>
               <th:block th:replace="~{fragments/link :: ext(${e.officialSource()})}"></th:block>
             </th:block>
+            <span class="badge" th:classappend="${e.originCss()}" th:if="${e.originKind() == 'PASTED'}" th:text="${e.originText()}">From the page you pasted, not verified</span>
             <span class="text-body-secondary" th:if="${e.originKind() == 'RULE'}" th:text="${e.originText()}">By rule</span>
             <span class="text-body-secondary" th:if="${e.originKind() == 'OTHER'}" th:text="${e.originText()}">Source not listed</span>
             <span class="entry-unknown-note" th:if="${e.originKind() == 'NONE'}">

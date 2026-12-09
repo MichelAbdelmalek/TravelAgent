@@ -88,6 +88,11 @@ public class JobOwnershipRegistry {
         return Optional.ofNullable(results.getIfPresent(jobId));
     }
 
+    /** The plan changed on the agent (a pasted entry rule): the next load fetches it again. */
+    public void evictResult(UUID jobId) {
+        results.invalidate(jobId);
+    }
+
     public void cacheResult(UUID jobId, PlanResult result) {
         results.put(jobId, result);
     }

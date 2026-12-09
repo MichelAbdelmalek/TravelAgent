@@ -3,6 +3,8 @@ package com.travelagent.web.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travelagent.web.contract.ApiError;
 import com.travelagent.web.contract.Capabilities;
+import com.travelagent.web.contract.PasteEntryRequest;
+import com.travelagent.web.contract.PasteEntryResult;
 import com.travelagent.web.contract.PasteVisaRequest;
 import com.travelagent.web.contract.PasteVisaResult;
 import com.travelagent.web.contract.PlanAccepted;
@@ -73,6 +75,27 @@ public class AgentServiceClient {
             throw mapError(raw);
         }
         return parse(raw, PasteVisaResult.class);
+    }
+
+    /**
+     * POST /v1/plans/{id}/visa/paste (contract 1.14). Never retried; the pasted text and address are never logged and never
+     * kept here. 404 maps to NotFound, 409 (the plan is not finished) to Conflict.
+     */
+    public PasteEntryResult pasteEntry(UUID jobId, PasteEntryRequest request) {
+        byte[] body;
+        try {
+            body = mapper.writeValueAsBytes(request);
+        } catch (IOException e) {
+            throw new AgentServiceException("Could not serialize paste", e);
+        }
+        Raw raw = call(HttpMethod.POST, "/v1/plans/" + jobId + "/visa/paste", body, false);
+        if (raw.status() == 409) {
+            throw new AgentServiceException.Conflict();
+        }
+        if (raw.status() != 200) {
+            throw mapError(raw);
+        }
+        return parse(raw, PasteEntryResult.class);
     }
 
     /** GET /v1/plans/{id} */

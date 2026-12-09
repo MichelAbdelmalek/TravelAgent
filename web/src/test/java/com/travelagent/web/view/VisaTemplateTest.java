@@ -593,6 +593,34 @@ class VisaTemplateTest extends AbstractWebTest {
     }
 
     @Test
+    void pasteEntryFormAppearsForAnUnknownRowAndNotForARuleRow() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        String tab = visaTab(render(fromTree(root), "10.80.1.1"));
+        assertTrue(tab.contains("visa-paste-entry"), "t2 is UNKNOWN: the form is offered");
+        assertTrue(tab.contains("name=\"nationality\"") && tab.contains("<option value=\"EG\""), tab);
+        ObjectNode row = (ObjectNode) root.get("visa").get("per_traveler").get(1);
+        row.put("requirement", "NOT_REQUIRED_RESIDENT");
+        row.putObject("fact").put("origin", "RULE").put("confidence", "HIGH");
+        ((ObjectNode) row.get("by_nationality").get(0)).put("requirement", "NOT_REQUIRED_RESIDENT");
+        ((ObjectNode) root.get("visa")).putArray("entry_research");
+        assertFalse(visaTab(render(fromTree(root), "10.80.1.2")).contains("visa-paste-entry"), "a rule answer needs no paste");
+    }
+
+    @Test
+    void aPastedFactIsLabelledNotVerifiedAndNeverFoundOnThePage() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ObjectNode row = (ObjectNode) root.get("visa").get("per_traveler").get(1);
+        row.put("requirement", "VISA_REQUIRED");
+        ObjectNode fact = row.putObject("fact");
+        fact.put("origin", "RESEARCHED").put("source_kind", "OFFICIAL").put("confidence", "MEDIUM").put("via_paste", true);
+        String tab = text(visaTab(render(fromTree(root), "10.80.1.3")));
+        int from = tab.indexOf("Sam Traveler");
+        String samRow = tab.substring(from, tab.indexOf("Egypt (EG)", from));  // the glance row of the pasted fact only
+        assertTrue(samRow.contains("From the page you pasted, not verified"), samRow);
+        assertFalse(samRow.contains("Found on official page"), samRow);
+    }
+
+    @Test
     void provenanceNoteIsRenderedOnceAtTheTopOfTheChecklist() throws Exception {
         String tab = visaTab(render(resource("plan-result-v14.json"), "10.80.0.7"));
         assertEquals(1, tab.split("provenance-note\"", -1).length - 1, "exactly one note");

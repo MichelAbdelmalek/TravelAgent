@@ -43,6 +43,55 @@
       </p>
     </th:block>
 
+    <div class="card section-card mb-4 visa-paste-entry" id="visa-paste-entry" th:if="${!print and !#lists.isEmpty(fmt.pasteNationalities(v))}">
+      <div class="card-body">
+        <h3 class="h5 section-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Open the page, copy what it says about who needs a visa, paste it here</h3>
+        <div class="alert alert-warning py-2 paste-entry-applied" th:if="${pasteEntryResult != null and pasteEntryResult.applied()}" role="status">
+          <div class="fw-semibold">
+            Used for this plan only:
+            <span th:text="${fmt.requirementLabel(pasteEntryResult.entry())}">Visa required</span>
+            <span th:if="${pasteEntryResult.maxStayDays() != null}" th:text="'(up to ' + ${pasteEntryResult.maxStayDays()} + ' days)'">(up to 90 days)</span>
+          </div>
+          <p class="small mb-1" th:if="${pasteEntryResult.sourceHost() != null}" th:text="'Address host: ' + ${pasteEntryResult.sourceHost()}">Address host</p>
+          <p class="small mb-1 fst-italic" th:if="${pasteEntryResult.quote() != null}" th:text="'&quot;' + ${pasteEntryResult.quote()} + '&quot;'">quote</p>
+          <p class="small mb-1" th:if="${pasteEntryResult.comparison() == 'CONFIRMED_ROW_KEPT'}">Our confirmed information for this passport was kept; the answer above is the confirmed one.</p>
+          <p class="small mb-0 text-body-secondary">We cannot check that the text comes from the page you opened. Confirmed information of ours is not replaced.</p>
+        </div>
+        <div class="alert alert-info small py-2 paste-entry-needs-more" th:if="${pasteEntryResult != null and pasteEntryResult.needsMore()}" role="status">
+          <th:block th:each="m : ${pasteEntryResult.missing()}" th:switch="${m}">
+            <span th:case="'NATIONALITY_NOT_NAMED'">The text does not name this passport's country. Paste the part of the page that does.</span>
+            <span th:case="'RULE_NOT_CLEAR'">The text names the country but does not say clearly whether a visa is needed. Paste the sentence or table row that does.</span>
+            <span th:case="'CONFLICTING_SENTENCES'">The text says two different things for this passport. Paste only the part for ordinary passports.</span>
+            <span th:case="*">The text was not enough to read the rule.</span>
+          </th:block>
+          <th:block th:if="${fmt.startLinkFor(v, pasteEntryNationality) != null and links.visa(fmt.startLinkFor(v, pasteEntryNationality)) != null}">
+            Start here: <th:block th:replace="~{fragments/link :: ext(${links.visa(fmt.startLinkFor(v, pasteEntryNationality))})}"></th:block>
+          </th:block>
+        </div>
+        <div class="alert alert-info small py-2 paste-entry-rejected" th:if="${pasteEntryResult != null and !pasteEntryResult.applied() and !pasteEntryResult.needsMore()}" role="status">
+          <span th:text="${pasteEntryResult.reason()}">Reason</span>
+        </div>
+        <p class="small text-body-secondary mb-2">If the app could not read an official page, open it yourself, copy the text that says who needs a visa, and paste it here with the address of the page. Only government pages are read. The answer changes this plan only; nothing is saved.</p>
+        <form method="post" th:action="@{/plans/{id}/paste/entry(id=${jobId})} + '#visa-paste-entry'" class="row g-2">
+          <div class="col-sm-4">
+            <label class="form-label small mb-1" for="paste-entry-nat">Passport</label>
+            <select class="form-select form-select-sm" id="paste-entry-nat" name="nationality" required>
+              <option th:each="n : ${fmt.pasteNationalities(v)}" th:value="${n}" th:text="${n}">LB</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="paste-entry-url">Address of the official page</label>
+            <input class="form-control form-control-sm" id="paste-entry-url" name="sourceUrl" type="url" maxlength="500" required autocomplete="off">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="paste-entry-text">Text of the page (up to 20,000 characters)</label>
+            <textarea class="form-control form-control-sm" id="paste-entry-text" name="text" rows="5" maxlength="20000" required></textarea>
+          </div>
+          <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm">Use it for this plan</button></div>
+        </form>
+      </div>
+    </div>
+
     <h3 class="h5 section-title"><i class="bi bi-people" aria-hidden="true"></i>Requirement per traveler</h3>
     <div class="table-responsive mb-4">
       <table class="table table-sm align-middle">

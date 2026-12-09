@@ -338,11 +338,18 @@ public record VisaView(
                 }
             } else if ("RESEARCHED".equals(origin)) {
                 boolean official = "OFFICIAL".equals(f.sourceKind());
-                kind = official ? "RESEARCHED_OFFICIAL" : "RESEARCHED_SECONDARY";
-                source = f.source() == null ? null : links.source(f.source(), true);
-                String d = f.lastChecked() == null || f.lastChecked().isBlank() ? "" : fmt.date(f.lastChecked());
-                text = official ? "Found on official page" + (d.isEmpty() ? "" : " " + d) : "Researched (unverified)";
-                css = official ? "text-bg-light border" : "text-bg-secondary";
+                if (Boolean.TRUE.equals(f.viaPaste())) {
+                    // contract 1.14: read from text a person pasted; never shown as found on the page, never a link
+                    kind = "PASTED";
+                    text = "From the page you pasted, not verified";
+                    css = "text-bg-warning";
+                } else {
+                    kind = official ? "RESEARCHED_OFFICIAL" : "RESEARCHED_SECONDARY";
+                    source = f.source() == null ? null : links.source(f.source(), true);
+                    String d = f.lastChecked() == null || f.lastChecked().isBlank() ? "" : fmt.date(f.lastChecked());
+                    text = official ? "Found on official page" + (d.isEmpty() ? "" : " " + d) : "Researched (unverified)";
+                    css = official ? "text-bg-light border" : "text-bg-secondary";
+                }
             } else if ("RULE".equals(origin)) {
                 kind = "RULE";
                 text = "By rule: own country or EU/EEA/Swiss free movement";
@@ -496,7 +503,11 @@ public record VisaView(
                     date = hasDate ? "Checked " + d : "";
                 }
                 case "RESEARCHED" -> {
-                    if ("OFFICIAL".equals(f.sourceKind())) {
+                    if (Boolean.TRUE.equals(f.viaPaste())) {
+                        label = "From the page you pasted, not verified";
+                        css = "text-bg-warning";
+                        unverified = true;
+                    } else if ("OFFICIAL".equals(f.sourceKind())) {
                         label = hasDate ? "Found on official page " + d : "Found on an official page";
                     } else {
                         // SECONDARY or an unknown kind: never presented as official

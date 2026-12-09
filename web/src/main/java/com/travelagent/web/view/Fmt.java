@@ -72,6 +72,85 @@ public class Fmt {
         return out;
     }
 
+    private static final java.util.regex.Pattern ISO = java.util.regex.Pattern.compile("^[A-Za-z]{2}$");
+
+    /** Every nationality held by someone in the party (upper-case ISO codes), from the per-passport entries. */
+    public static java.util.Set<String> partyNationalities(PlanResult.VisaSection v) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (v == null || v.perTraveler() == null) {
+            return out;
+        }
+        for (var tv : v.perTraveler()) {
+            if (tv == null) {
+                continue;
+            }
+            if (tv.byNationality() != null) {
+                tv.byNationality().stream().filter(n -> n != null && n.nationality() != null && ISO.matcher(n.nationality()).matches())
+                        .forEach(n -> out.add(n.nationality().toUpperCase(Locale.ROOT)));
+            }
+            if (tv.bestNationality() != null && ISO.matcher(tv.bestNationality()).matches()) {
+                out.add(tv.bestNationality().toUpperCase(Locale.ROOT));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Passports for which pasting a page can help (visa paste, option B): the entry is not confirmed, is still a draft, or
+     * the automatic check found no rule. Never a rule answer (own country, free movement).
+     */
+    public java.util.List<String> pasteNationalities(PlanResult.VisaSection v) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (v == null) {
+            return List.of();
+        }
+        if (v.perTraveler() != null) {
+            for (var tv : v.perTraveler()) {
+                if (tv == null) {
+                    continue;
+                }
+                if (tv.byNationality() != null && !tv.byNationality().isEmpty()) {
+                    for (var n : tv.byNationality()) {
+                        if (n != null && n.nationality() != null && ISO.matcher(n.nationality()).matches() && helpable(n.requirement(), n.fact())) {
+                            out.add(n.nationality().toUpperCase(Locale.ROOT));
+                        }
+                    }
+                } else if (tv.bestNationality() != null && ISO.matcher(tv.bestNationality()).matches() && helpable(tv.requirement(), tv.fact())) {
+                    out.add(tv.bestNationality().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        if (v.entryResearch() != null) {
+            for (var r : v.entryResearch()) {
+                if (r != null && r.nationality() != null && ISO.matcher(r.nationality()).matches()
+                        && !"FOUND_OFFICIAL".equals(r.outcome()) && partyNationalities(v).contains(r.nationality().toUpperCase(Locale.ROOT))) {
+                    out.add(r.nationality().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        if (v.destinationCountry() != null) {
+            out.remove(v.destinationCountry().toUpperCase(Locale.ROOT));
+        }
+        return List.copyOf(out);
+    }
+
+    private static boolean helpable(String requirement, PlanResult.FactRef fact) {
+        if ("NOT_REQUIRED_RESIDENT".equals(requirement) || (fact != null && "RULE".equals(fact.origin()))) {
+            return false;
+        }
+        return requirement == null || "UNKNOWN".equals(requirement) || (fact != null && Boolean.TRUE.equals(fact.draft()));
+    }
+
+    /** The official starting link of the failed automatic check for one passport, if the plan has one. */
+    public com.travelagent.web.contract.Link startLinkFor(PlanResult.VisaSection v, String nationality) {
+        if (v == null || v.entryResearch() == null || nationality == null) {
+            return null;
+        }
+        return v.entryResearch().stream()
+                .filter(r -> r != null && nationality.equalsIgnoreCase(r.nationality()) && r.startLink() != null)
+                .map(PlanResult.EntryResearchInfo::startLink).findFirst().orElse(null);
+    }
+
     private static String reasonWords(String reason, String dest) {
         if (reason == null) {
             return null;
