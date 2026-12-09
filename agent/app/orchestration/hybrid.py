@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date
 from typing import Any
 
@@ -81,7 +81,7 @@ from app.services.visa_scope import Scope, filter_by_scope, scope_of
 from app.services.visa_titles import clean_source_title, provider_name
 from app.tools import entry_research as er_mod
 from app.tools.deeplinks import passport_index_checker_link
-from app.tools.entry_research import EntryLlm, EntryResearchResult, research_entries
+from app.tools.entry_research import EntryLlm, EntryResearchResult, ResearchedEntry, research_entries
 from app.tools.visa_extract import DocAliases
 from app.tools.visa_research import (
     LiveStatus,
@@ -829,6 +829,46 @@ async def _centre_search(web: WebToolkit, req: PlanRequest, official: OfficialDo
     )
 
 
+@dataclasses.dataclass
+class VisaBuildInputs:
+    """Exactly what the final `build_kb_section` call of a visa build received, kept in memory so the section can be
+    rebuilt offline after a pasted entry rule (no search, fetch or LLM). `warnings` is what the first build returned;
+    `prebuild_warnings` are the ones added outside `build_kb_section` (they are carried over to a rebuild)."""
+
+    found: list[tuple[str, str]]
+    research: VisaResearchResult | None
+    researched: EntryResearchResult | None
+    hit: channel_extract.ChannelHit | None
+    warnings: list[Warning_] = dataclasses.field(default_factory=list)
+    prebuild_warnings: list[Warning_] = dataclasses.field(default_factory=list)
+
+
+def rebuild_visa_section(
+    req: PlanRequest,
+    brief: TripBrief,
+    official: OfficialDomains,
+    inputs: VisaBuildInputs,
+    pasted: Mapping[str, ResearchedEntry],
+    *,
+    settings: Settings | None = None,
+    today: date | None = None,
+    kb: VisaKb | None | Any = _AUTO,
+    index: PassportIndex | None | Any = _AUTO,
+) -> tuple[VisaSection, list[Warning_]]:
+    """Build the section again from the stored inputs plus the entries the person pasted (a paste wins over an
+    automatic reading of the same pair). Pure: nothing is searched, fetched or asked of the model."""
+    base = inputs.researched if inputs.researched is not None else EntryResearchResult()
+    researched = base.model_copy(update={"entries": {**base.entries, **pasted}})
+    section, w = build_kb_section(
+        req, brief, official, RunTrace(), found=inputs.found, research=inputs.research, kb=kb, index=index,
+        settings=settings, today=today, researched=researched, channel_hit=inputs.hit,
+    )
+    kb_ = get_kb() if kb is _AUTO else kb
+    if kb_ is None:
+        section.summary = fallbacks.HYBRID_VISA_SUMMARY
+    return section, [*w, *inputs.prebuild_warnings]
+
+
 async def build_visa_hybrid_with_warnings(
     web: WebToolkit,
     req: PlanRequest,
@@ -842,6 +882,7 @@ async def build_visa_hybrid_with_warnings(
     today: date | None = None,
     entry_llm: EntryLlm | None = None,
     cache: ResultCache | None = None,
+    on_inputs: Callable[[VisaBuildInputs], None] | None = None,
 ) -> tuple[VisaSection, list[Warning_]]:
     settings = settings or getattr(web, "settings", None) or get_settings()
     kb_ = get_kb() if kb is _AUTO else kb
@@ -894,6 +935,8 @@ async def build_visa_hybrid_with_warnings(
     if kb_ is None:
         # no KB: the plain links stay, with honest wording (the engine already added VISA_KB_UNAVAILABLE)
         section.summary = fallbacks.HYBRID_VISA_SUMMARY
+    if on_inputs is not None:
+        on_inputs(VisaBuildInputs(list(found), research, researched, hit, warnings=[*w, *warnings], prebuild_warnings=list(warnings)))
     return section, [*w, *warnings]
 
 
@@ -907,8 +950,10 @@ async def build_visa_hybrid(
 
 __all__ = [
     "EntryResearchInfo",
+    "VisaBuildInputs",
     "build_kb_section",
     "build_visa_hybrid",
     "build_visa_hybrid_with_warnings",
+    "rebuild_visa_section",
     "visa_search_sites",
 ]

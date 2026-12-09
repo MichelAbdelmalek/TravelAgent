@@ -7,7 +7,7 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -27,6 +27,10 @@ from app.models.result import PlanResult
 from app.models.status import AgentProgress, PendingQuestion, PlanAccepted, PlanStatus, QuestionChoice
 from app.services.link_policy import Provenance
 from app.services.usage import UsageTracker
+
+if TYPE_CHECKING:  # not imported at runtime: hybrid pulls in the whole visa stack
+    from app.orchestration.hybrid import VisaBuildInputs
+    from app.tools.entry_research import ResearchedEntry
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +82,11 @@ class Job:
     hitl_asked: bool = False
     hitl_gap: Any = None  # orchestration.gaps.Gap
     hitl_result: str | None = None  # CHOSEN | DEFAULT, set by the runner for the notice
+    # Pasted entry rule (in memory only). The visa build inputs and a copy of the request and brief are kept after the
+    # job finishes so one pasted rule can rebuild the visa section offline; all of it goes at expiry or "Delete my data".
+    visa_inputs: VisaBuildInputs | None = None
+    visa_context: tuple[PlanRequest, TripBrief] | None = None
+    pasted: dict[str, ResearchedEntry] = field(default_factory=dict)
 
     def progress_pct(self) -> int:
         if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
@@ -259,6 +268,9 @@ class JobStore:
             job.task.cancel()
         job.request = None
         job.result = None
+        job.visa_inputs = None
+        job.visa_context = None
+        job.pasted = {}
         return True
 
     def purge_expired(self) -> int:

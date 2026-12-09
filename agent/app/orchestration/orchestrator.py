@@ -365,7 +365,7 @@ class Orchestrator:
         progress = lambda m: st.update_agent(job, name, message=m)  # noqa: E731
         try:
             res = await asyncio.wait_for(
-                self._build_deterministic(cls, ctx, req, brief, progress), self.settings.deterministic_stage_timeout_s
+                self._build_deterministic(cls, ctx, req, brief, progress, job), self.settings.deterministic_stage_timeout_s
             )
         except Exception as exc:  # noqa: BLE001 - a failing builder degrades to the plain link fallback
             code = error_code_for(exc)
@@ -383,7 +383,13 @@ class Orchestrator:
         job.section_status[section] = SectionStatus.OK
         st.update_agent(job, name, AgentStatus.SUCCEEDED, "Section ready")
 
-    async def _build_deterministic(self, cls, ctx: AgentContext, req: PlanRequest, brief, progress):
+    @staticmethod
+    def _keep_visa_inputs(job: Job, req: PlanRequest, brief, inputs) -> None:
+        """Memory only: lets one pasted entry rule rebuild the visa section offline (dropped at expiry or delete)."""
+        job.visa_inputs = inputs
+        job.visa_context = (req, brief)
+
+    async def _build_deterministic(self, cls, ctx: AgentContext, req: PlanRequest, brief, progress, job: Job | None = None):
         official = self.svc.official
         if cls is FlightAgent:
             return await FlightAgent(ctx).build_deterministic(req, brief, fx=self.svc.fx, cache=self.svc.cache, progress=progress)
@@ -392,7 +398,8 @@ class Orchestrator:
         if cls is VisaAgent:
             progress("Checking the official visa pages")
             model, warnings = await build_visa_hybrid_with_warnings(
-                ctx.web, req, brief, official, trace, entry_llm=ctx.entry_llm, cache=self.svc.cache
+                ctx.web, req, brief, official, trace, entry_llm=ctx.entry_llm, cache=self.svc.cache,
+                on_inputs=(lambda i: self._keep_visa_inputs(job, req, brief, i)) if job is not None else None,
             )
         else:
             progress("Preparing links")
