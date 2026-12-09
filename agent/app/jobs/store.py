@@ -87,6 +87,7 @@ class Job:
     visa_inputs: VisaBuildInputs | None = None
     visa_context: tuple[PlanRequest, TripBrief] | None = None
     pasted: dict[str, ResearchedEntry] = field(default_factory=dict)
+    paste_lock: threading.Lock = field(default_factory=threading.Lock)  # one paste at a time per job
     visa_warnings: list[Warning_] = field(default_factory=list)  # the visa warnings now shown (replaced by each paste)
 
     def progress_pct(self) -> int:

@@ -89,6 +89,24 @@ class PlanPasteEntryControllerTest extends AbstractWebTest {
     }
 
     @Test
+    void aKeptConfirmedRowIsNotReportedAsUsed() throws Exception {
+        setUpPlan();
+        when(client.pasteEntry(eq(id), any())).thenReturn(new PasteEntryResult("APPLIED", null, List.of(), "VISA_FREE", 90, "q",
+                "www.diplomatie.gouv.fr", "CONFIRMED_ROW_KEPT"));
+        String html = mvc.perform(paste("EG", "text", "10.70.0.7")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("Not used: our confirmed information for this passport was kept"));
+        assertFalse(html.contains("Used for this plan only"));
+    }
+
+    @Test
+    void theFormReturnsToTheVisaTab() throws Exception {
+        setUpPlan();
+        when(client.pasteEntry(eq(id), any())).thenReturn(applied());
+        String html = mvc.perform(paste("EG", "text", "10.70.0.8")).andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("/paste/entry#tab-visa"), "plan.js only restores #tab-... hashes");
+    }
+
+    @Test
     void needsMoreAndRejectedShowFixedSentences() throws Exception {
         setUpPlan();
         when(client.pasteEntry(eq(id), any())).thenReturn(

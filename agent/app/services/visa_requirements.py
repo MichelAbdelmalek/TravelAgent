@@ -300,7 +300,8 @@ def _researched_conflicts(
         cur = _entry_value(_best_curated(entries, day, stale_days))
         if cur is not None and cur.entry_type is not re_.value.entry_type:
             kind, row = meta.get(n, ("", None))
-            head = (f"An official page found by search says {re_.value.entry_type.value}; our reviewed list says "
+            src = "The page you pasted" if getattr(re_.fact, "via_paste", False) else "An official page found by search"
+            head = (f"{src} says {re_.value.entry_type.value}; our reviewed list says "
                     f"{cur.entry_type.value}. The conflict was kept visible and ")
             if kind == _FRESH and getattr(row, "checked_by", None) == PERSON:  # a person confirmed it: it stays, the traveller is warned
                 out.append(EntryWarning(
@@ -308,7 +309,8 @@ def _researched_conflicts(
                     head + "our reviewed list applies; the rule may have changed, so check the official source before you travel.",
                 ))
                 continue
-            winner = "our reviewed list applies" if kind == _FRESH else "the official page found by search applies"
+            winner = "our reviewed list applies" if kind == _FRESH else (
+                "the page you pasted applies" if getattr(re_.fact, "via_paste", False) else "the official page found by search applies")
             out.append(EntryWarning("VISA_DATA_CONFLICT", "INFO", head + f"{winner}; verify on the official source."))
     return out
 

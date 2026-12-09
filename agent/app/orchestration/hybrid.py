@@ -688,7 +688,11 @@ def build_kb_section(
         provenance_summary=vc.provenance_summary(out.documents),
         entry_research=list(researched.outcomes) or None if researched is not None else None,
     )
-    if researched is not None and researched.entries and any(c.origin is FactOrigin.RESEARCHED for c in classes.values()):
+    if (
+        researched is not None
+        and any(not e.fact.via_paste for e in researched.entries.values())  # a pasted rule is not "found automatically"
+        and any(c.origin is FactOrigin.RESEARCHED for c in classes.values())
+    ):
         warnings.append(
             Warning_(
                 severity=Severity.INFO, code="ENTRY_RESEARCHED",

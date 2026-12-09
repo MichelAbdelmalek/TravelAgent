@@ -50,3 +50,15 @@ def test_quote_is_capped_and_verbatim() -> None:
     text = "Lebanese citizens require a visa before travelling" + long_tail + "."
     r = read_entry(text, "LB")
     assert r.found and r.quote is not None and len(r.quote) <= 300 and r.quote in normalize_paste(text)
+
+
+def test_a_sentence_about_another_nationality_is_not_the_rule():
+    # Final review I1: the keyword sits in a sentence about Jordan, the Lebanese sentence has no rule keyword
+    text = "Nationals of Jordan do not need a visa for stays of up to 90 days. Lebanese nationals should contact the embassy for information."
+    r = read_entry(text, "LB")
+    assert r.found is False and r.missing
+
+
+def test_a_negated_sentence_is_not_read_as_visa_free():
+    r = read_entry("It is not true that Lebanese citizens do not need a visa.", "LB")
+    assert r.found is False

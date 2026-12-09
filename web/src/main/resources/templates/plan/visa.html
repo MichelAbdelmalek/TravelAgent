@@ -43,10 +43,14 @@
       </p>
     </th:block>
 
-    <div class="card section-card mb-4 visa-paste-entry" id="visa-paste-entry" th:if="${!print and !#lists.isEmpty(fmt.pasteNationalities(v))}">
+    <div class="card section-card mb-4 visa-paste-entry" id="visa-paste-entry" th:if="${!print and (pasteEntryResult != null or !#lists.isEmpty(fmt.pasteNationalities(v)))}">
       <div class="card-body">
         <h3 class="h5 section-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Open the page, copy what it says about who needs a visa, paste it here</h3>
-        <div class="alert alert-warning py-2 paste-entry-applied" th:if="${pasteEntryResult != null and pasteEntryResult.applied()}" role="status">
+        <div class="alert alert-warning py-2 paste-entry-applied" th:if="${pasteEntryResult != null and pasteEntryResult.applied() and pasteEntryResult.comparison() == 'CONFIRMED_ROW_KEPT'}" role="status">
+          <div class="fw-semibold">Not used: our confirmed information for this passport was kept</div>
+          <p class="small mb-0 text-body-secondary">The page you pasted said something different (see the warning above). Check the official page before you travel.</p>
+        </div>
+        <div class="alert alert-warning py-2 paste-entry-applied" th:if="${pasteEntryResult != null and pasteEntryResult.applied() and pasteEntryResult.comparison() != 'CONFIRMED_ROW_KEPT'}" role="status">
           <div class="fw-semibold">
             Used for this plan only:
             <span th:text="${fmt.requirementLabel(pasteEntryResult.entry())}">Visa required</span>
@@ -72,7 +76,7 @@
           <span th:text="${pasteEntryResult.reason()}">Reason</span>
         </div>
         <p class="small text-body-secondary mb-2">If the app could not read an official page, open it yourself, copy the text that says who needs a visa, and paste it here with the address of the page. Only government pages are read. The answer changes this plan only; nothing is saved.</p>
-        <form method="post" th:action="@{/plans/{id}/paste/entry(id=${jobId})} + '#visa-paste-entry'" class="row g-2">
+        <form th:if="${!#lists.isEmpty(fmt.pasteNationalities(v))}" method="post" th:action="@{/plans/{id}/paste/entry(id=${jobId})} + '#tab-visa'" class="row g-2">
           <div class="col-sm-4">
             <label class="form-label small mb-1" for="paste-entry-nat">Passport</label>
             <select class="form-select form-select-sm" id="paste-entry-nat" name="nationality" required>

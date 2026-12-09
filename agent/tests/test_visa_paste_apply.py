@@ -156,3 +156,52 @@ def test_nothing_reaches_the_kb():
     job = make_job(eg_req(), kb)
     apply(job, kb)
     assert kb.entries == entries and (get_kb().entries if shared else None) == shared_entries
+
+
+def test_pasted_answer_is_never_called_found_by_search():  # final review I2
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    apply(job, kb)
+    assert "ENTRY_RESEARCHED" not in [w.code for w in job.result.overview.warnings]
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    apply(job, kb, text=EG_FREE)
+    texts = " ".join(w.message for w in job.result.overview.warnings)
+    assert "found by search" not in texts and "found automatically" not in texts
+
+
+def test_confirmed_row_kept_adds_no_changed_notice():  # final review I6a
+    job, kb = lb_job()
+    apply(job, kb, nat="LB", text="Lebanese citizens do not need a visa to enter France.")
+    assert NOTICE_CODE not in [w.code for w in job.result.overview.warnings]
+
+
+def test_a_nationality_already_answered_by_a_rule_in_the_party_is_rejected():  # final review I6b
+    kb = real_kb()
+    r = make_req(residence="LB", nats=("LB", "FR"), dest="DE")
+    job = make_job(r, kb)
+    res = apply(job, kb, nat="LB", text="Lebanese citizens need a visa to enter Germany.", url="https://www.auswaertiges-amt.de/x")
+    assert res.status == "REJECTED" and job.pasted == {}
+
+
+def test_notice_names_the_checklist_and_budget():  # final review I4
+    from app.services.visa_paste_apply import NOTICE_TEXT
+
+    assert "checklist" in NOTICE_TEXT and "budget" in NOTICE_TEXT
+
+
+def test_apply_runs_under_the_job_lock(monkeypatch):  # final review I5
+    from app.orchestration import hybrid
+
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    seen = []
+    real = hybrid.rebuild_visa_section
+
+    def spy(*a, **k):
+        seen.append(job.paste_lock.locked())
+        return real(*a, **k)
+
+    monkeypatch.setattr(hybrid, "rebuild_visa_section", spy)
+    apply(job, kb)
+    assert seen == [True]

@@ -7,6 +7,7 @@ service, official, special or consular passports is never read as the ordinary r
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -15,6 +16,7 @@ from app.services.paste_extract import normalize_paste
 from app.tools import entry_parse as ep
 
 MAX_QUOTE = 300
+_NEGATED = re.compile(r"\b(?:not true|untrue|false|incorrect|myth|no longer|not the case)\b", re.IGNORECASE)
 
 
 class PasteMissing(StrEnum):
@@ -54,6 +56,11 @@ def read_entry(text: str, nationality: str) -> EntryRead:
         return _missing(PasteMissing.RULE_NOT_CLEAR if named else PasteMissing.NATIONALITY_NOT_NAMED)
     if parsed.conflict:
         return _missing(PasteMissing.CONFLICTING_SENTENCES)
+    # the sentence that names the nationality must itself state the rule, once and not negated (a keyword in a
+    # neighbouring sentence about another nationality, or "it is not true that ...", is not the rule)
+    sentence = parsed.quote or ""
+    if ep.keyword_types(sentence) != {parsed.entry_type} or _NEGATED.search(sentence):
+        return _missing(PasteMissing.RULE_NOT_CLEAR)
     quote = _cap(parsed.quote) if parsed.quote else None
     if quote is not None and quote not in norm:
         quote = None  # a quote that is not word for word in the paste is never shown

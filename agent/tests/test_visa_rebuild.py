@@ -5,9 +5,9 @@ from __future__ import annotations
 from app.agents.trace import RunTrace
 from app.jobs.store import JobStore
 from app.models.common import Confidence, FactMethod, FactOrigin, FactRef, FactSourceKind
+from app.models.sections import Requirement
 from app.orchestration import hybrid
 from app.orchestration.hybrid import VisaBuildInputs, build_kb_section, rebuild_visa_section
-from app.models.sections import Requirement
 from app.services.link_policy import make_source
 from app.tools.entry_research import ResearchedEntry
 

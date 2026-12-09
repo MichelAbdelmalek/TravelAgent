@@ -29,7 +29,8 @@ logger = logging.getLogger(__name__)
 MAX_PASTES = 6
 NOTICE_CODE = "VISA_PASTE_APPLIED"
 NOTICE_TEXT = (
-    "A page you pasted changed the entry answer for this plan only. The overview above was written before your paste."
+    "A page you pasted changed the entry answer for this plan only. The overview above, the checklist dates and the "
+    "budget were written before your paste and may not reflect it."
 )
 NEEDS_TEXT = {
     paste_entry.PasteMissing.NATIONALITY_NOT_NAMED: "The pasted text does not name this nationality. Paste the part of the page that does.",
@@ -65,16 +66,29 @@ def apply_entry_paste(
     job: Job, nationality: str, source_url: str, text: str, *, official: OfficialDomains, settings: Settings,
     today: date | None = None, kb: Any = hybrid._AUTO, index: Any = hybrid._AUTO,  # noqa: SLF001 - kb/index: test seam
 ) -> PasteEntryResult:
+    with job.paste_lock:  # two pastes on one plan never interleave
+        return _apply(job, nationality, source_url, text, official=official, settings=settings, today=today, kb=kb, index=index)
+
+
+def _apply(
+    job: Job, nationality: str, source_url: str, text: str, *, official: OfficialDomains, settings: Settings,
+    today: date | None, kb: Any, index: Any,
+) -> PasteEntryResult:
     day = today or date.today()
     result, inputs, ctx = job.result, job.visa_inputs, job.visa_context
     if result is None or result.visa is None or inputs is None or ctx is None:
         return _rejected("NO_PLAN")
     req, brief = ctx
     nat, dest = nationality.strip().upper(), req.destination.country
-    holders = {t.ref for t in req.travelers if nat in {n.upper() for n in t.nationalities}}
-    if not holders:
+    def rule(n: str) -> bool:
+        return n == dest.upper() or free_movement(n, dest)
+
+    held = [{n.upper() for n in t.nationalities} for t in req.travelers]
+    if not any(nat in ns for ns in held):
         return _rejected("NOT_IN_PARTY")
-    if nat == dest.upper() or free_movement(nat, dest):
+    # a traveller who also holds a rule passport is already answered; only the others can be helped by a paste
+    holders = {t.ref for t, ns in zip(req.travelers, held, strict=True) if nat in ns and not any(rule(n) for n in ns)}
+    if not holders or rule(nat):
         return _rejected("RULE_PAIR")
     key = pair_key(nat, dest)
     if key not in job.pasted and len(job.pasted) >= MAX_PASTES:
@@ -107,9 +121,13 @@ def apply_entry_paste(
     old = job.visa_warnings or list(inputs.warnings)
     comparison = _comparison(result.visa, section, holders)
 
+    # nothing changed when a confirmed row won: keep an earlier notice, add none
+    had_notice = any(w.code == NOTICE_CODE for w in result.overview.warnings)
+    want_notice = comparison != "CONFIRMED_ROW_KEPT" or had_notice
+
     def swap(current: list[Warning_]) -> list[Warning_]:
         kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE)]
-        return [*kept, *warns, notice]
+        return [*kept, *warns, *([notice] if want_notice else [])]
 
     job.pasted = pasted
     job.visa_warnings = [*warns]
