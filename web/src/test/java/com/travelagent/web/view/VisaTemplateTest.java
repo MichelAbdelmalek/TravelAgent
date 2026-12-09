@@ -607,6 +607,16 @@ class VisaTemplateTest extends AbstractWebTest {
     }
 
     @Test
+    void theOverviewWrittenBeforeYourPasteNoticeIsShownOnTheVisaTab() throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
+        ObjectNode w = ((ArrayNode) root.get("overview").get("warnings")).addObject();
+        w.put("severity", "INFO").put("code", "VISA_PASTE_APPLIED")
+                .put("message", "A page you pasted changed the entry answer for this plan only. The overview above was written before your paste.");
+        String tab = text(visaTab(render(fromTree(root), "10.80.1.4")));
+        assertTrue(tab.contains("written before your paste"), tab);
+    }
+
+    @Test
     void aPastedFactIsLabelledNotVerifiedAndNeverFoundOnThePage() throws Exception {
         JsonNode root = AgentJson.lenient().valueToTree(resource("plan-result-v14.json"));
         ObjectNode row = (ObjectNode) root.get("visa").get("per_traveler").get(1);
