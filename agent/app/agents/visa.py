@@ -10,6 +10,7 @@ from app.agents.trace import RunTrace
 from app.models.brief import TripBrief
 from app.models.common import (
     AgentName,
+    ChecklistKind,
     Confidence,
     DocGroup,
     DocStatus,
@@ -116,9 +117,9 @@ class VisaAgent(BaseSpecialist):
         draft.steps = sorted(draft.steps, key=lambda s: s.order)[:15]
         draft.fees = draft.fees[:15]
         draft.documents = draft.documents[:40]
-        self._merge_kb(draft, trace, req, brief)
-        # curated official portal as a safe default
-        portal = official.portals.get(req.destination.country)
+        citizen_only = self._merge_kb(draft, trace, req, brief)
+        # curated official portal as a safe default (a citizen-only plan has no application to point at)
+        portal = None if citizen_only else official.portals.get(req.destination.country)
         if portal:
             link = make_link(portal, "Official visa information", LinkKind.OFFICIAL, official)
             if link:
@@ -136,9 +137,11 @@ class VisaAgent(BaseSpecialist):
                     break
         return draft
 
-    def _merge_kb(self, draft: VisaSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> None:
+    def _merge_kb(self, draft: VisaSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> bool:
         """Agentic mode: the curated KB output (classification, checklist, fees, timeline, tips) wins; whatever the model
-        wrote without a KB or fetched fact is kept but capped: documents are VERIFY, requirements are LOW confidence."""
+        wrote without a KB or fetched fact is kept but capped: documents are VERIFY, requirements are LOW confidence.
+        Returns True for a citizen-only plan (every traveller is answered by the own-country or free-movement rule):
+        then nothing the model wrote about an application survives: no steps, fees, extra documents or application card."""
         from app.orchestration.hybrid import (
             build_kb_section,  # local import: hybrid imports the agents package
         )
@@ -166,6 +169,7 @@ class VisaAgent(BaseSpecialist):
                     })
                 )
         draft.per_traveler = merged
+        citizen_only = bool(kb.per_traveler) and all(t.checklist_kind is ChecklistKind.CITIZEN for t in kb.per_traveler)
         known = {d.name.strip().lower() for d in kb.documents}
         extra = [
             RequiredDocument(name=d.name, required=False, applies_to=d.applies_to, detail=d.detail, group=DocGroup.OTHER, status=DocStatus.VERIFY)
@@ -194,8 +198,11 @@ class VisaAgent(BaseSpecialist):
             app.official_info_link = app.official_info_link or kb.application.official_info_link
             app.jurisdiction_note = app.jurisdiction_note or kb.application.jurisdiction_note
         draft.application = app
+        if citizen_only:
+            draft.steps, draft.fees, draft.documents, draft.processing_time, draft.application = [], [], list(kb.documents), None, None
         if kb.documents or any(t.requirement is not Requirement.UNKNOWN for t in kb.per_traveler):
             draft.summary = kb.summary
             draft.confidence = kb.confidence
         else:
             draft.confidence = Confidence.LOW
+        return citizen_only

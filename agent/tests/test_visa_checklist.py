@@ -505,6 +505,41 @@ def test_agentic_finalize_merges_the_kb_and_caps_model_claims():
     assert agent._kb_warnings is not None
 
 
+def _agentic(nats_by_traveller, dest="DE"):
+    """The agentic finalize over a draft the model wrote as if a visa were needed (steps, fees, an extra document)."""
+    from app.agents.base import AgentContext
+    from app.agents.visa import VisaAgent
+    from app.config import get_settings
+    from app.models.common import Confidence, Money
+    from app.models.sections import RequiredDocument, TravelerVisa, VisaFee, VisaStep
+
+    req = make_req(nats=("FR",), dest=dest, ages=(35,) * len(nats_by_traveller))
+    for tr, nats in zip(req.travelers, nats_by_traveller, strict=True):
+        tr.nationalities = list(nats)
+    agent = VisaAgent(AgentContext(settings=get_settings(), runtime=None, web=None, official=OFFICIAL))  # type: ignore[arg-type]
+    draft = VisaSection(
+        destination_country=dest, residence_country="LB", summary="The AI wrote a visa procedure.",
+        per_traveler=[TravelerVisa(traveler_ref=t.ref, requirement=Requirement.VISA_REQUIRED, confidence=Confidence.HIGH) for t in req.travelers],
+        documents=[RequiredDocument(name="Notarised property deed", required=True)],
+        fees=[VisaFee(label="Visa fee", fee=Money(amount=90, currency="EUR"))],
+        steps=[VisaStep(order=1, title="Book an appointment", kind="APPOINTMENT")],
+    )
+    return agent.finalize(draft, RunTrace(), req, brief_for(req))
+
+
+def test_agentic_citizen_only_plan_has_no_application_card_steps_fees_or_ai_extras():
+    out = _agentic([("FR",), ("DE",)])
+    assert out.application is None
+    assert out.steps == [] and out.fees == [] and out.processing_time is None
+    assert [d.name for d in out.documents] == ["Carry your passport or national ID"]
+
+
+def test_agentic_mixed_party_keeps_the_application_and_the_model_extras():
+    out = _agentic([("FR",), ("LB",)])
+    assert out.application is not None and out.steps and out.fees
+    assert any(d.name == "Notarised property deed" for d in out.documents)
+
+
 def test_demonym_lebanese():
     s, _ = build(make_req(nats=("LB",), dest="FR"))
     assert "Holders of a Lebanese passport" in s.summary and "Lebanon passport" not in s.summary
