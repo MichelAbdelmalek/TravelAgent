@@ -1,0 +1,158 @@
+"""Task 4 of the pasted entry rule: one pasted entry rule changes one finished plan, nothing else."""
+
+from __future__ import annotations
+
+import logging
+
+from app.agents.trace import RunTrace
+from app.jobs.store import JobStore
+from app.models.result import PlanResult
+from app.orchestration.hybrid import VisaBuildInputs, build_kb_section
+from app.services.visa_kb import get_kb
+from app.services.visa_paste_apply import MAX_PASTES, NOTICE_CODE, apply_entry_paste
+
+from .conftest import load_example
+from .visa_v8_helpers import OFFICIAL, TODAY, brief_for, draft_real_kb, kb_without, make_req, real_kb
+
+URL = "https://www.diplomatie.gouv.fr/en/entering-france"
+EG_VISA = "Egyptian citizens need a visa to enter France."
+EG_FREE = "Egyptian citizens do not need a visa to enter France."
+
+
+def make_job(req, kb):
+    job = JobStore(3600, 10_000).create(req)
+    b = brief_for(req)
+    section, w = build_kb_section(req, b, OFFICIAL, RunTrace(), kb=kb, index=None, today=TODAY)
+    result = PlanResult.model_validate(load_example("plan-result.json"))
+    result.visa, result.overview.warnings = section, list(w)
+    job.warnings, job.result = list(w), result
+    job.visa_inputs = VisaBuildInputs([], None, None, None, warnings=list(w))
+    job.visa_context = (req, b)
+    job.request = job.brief = None
+    return job
+
+
+def apply(job, kb, nat="EG", text=EG_VISA, url=URL):
+    from app.config import get_settings
+
+    return apply_entry_paste(job, nat, url, text, official=OFFICIAL, settings=get_settings(), today=TODAY, kb=kb, index=None)
+
+
+def eg_req(**kw):
+    return make_req(residence="EG", nats=("EG",), dest="FR", **kw)
+
+
+def row(job, ref="t1"):
+    return next(t for t in job.result.visa.per_traveler if t.traveler_ref == ref)
+
+
+def test_unknown_pair_is_answered_by_the_paste():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    assert row(job).requirement.value == "UNKNOWN"
+    res = apply(job, kb)
+    assert res.status == "APPLIED" and res.entry == "VISA_REQUIRED" and res.comparison == "NO_ROW"
+    t = row(job)
+    assert t.requirement.value == "VISA_REQUIRED"
+    assert t.fact.via_paste and t.fact.source is None and t.fact.confidence.value in ("MEDIUM", "LOW")
+
+
+def test_draft_row_is_replaced_by_the_paste():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    res = apply(job, kb, text=EG_FREE)
+    assert res.status == "APPLIED" and res.comparison == "REPLACED_DRAFT"
+    assert row(job).requirement.value == "VISA_FREE" and row(job).fact.via_paste
+
+
+def lb_job():
+    kb = real_kb()
+    return make_job(make_req(residence="LB", nats=("LB",), dest="FR"), kb), kb
+
+
+def test_confirmed_row_wins_over_a_disagreeing_paste():
+    job, kb = lb_job()
+    res = apply(job, kb, nat="LB", text="Lebanese citizens do not need a visa to enter France.")
+    assert res.status == "APPLIED" and res.comparison == "CONFIRMED_ROW_KEPT"
+    assert row(job).requirement.value == "VISA_REQUIRED" and not row(job).fact.via_paste
+    conflicts = [w for w in job.result.overview.warnings if w.code == "VISA_DATA_CONFLICT"]
+    assert conflicts and conflicts[0].severity.value == "MEDIUM"
+
+
+def test_confirmed_row_and_agreeing_paste_add_no_warning():
+    job, kb = lb_job()
+    res = apply(job, kb, nat="LB", text="Lebanese citizens need a visa to enter France.")
+    assert res.status == "APPLIED"
+    assert not [w for w in job.result.overview.warnings if w.code == "VISA_DATA_CONFLICT"]
+
+
+def test_rule_pair_is_rejected_and_nothing_changes():
+    for nat in ("FR", "DE"):
+        kb = real_kb()
+        job = make_job(make_req(residence=nat, nats=(nat,), dest="DE"), kb)
+        before = job.result.model_dump()
+        res = apply(job, kb, nat=nat, text=f"{nat} citizens need a visa to enter Germany.", url="https://www.auswaertiges-amt.de/x")
+        assert res.status == "REJECTED" and job.result.model_dump() == before and job.pasted == {}
+
+
+def test_nationality_not_in_the_party_is_rejected():
+    job, kb = lb_job()
+    assert apply(job, kb, nat="EG").status == "REJECTED"
+
+
+def test_other_country_host_is_rejected():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    assert apply(job, kb, url="https://www.auswaertiges-amt.de/x").status == "REJECTED"
+    assert apply(job, kb, url="http://www.diplomatie.gouv.fr/x").status == "REJECTED"
+
+
+def test_needs_more_leaves_the_plan_unchanged():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    before, warns = job.result.model_dump(), list(job.warnings)
+    res = apply(job, kb, text="Welcome to the website. Opening hours are 9 to 5.")
+    assert res.status == "NEEDS_MORE" and res.missing and res.reason
+    assert job.result.model_dump() == before and job.warnings == warns and job.pasted == {}
+
+
+def test_second_paste_replaces_the_first():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    apply(job, kb, text=EG_VISA)
+    apply(job, kb, text=EG_FREE)
+    assert row(job).requirement.value == "VISA_FREE" and len(job.pasted) == 1
+
+
+def test_seventh_pair_is_refused():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    job.pasted = {f"X{i}>FR": object() for i in range(MAX_PASTES)}  # type: ignore[misc]
+    assert apply(job, kb).status == "REJECTED"
+
+
+def test_overview_notice_is_added_once():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    apply(job, kb, text=EG_VISA)
+    apply(job, kb, text=EG_FREE)
+    for ws in (job.result.overview.warnings, job.warnings):
+        assert [w.code for w in ws].count(NOTICE_CODE) == 1
+
+
+def test_text_and_url_are_in_no_log_line(caplog):
+    caplog.set_level(logging.DEBUG)
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    apply(job, kb, text=EG_VISA + " SECRETMARKER")
+    assert "SECRETMARKER" not in caplog.text and "entering-france" not in caplog.text and "Egyptian citizens" not in caplog.text
+
+
+def test_nothing_reaches_the_kb():
+    kb = kb_without("req.eg.schengen")
+    entries = kb.entries
+    shared = get_kb()
+    shared_entries = shared.entries if shared else None
+    job = make_job(eg_req(), kb)
+    apply(job, kb)
+    assert kb.entries == entries and (get_kb().entries if shared else None) == shared_entries

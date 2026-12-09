@@ -1,0 +1,123 @@
+"""Applies one pasted entry rule to one finished plan (visa paste, option B).
+
+The paste may change the answer for THIS plan only: it is labelled "from the page you pasted", its confidence is capped
+at MEDIUM, a person-confirmed row still wins (with the existing MEDIUM "may have changed" warning), and nothing is saved to
+the KB, the result cache or the logs. Never raises for bad input; the text and the URL are never logged.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import Any
+
+from app.config import Settings
+from app.jobs.store import Job
+from app.models.common import Confidence, FactOrigin, FactRef, FactSourceKind, Severity, Warning_
+from app.models.paste import PasteEntryResult
+from app.models.sections import Requirement, VisaSection
+from app.orchestration import hybrid
+from app.services import paste_entry
+from app.services.free_movement import free_movement
+from app.services.link_policy import OfficialDomains
+from app.services.paste_extract import official_host_for
+from app.services.visa_checklist import W_FUNDS, apply_budget
+from app.tools.entry_research import ResearchedEntry, pair_key
+
+logger = logging.getLogger(__name__)
+
+MAX_PASTES = 6
+NOTICE_CODE = "VISA_PASTE_APPLIED"
+NOTICE_TEXT = (
+    "A page you pasted changed the entry answer for this plan only. The overview above was written before your paste."
+)
+NEEDS_TEXT = {
+    paste_entry.PasteMissing.NATIONALITY_NOT_NAMED: "The pasted text does not name this nationality. Paste the part of the page that does.",
+    paste_entry.PasteMissing.RULE_NOT_CLEAR: "The pasted text names this nationality but does not say clearly whether a visa is needed. Paste the sentence or table row that does.",
+    paste_entry.PasteMissing.CONFLICTING_SENTENCES: "The pasted text says two different things for this nationality. Paste only the part for ordinary passports.",
+}
+REJECT = {
+    "NO_PLAN": "This plan is not ready or its data has expired.",
+    "NOT_IN_PARTY": "No traveller in this plan holds that nationality.",
+    "RULE_PAIR": "This entry is answered by a rule (own country or EU/EEA/Swiss free movement); a pasted page cannot change it.",
+    "TOO_MANY": "Too many pasted pages for this plan.",
+    "NOT_OFFICIAL": "The link is not an official government page for this destination.",
+}
+
+
+def _rejected(why: str) -> PasteEntryResult:
+    return PasteEntryResult(status="REJECTED", reason=REJECT[why])
+
+
+def _comparison(before: VisaSection, after: VisaSection, holders: set[str]) -> str:
+    final = [t for t in after.per_traveler if t.traveler_ref in holders]
+    if any(t.fact is None or not t.fact.via_paste for t in final):
+        return "CONFIRMED_ROW_KEPT"
+    prior = [t for t in before.per_traveler if t.traveler_ref in holders]
+    if any(t.fact is None or t.requirement is Requirement.UNKNOWN for t in prior):
+        return "NO_ROW"
+    if any(t.fact is not None and (t.fact.draft or t.fact.stale) for t in prior):
+        return "REPLACED_DRAFT"
+    return "NO_CONFLICT"
+
+
+def apply_entry_paste(
+    job: Job, nationality: str, source_url: str, text: str, *, official: OfficialDomains, settings: Settings,
+    today: date | None = None, kb: Any = hybrid._AUTO, index: Any = hybrid._AUTO,  # noqa: SLF001 - kb/index: test seam
+) -> PasteEntryResult:
+    day = today or date.today()
+    result, inputs, ctx = job.result, job.visa_inputs, job.visa_context
+    if result is None or result.visa is None or inputs is None or ctx is None:
+        return _rejected("NO_PLAN")
+    req, brief = ctx
+    nat, dest = nationality.strip().upper(), req.destination.country
+    holders = {t.ref for t in req.travelers if nat in {n.upper() for n in t.nationalities}}
+    if not holders:
+        return _rejected("NOT_IN_PARTY")
+    if nat == dest.upper() or free_movement(nat, dest):
+        return _rejected("RULE_PAIR")
+    key = pair_key(nat, dest)
+    if key not in job.pasted and len(job.pasted) >= MAX_PASTES:
+        return _rejected("TOO_MANY")
+    host = official_host_for(source_url, dest, official)
+    if host is None:
+        return _rejected("NOT_OFFICIAL")
+    read = paste_entry.read_entry(text, nat)
+    if not read.found or read.entry_type is None:
+        why = read.missing[0] if read.missing else paste_entry.PasteMissing.RULE_NOT_CLEAR
+        return PasteEntryResult(
+            status="NEEDS_MORE", reason=NEEDS_TEXT[why], missing=[m.value for m in read.missing], source_host=host
+        )
+    entry = ResearchedEntry(
+        nationality=nat, destination=dest, entry_type=read.entry_type, max_stay_days=read.max_stay_days,
+        fact=FactRef(
+            origin=FactOrigin.RESEARCHED, source_kind=FactSourceKind.OFFICIAL, source=None, last_checked=day,
+            confidence=Confidence.MEDIUM, via_paste=True, quote=read.quote,
+        ),
+    )
+    pasted = {**job.pasted, key: entry}
+    section, warns = hybrid.rebuild_visa_section(req, brief, official, inputs, pasted, settings=settings, today=day, kb=kb, index=index)
+    if result.budget is not None:
+        try:
+            section, bw = apply_budget(section, result.budget)
+            warns = [*warns, *bw]
+        except Exception as exc:  # noqa: BLE001 - informational only, like the first build
+            logger.info("visa_budget_info_failed", extra={"event": "visa_budget_info_failed", "reason": type(exc).__name__})
+    notice = Warning_(severity=Severity.INFO, code=NOTICE_CODE, message=NOTICE_TEXT)
+    old = job.visa_warnings or list(inputs.warnings)
+    comparison = _comparison(result.visa, section, holders)
+
+    def swap(current: list[Warning_]) -> list[Warning_]:
+        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE)]
+        return [*kept, *warns, notice]
+
+    job.pasted = pasted
+    job.visa_warnings = [*warns]
+    result.visa = section
+    result.overview.warnings = swap(result.overview.warnings)
+    job.warnings = swap(job.warnings)
+    logger.info("visa_paste_applied", extra={"event": "visa_paste_applied", "status": comparison})
+    return PasteEntryResult(
+        status="APPLIED", entry=read.entry_type.value, max_stay_days=read.max_stay_days, quote=read.quote,
+        source_host=host, comparison=comparison,
+    )

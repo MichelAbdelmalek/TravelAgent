@@ -87,6 +87,7 @@ class Job:
     visa_inputs: VisaBuildInputs | None = None
     visa_context: tuple[PlanRequest, TripBrief] | None = None
     pasted: dict[str, ResearchedEntry] = field(default_factory=dict)
+    visa_warnings: list[Warning_] = field(default_factory=list)  # the visa warnings now shown (replaced by each paste)
 
     def progress_pct(self) -> int:
         if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
@@ -271,6 +272,7 @@ class JobStore:
         job.visa_inputs = None
         job.visa_context = None
         job.pasted = {}
+        job.visa_warnings = []
         return True
 
     def purge_expired(self) -> int:
