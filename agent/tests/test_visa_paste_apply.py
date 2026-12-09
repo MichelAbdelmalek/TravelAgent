@@ -230,3 +230,18 @@ def test_swapped_warnings_stay_sorted_by_severity():  # minor M4
     order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
     sev = [order[w.severity.value] for w in job.result.overview.warnings]
     assert sev == sorted(sev)
+
+
+def test_stale_ai_and_unavailable_notices_are_dropped():  # found in the real run
+    from app.models.common import Severity, Warning_
+
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(), kb)
+    ai = Warning_(severity=Severity.MEDIUM, code="VISA_EXPLAIN_AI_WRITTEN", message="AI written")
+    job.result.overview.warnings.append(ai)
+    job.warnings.append(ai)
+    assert "ENTRY_DATA_UNAVAILABLE" in [w.code for w in job.result.overview.warnings]
+    apply(job, kb)
+    for ws in (job.result.overview.warnings, job.warnings):
+        codes = [w.code for w in ws]
+        assert "VISA_EXPLAIN_AI_WRITTEN" not in codes and "ENTRY_DATA_UNAVAILABLE" not in codes

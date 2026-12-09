@@ -131,7 +131,9 @@ def _apply(
 
     def swap(current: list[Warning_]) -> list[Warning_]:
         kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE)]
-        merged = [*kept, *warns, *([notice] if want_notice else [])]
+        # the rebuilt section has the rule-based explanation, and an answered row is no longer "unavailable"
+        drop = {"VISA_EXPLAIN_AI_WRITTEN"} | (set() if any(t.requirement is Requirement.UNKNOWN for t in section.per_traveler) else {"ENTRY_DATA_UNAVAILABLE"})
+        merged = [w for w in [*kept, *warns, *([notice] if want_notice else [])] if w.code not in drop]
         return sorted(merged, key=lambda w: _SEVERITY_ORDER[w.severity])  # stable: the order the plan uses
 
     job.pasted = pasted
