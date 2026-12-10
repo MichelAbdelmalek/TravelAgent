@@ -129,7 +129,8 @@ async def test_answer_builds_plan_once_with_exact_dates(settings, monkeypatch, o
     assert result.overview.resolved_dates.start_date == date(2027, 3, 13) and run_count == 2
     assert "HITL_ANSWER_APPLIED" in codes(result)
     assert web.scan_searches == 5  # the scan ran once; the second run did not scan again
-    assert web.events.count("flights") >= 1 and "FLIGHT_SCAN_DEFAULT_USED" not in codes(result)
+    assert web.events.count("flights") == 1  # the Flights section research ran exactly once, after the answer
+    assert web.events.index("flights") > web.events.index("scan") and "FLIGHT_SCAN_DEFAULT_USED" not in codes(result)
 
 
 async def test_timeout_uses_cheapest_with_notice(settings, monkeypatch, orchestrator_cls):
@@ -233,6 +234,61 @@ async def test_hung_scan_hits_outer_deadline_falls_back_today(settings, monkeypa
         await http.aclose()
     assert job.question is None and job.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL)
     assert start_of(job) == date(2027, 3, 1) and "FLIGHT_SCAN_NO_PRICE" in codes(job.result)
+
+
+async def test_one_option_from_close_dates_notice(settings, monkeypatch, orchestrator_cls):
+    # window 1 to 10 March, 7 days: candidates 1, 2, 3, 4 March. Two dates priced one day apart, neither "good"
+    # (2 stops, max_stops 1), so the option rule keeps only the cheapest.
+    web = FixtureWeb({1: (300, 2), 2: (310, 2)})
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+    job = store.create(flex_req(date(2027, 3, 1), date(2027, 3, 10), 7))
+    try:
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    result = job.result
+    ws = [w.code for w in result.overview.warnings]
+    assert job.question is None and start_of(job) == date(2027, 3, 1) and web.scan_searches == 4
+    assert ws.count("FLIGHT_SCAN_ONE_OPTION") == 1 and "FLIGHT_SCAN_ONE_DATE" not in ws
+    w = next(w for w in result.overview.warnings if w.code == "FLIGHT_SCAN_ONE_OPTION")
+    assert w.severity.value == "INFO" and w.message == (
+        "More than one date in your window had a flight price we could read, but they fall close together, so the "
+        "plan uses the cheapest one.")
+
+
+@pytest.mark.parametrize("mode", ["none", "raises"])
+async def test_unusable_airports_not_eligible_dates_start_kept(settings, monkeypatch, orchestrator_cls, mode):
+    web = FixtureWeb(TWO_PRICES)
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+
+    def scan_request(self, req, brief):
+        if mode == "raises":
+            raise RuntimeError("no airports")
+        return None
+
+    monkeypatch.setattr(fl.FlightAgent, "scan_request", scan_request)
+    job = store.create(flex_req())
+    try:
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    assert web.scan_searches == 0
+    assert job.status == JobStatus.AWAITING_INPUT and job.question.code == "DATES_START"
+    assert not [w for w in job.warnings if w.code.startswith("FLIGHT_SCAN_")] and job.scan_notice is None
+
+
+def test_ttl_margin_includes_scan_deadline_when_enabled():
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    from .conftest import SECRET
+
+    base = dict(agent_hmac_secret=SECRET, hitl_answer_timeout_s=600, job_timeout_seconds=900, job_ttl_seconds=1800)
+    assert Settings(**base).job_ttl_seconds == 1800  # scan off: the old margin (600 + 900 + 300 = 1800) holds
+    with pytest.raises(ValidationError):
+        Settings(**base, flight_scan_enabled=True)  # + 90 + 15 breaks it
+    assert Settings(**{**base, "job_ttl_seconds": 1905}, flight_scan_enabled=True).flight_scan_enabled
 
 
 async def test_flag_off_no_scan_dates_start_as_before(settings, monkeypatch, orchestrator_cls):

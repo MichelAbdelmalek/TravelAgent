@@ -331,8 +331,12 @@ class Settings(BaseSettings):
             raise ValueError("HITL_GAPS contains an unknown gap code")
         if self.hitl_enabled and self.pipeline_mode == PipelineMode.AGENTIC:
             raise ValueError("HITL_ENABLED needs a hybrid or deterministic pipeline")
-        if self.hitl_answer_timeout_s + self.job_timeout_seconds + 300 > self.job_ttl_seconds:
-            raise ValueError("HITL_ANSWER_TIMEOUT_S + JOB_TIMEOUT_SECONDS + 300 must not exceed JOB_TTL_SECONDS")
+        scan_s = self.flight_scan_deadline_s + 15 if self.flight_scan_enabled else 0  # scan-then-park first run
+        if self.hitl_answer_timeout_s + self.job_timeout_seconds + 300 + scan_s > self.job_ttl_seconds:
+            raise ValueError(
+                "HITL_ANSWER_TIMEOUT_S + JOB_TIMEOUT_SECONDS + 300 (+ FLIGHT_SCAN_DEADLINE_S + 15 when the scan is on) "
+                "must not exceed JOB_TTL_SECONDS"
+            )
         return self
 
     @model_validator(mode="after")
