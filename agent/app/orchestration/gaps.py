@@ -98,11 +98,14 @@ def _sections(req: PlanRequest) -> set[Section]:
     return set(req.options.sections)
 
 
-def _slack(req: PlanRequest) -> int | None:
+def slack_days(req: PlanRequest) -> int | None:
     d = req.dates
     if d.mode != DatesMode.FLEXIBLE or not (d.window_start and d.window_end and d.length_days):
         return None
     return (d.window_end - d.window_start).days + 1 + (d.flex_days or 0) - d.length_days
+
+
+_slack = slack_days  # old name kept as an alias
 
 
 def _passport_gap(req: PlanRequest, facts: GapFacts) -> Gap | None:
