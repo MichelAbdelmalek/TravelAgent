@@ -361,3 +361,44 @@ def test_plan_without_a_checklist_section_still_takes_the_paste():
     job = make_job(eg_req(start=soon()), kb)
     job.result.checklist = None
     assert apply(job, kb, text=EG_FREE).status == "APPLIED" and job.result.checklist is None
+
+
+def fee_lines(job):
+    return [ln for ln in job.result.budget.lines if ln.category.value == "VISA_FEES"]
+
+
+def test_a_later_visa_needed_paste_brings_the_fee_line_back():
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)
+    original = job.result.budget.model_dump()
+    apply(job, kb, text=EG_FREE)
+    assert not fee_lines(job) and job.result.budget.status.value != "OVER"
+    apply(job, kb, text=EG_VISA)
+    assert fee_lines(job) and job.result.budget.model_dump() == original
+    assert "BUDGET_OVER" in codes(job)
+    assert job.result.visa.funds_check is None or job.result.visa.funds_check.plan_estimate == job.result.budget.total_in_scope
+
+
+def test_visa_needed_then_no_visa_drops_the_fee_line_from_the_original_budget():
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)
+    original = job.result.budget.model_dump()
+    apply(job, kb, text=EG_VISA)
+    assert job.result.budget.model_dump() == original
+    apply(job, kb, text=EG_FREE)
+    assert not fee_lines(job) and job.result.budget.total_in_scope.amount == original["total_in_scope"]["amount"] - 100
+    apply(job, kb, text=EG_FREE)  # the same paste again changes nothing
+    assert not fee_lines(job) and job.result.budget.total_in_scope.amount == original["total_in_scope"]["amount"] - 100
+
+
+def test_the_original_budget_is_kept_in_memory_only_and_dropped_with_the_job():
+    kb = draft_real_kb("req.eg.schengen")
+    store = JobStore(3600, 10_000)
+    job = make_job(eg_req(), kb, store)
+    from .test_budget_visa_fee_drop import section
+
+    job.result.budget = section()
+    apply(job, kb, text=EG_FREE)
+    assert job.budget_original is not None and any(ln.category.value == "VISA_FEES" for ln in job.budget_original.lines)
+    store.set_failed(job, "X", "failed")
+    assert job.budget_original is None

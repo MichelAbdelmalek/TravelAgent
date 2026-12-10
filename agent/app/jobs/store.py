@@ -29,6 +29,7 @@ from app.services.link_policy import Provenance
 from app.services.usage import UsageTracker
 
 if TYPE_CHECKING:  # not imported at runtime: hybrid pulls in the whole visa stack
+    from app.models.sections import BudgetSection
     from app.orchestration.hybrid import VisaBuildInputs
     from app.tools.entry_research import ResearchedEntry
 
@@ -89,6 +90,7 @@ class Job:
     pasted: dict[str, ResearchedEntry] = field(default_factory=dict)
     paste_lock: threading.Lock = field(default_factory=threading.Lock)  # one paste at a time per job
     visa_warnings: list[Warning_] = field(default_factory=list)  # the visa warnings now shown (replaced by each paste)
+    budget_original: BudgetSection | None = None  # the budget before any paste; every paste derives from it; memory only
 
     def progress_pct(self) -> int:
         if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
@@ -248,6 +250,7 @@ class JobStore:
             job.updated_at = now()
             self._scrub(job)
             job.visa_inputs, job.visa_context, job.pasted, job.visa_warnings = None, None, {}, []  # a failed plan takes no paste
+            job.budget_original = None
 
     @staticmethod
     def _scrub(job: Job) -> None:
@@ -275,6 +278,7 @@ class JobStore:
         job.visa_context = None
         job.pasted = {}
         job.visa_warnings = []
+        job.budget_original = None
         return True
 
     def purge_expired(self) -> int:

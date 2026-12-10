@@ -117,7 +117,10 @@ def _apply(
     )
     pasted = {**job.pasted, key: entry}
     section, warns = hybrid.rebuild_visa_section(req, brief, official, inputs, pasted, settings=settings, today=day, kb=kb, index=index)
-    budget = result.budget
+    # every paste starts from the budget as it was before the first paste (kept in memory only), so a later paste can
+    # bring a dropped fee line back
+    original = job.budget_original or result.budget
+    budget = original
     if budget is not None:
         budget = without_visa_fee(budget, section)  # nobody needs a fee any more: the line and its share of the totals go
     if budget is not None:
@@ -136,20 +139,24 @@ def _apply(
     had_notice = any(w.code == NOTICE_CODE for w in result.overview.warnings)
     want_notice = comparison != "CONFIRMED_ROW_KEPT" or had_notice
 
-    def swap(current: list[Warning_]) -> list[Warning_]:
+    def swap(current: list[Warning_], *, over_budget_notice: bool = False) -> list[Warning_]:
         kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE, "VISA_LEAD_TIME") and not (w.code == "BUDGET_OVER" and not still_over)]
         # the rebuilt section has the rule-based explanation, and an answered row is no longer "unavailable"
         drop = {"VISA_EXPLAIN_AI_WRITTEN"} | (set() if any(t.requirement is Requirement.UNKNOWN for t in section.per_traveler) else {"ENTRY_DATA_UNAVAILABLE"})
         merged = [w for w in [*kept, *warns, *lead_w, *([notice] if want_notice else [])] if w.code not in drop]
+        if over_budget_notice and budget is not None and budget.status is BudgetStatus.OVER and not any(w.code == "BUDGET_OVER" for w in merged):
+            # a later paste put the fee line back and the plan is over budget again
+            merged.append(Warning_(severity=Severity.MEDIUM, code="BUDGET_OVER", message="The estimated in-scope cost exceeds the budget."))
         return sorted(merged, key=lambda w: _SEVERITY_ORDER[w.severity])  # stable: the order the plan uses
 
     job.pasted = pasted
     job.visa_warnings = [*warns]
     result.visa = section
     result.budget = budget
+    job.budget_original = original
     if result.checklist is not None:
         result.checklist.timeline = timeline
-    result.overview.warnings = swap(result.overview.warnings)
+    result.overview.warnings = swap(result.overview.warnings, over_budget_notice=True)
     job.warnings = swap(job.warnings)
     logger.info("visa_paste_applied", extra={"event": "visa_paste_applied", "status": comparison})
     return PasteEntryResult(
