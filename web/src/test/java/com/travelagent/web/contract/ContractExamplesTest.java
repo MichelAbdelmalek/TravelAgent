@@ -297,4 +297,15 @@ class ContractExamplesTest {
         PasteEntryRequest q = new PasteEntryRequest("LB", "https://www.auswaertiges-amt.de/secret", "secret text");
         assertTrue(!q.toString().contains("secret"));
     }
+
+    @Test
+    void awaitingDatesExampleParses() throws IOException {
+        Path st = Path.of("..", "contracts", "examples", "plan-status-awaiting-dates.json");
+        assumeTrue(Files.isRegularFile(st), "contracts/examples not available");
+        PlanStatus s = strict.readValue(st.toFile(), PlanStatus.class);
+        assertEquals("DATES_FLIGHT", s.question().code());
+        assertEquals(5, s.question().datesChecked());
+        assertNotNull(s.question().choices().get(0).price());
+        check(st, PlanStatus.class);
+    }
 }

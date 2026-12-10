@@ -22,10 +22,22 @@ public record PlanStatus(
 
     /** Contract 1.10: the one question of an AWAITING_INPUT job. Never forwarded to the browser as is. */
     public record Question(String questionId, String code, String travelerRef, List<Choice> choices,
-                           String defaultChoice, String expiresAt) {
+                           String defaultChoice, String expiresAt, Integer datesChecked, Integer datesPriced) {
+
+        /** Pre-1.15 shape (no date-scan counts). */
+        public Question(String questionId, String code, String travelerRef, List<Choice> choices,
+                        String defaultChoice, String expiresAt) {
+            this(questionId, code, travelerRef, choices, defaultChoice, expiresAt, null, null);
+        }
     }
 
-    public record Choice(String id, String country) {
+    /** Contract 1.15 adds the dated price option fields (DATES_FLIGHT); all are null for the older questions. */
+    public record Choice(String id, String country, String startDate, String endDate, Money price,
+                         String figureBasis, Integer stops, List<String> carriers, List<String> tags) {
+
+        public Choice(String id, String country) {
+            this(id, country, null, null, null, null, null, null, null);
+        }
     }
 
     public record AgentProgress(

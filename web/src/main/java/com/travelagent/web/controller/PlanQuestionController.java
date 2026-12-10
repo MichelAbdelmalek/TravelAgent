@@ -7,6 +7,9 @@ import com.travelagent.web.contract.PlanStatus;
 import com.travelagent.web.reference.ReferenceData;
 import com.travelagent.web.session.JobOwnershipRegistry.OwnedJob;
 import jakarta.servlet.http.HttpSession;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -31,11 +34,15 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class PlanQuestionController {
 
     private static final Set<String> CODES =
-            Set.of("PASSPORT_CHOICE", "RESIDENCE_STATUS", "DATES_START", "BUDGET_SCOPE", "DIET_OTHER");
+            Set.of("PASSPORT_CHOICE", "RESIDENCE_STATUS", "DATES_START", "DATES_FLIGHT", "BUDGET_SCOPE", "DIET_OTHER");
     private static final Pattern CHOICE_ID = Pattern.compile("^[A-Za-z0-9_]{1,24}$");
     private static final int ANSWER_MINUTES = 10;
 
-    public record ChoiceView(String id, String label) {
+    private static final Pattern CARRIER = Pattern.compile("^[A-Z0-9]{2}$");
+    private static final DateTimeFormatter DATE_FMT =
+            DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    public record ChoiceView(String id, String label, List<String> details) {
     }
 
     private final AgentServiceClient client;
@@ -88,7 +95,16 @@ public class PlanQuestionController {
                 return "redirect:/plans/" + job.jobId() + "/status";
             }
             String label;
-            if ("PASSPORT_CHOICE".equals(code) && c.id().startsWith("nat_")) {
+            List<String> details = List.of();
+            if ("DATES_FLIGHT".equals(code)) {
+                String from = formatDate(c.startDate());
+                String to = formatDate(c.endDate());
+                if (from == null || to == null) {
+                    return "redirect:/plans/" + job.jobId() + "/status";
+                }
+                label = msg("question.DATES_FLIGHT.choice.dates", from + " to " + to, from, to);
+                details = dateDetails(c);
+            } else if ("PASSPORT_CHOICE".equals(code) && c.id().startsWith("nat_")) {
                 String country = reference.countries().stream()
                         .filter(o -> o.value().equals(c.country())).map(ReferenceData.Option::label)
                         .findFirst().orElse("Other");
@@ -96,17 +112,66 @@ public class PlanQuestionController {
             } else {
                 label = msg("question." + code + ".choice." + c.id(), c.id());
             }
-            views.add(new ChoiceView(c.id(), label));
+            views.add(new ChoiceView(c.id(), label, details));
         }
         model.addAttribute("jobId", job.jobId().toString());
         model.addAttribute("questionId", q.questionId());
         model.addAttribute("questionTitle", title);
-        model.addAttribute("help", "PASSPORT_CHOICE".equals(code)
-                ? msg("question.PASSPORT_CHOICE.help", null) : null);
+        String help = null;
+        if ("PASSPORT_CHOICE".equals(code)) {
+            help = msg("question.PASSPORT_CHOICE.help", null);
+        } else if ("DATES_FLIGHT".equals(code)) {
+            help = msg("question.DATES_FLIGHT.help", null,
+                    String.valueOf(q.datesChecked() == null ? 0 : q.datesChecked()),
+                    String.valueOf(q.datesPriced() == null ? 0 : q.datesPriced()));
+        }
+        model.addAttribute("help", help);
         model.addAttribute("choices", views);
         model.addAttribute("defaultChoice", q.defaultChoice());
         model.addAttribute("footer", msg("question.footer", "", ANSWER_MINUTES));
         return "question";
+    }
+
+    private static String formatDate(String iso) {
+        if (iso == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(iso).format(DATE_FMT);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private List<String> dateDetails(PlanStatus.Choice c) {
+        List<String> out = new ArrayList<>();
+        if (c.price() != null && c.price().amount() != null && c.price().currency() != null
+                && c.price().currency().matches("^[A-Z]{3}$")) {
+            out.add(msg("question.DATES_FLIGHT.price", "about {0} per person, price seen on the web, unverified",
+                    c.price().amount().toPlainString() + " " + c.price().currency()));
+        }
+        if (c.stops() == null || c.stops() < 0) {
+            out.add(msg("question.DATES_FLIGHT.stops.unknown", "stops not stated"));
+        } else {
+            out.add(msg("question.DATES_FLIGHT.stops.n", "Stops: {0}", String.valueOf(c.stops())));
+        }
+        if (c.carriers() != null) {
+            List<String> ok = c.carriers().stream().filter(x -> x != null && CARRIER.matcher(x).matches()).toList();
+            if (!ok.isEmpty()) {
+                out.add(msg("question.DATES_FLIGHT.carriers", "Airlines: {0}", String.join(", ", ok)));
+            }
+        }
+        if (c.tags() != null) {
+            for (String t : c.tags()) {
+                if (t != null && t.matches("^[A-Z_]{1,24}$")) {
+                    String text = msg("question.DATES_FLIGHT.tag." + t, null);
+                    if (text != null) {
+                        out.add(text);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     @PostMapping("/plans/{id}/question")
