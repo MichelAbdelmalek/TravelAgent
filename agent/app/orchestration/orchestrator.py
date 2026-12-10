@@ -30,6 +30,7 @@ from app.models.common import (
     AgentErrorCode,
     AgentName,
     AgentStatus,
+    DatesMode,
     JobStatus,
     Section,
     SectionStatus,
@@ -57,6 +58,7 @@ from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
 from app.orchestration.tabs import SECTION_FOR_STEP
 from app.services.budget import BudgetCalculator, budget_warnings
 from app.services.cache import ResultCache, cache_key
+from app.services.flight_date_scan import ScanOutcome, candidate_starts, scan_dates
 from app.services.fx import FxService
 from app.services.lean_plan import LeanParams
 from app.services.link_checker import LinkChecker
@@ -70,6 +72,17 @@ from app.tools.places import PlacesClient
 from app.tools.web import WebToolkit
 
 logger = logging.getLogger(__name__)
+
+# Flexible-dates flight scan notices (INFO, fixed text; {n} is the number of dates checked).
+SCAN_NOTICES = {
+    "FLIGHT_SCAN_ONE_DATE": "Only one date in your window had a flight price we could read, so the plan uses it.",
+    "FLIGHT_SCAN_NO_PRICE": (
+        "We checked {n} dates in your window but found no flight price tied to a date, so the plan starts at the start "
+        "of your window."
+    ),
+    "FLIGHT_SCAN_DEFAULT_USED": "No answer was given in time, so the plan uses the cheapest dates we found.",
+}
+_SCAN_OUTER_MARGIN_S = 15.0  # the scan keeps its own deadline; this only guards against a hung research call
 
 SPECIALISTS: tuple[type[BaseSpecialist], ...] = (
     VisaAgent,
@@ -156,6 +169,7 @@ class Orchestrator:
         brief = self._det_brief(job, req)
         if await self._hitl_gate(job, req, brief):
             return
+        brief = job.brief or brief  # a one-date flight scan result re-dates the request and rebuilds the brief
         await asyncio.gather(*(self._run_deterministic_specialist(cls, ctx, req, job) for cls in self._selected(req)))
 
         budget = await self._budget_and_visa(job, req)
@@ -184,6 +198,15 @@ class Orchestrator:
         if not st.hitl_enabled or job.hitl_asked or st.pipeline_mode == PipelineMode.AGENTIC:
             return None
         enabled = frozenset(gaps.GapCode(c.strip()) for c in st.hitl_gaps.split(",") if c.strip())
+        if self._flight_scan_eligible(req):
+            scan_gap = await self._flight_scan_gap(job, req, brief)
+            if scan_gap is not None:  # DATES_FLIGHT replaces DATES_START and is the one question of this job
+                logger.info("hitl_gaps", extra={"event": "hitl_gaps", "reason": str(scan_gap.code)})
+                job.hitl_asked = True
+                job.hitl_gap = scan_gap
+                return scan_gap
+            enabled = enabled - {gaps.GapCode.DATES_START}  # the scan decided the dates (or today's window start)
+            brief = job.brief or brief
         facts = await gaps.gap_facts(req, brief, self.svc.fx)
         found = gaps.detect_gaps(
             req, facts, enabled=enabled, dates_min_slack_days=st.hitl_dates_min_slack_days, tier_ratio=st.budget_tier_mid_min_ratio
@@ -192,6 +215,81 @@ class Orchestrator:
         job.hitl_asked = bool(found)  # at most one question per job
         job.hitl_gap = found[0] if found else None
         return job.hitl_gap
+
+    # ------------------------------------------------------------------ flexible-dates flight scan (Phase 1)
+    def _flight_scan_eligible(self, req: PlanRequest) -> bool:
+        st = self.settings
+        return (
+            st.hitl_enabled
+            and st.flight_scan_enabled
+            and req.dates.mode == DatesMode.FLEXIBLE
+            and Section.FLIGHTS in req.options.sections
+            and bool(candidate_starts(req, st.flight_scan_max_dates))
+        )
+
+    async def _flight_scan_gap(self, job: Job, req: PlanRequest, brief: TripBrief) -> gaps.Gap | None:
+        """Run the bounded date scan before any specialist. 2+ options: the DATES_FLIGHT gap. One option: applied now
+        (request re-dated in place, brief rebuilt) with FLIGHT_SCAN_ONE_DATE. None: today's window start with
+        FLIGHT_SCAN_NO_PRICE. A scan error counts as no price; cancellation is never swallowed."""
+        if not self._flight_scan_eligible(req):
+            return None
+        st = self.settings
+        ctx = self._ctx(job)
+        try:
+            base = FlightAgent(ctx).scan_request(req, brief)
+        except Exception:  # noqa: BLE001 - unusable airports: no scan, today's behaviour
+            base = None
+        if base is None:
+            logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "NO_AIRPORTS"})
+            return None
+        n_candidates = len(candidate_starts(req, st.flight_scan_max_dates))
+        try:
+            outcome: ScanOutcome = await asyncio.wait_for(
+                scan_dates(base, req, web=ctx.web, settings=st, fx=self.svc.fx, cache=self.svc.cache),
+                st.flight_scan_deadline_s + _SCAN_OUTER_MARGIN_S,
+            )
+        except Exception as exc:  # noqa: BLE001 - TimeoutError or any failure: no price, never a stuck or failed job
+            logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "SCAN_ERROR",
+                                                   "error_code": error_code_for(exc).value})
+            self._scan_notice(job, "FLIGHT_SCAN_NO_PRICE", n_candidates)
+            return None
+        gap = gaps.dates_flight_gap(outcome)
+        if gap is not None:
+            logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "ASK"})
+            return gap
+        if len(outcome.options) == 1:
+            opt = outcome.options[0]
+            cid = f"d_{opt.price.start:%Y%m%d}"
+            one = gaps.Gap(gaps.GapCode.DATES_FLIGHT, None, (gaps.Choice(cid, date_option=opt),), cid)
+            if self._apply_dates_flight(job, req, one, cid):
+                logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "ONE_DATE"})
+                self._scan_notice(job, "FLIGHT_SCAN_ONE_DATE")
+            return None
+        logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "NO_PRICE"})
+        self._scan_notice(job, "FLIGHT_SCAN_NO_PRICE", outcome.checked)
+        return None
+
+    def _apply_dates_flight(self, job: Job, req: PlanRequest, gap: gaps.Gap, choice_id: str) -> bool:
+        """Apply one dated option to `req` in place (both orchestrators keep this object) and rebuild the brief.
+        False, with a closed-value log line and the request unchanged, when the result is not EXACT dates."""
+        try:
+            new = gaps.apply_answer(req, gap, choice_id)
+        except ValueError:
+            new = req
+        if new.dates.mode != DatesMode.EXACT:
+            logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "NOT_APPLIED"})
+            return False
+        req.dates = new.dates
+        job.brief = fallbacks.deterministic_brief(req, self.svc.official)
+        return True
+
+    @staticmethod
+    def _scan_notice(job: Job, code: str, n: int = 0) -> None:
+        """One fixed-text INFO notice per job; `job.scan_notice` records which one was added."""
+        if job.scan_notice is not None:
+            return
+        job.scan_notice = code
+        job.warnings.append(Warning_(severity=Severity.INFO, code=code, message=SCAN_NOTICES[code].format(n=n)))
 
     def _hitl_park(self, job: Job) -> None:
         self.store.set_awaiting(job, job.hitl_gap, self.settings.hitl_answer_timeout_s)
@@ -209,7 +307,9 @@ class Orchestrator:
         if gap is None or job.request is None:
             return
         chosen = job.answer[1] if job.answer else None
-        if chosen is not None:
+        if gap.code == gaps.GapCode.DATES_FLIGHT:
+            self._apply_hitl_dates_flight(job, gap, chosen)
+        elif chosen is not None:
             job.request = gaps.apply_answer(job.request, gap, chosen)
             msg = f"This plan uses your answer to the extra question ({gaps.answer_label(gap, chosen)})."
             job.warnings.append(Warning_(severity=Severity.INFO, code="HITL_ANSWER_APPLIED", message=msg))
@@ -218,6 +318,19 @@ class Orchestrator:
             job.warnings.append(Warning_(severity=Severity.INFO, code="HITL_DEFAULT_USED", message=msg))
         job.hitl_gap = None
         job.answer = None
+
+    def _apply_hitl_dates_flight(self, job: Job, gap: gaps.Gap, chosen: str | None) -> None:
+        """DATES_FLIGHT: the chosen dates, or on timeout the default (cheapest scanned) dates. If the dates cannot be
+        applied as EXACT, the request stays as entered (window start) with a closed-value log line and no notice."""
+        req = job.request
+        assert req is not None
+        if not self._apply_dates_flight(job, req, gap, chosen or gap.default_choice):
+            return
+        if chosen is not None:
+            msg = f"This plan uses your answer to the extra question ({gaps.answer_label(gap, chosen)})."
+            job.warnings.append(Warning_(severity=Severity.INFO, code="HITL_ANSWER_APPLIED", message=msg))
+        else:
+            self._scan_notice(job, "FLIGHT_SCAN_DEFAULT_USED")
 
     def _scheduler(self, deadline: float) -> DeadlineScheduler:
         return DeadlineScheduler(self.settings, deadline=deadline)

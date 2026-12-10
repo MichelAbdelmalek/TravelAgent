@@ -83,6 +83,7 @@ class Job:
     hitl_asked: bool = False
     hitl_gap: Any = None  # orchestration.gaps.Gap
     hitl_result: str | None = None  # CHOSEN | DEFAULT, set by the runner for the notice
+    scan_notice: str | None = None  # code of the flight date scan INFO notice (FLIGHT_SCAN_*); set when added, once per job
     # Pasted entry rule (in memory only). The visa build inputs and a copy of the request and brief are kept after the
     # job finishes so one pasted rule can rebuild the visa section offline; all of it goes at expiry or "Delete my data".
     visa_inputs: VisaBuildInputs | None = None
