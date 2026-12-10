@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -20,11 +20,15 @@ from app.models.brief import TripBrief
 from app.models.common import BudgetItem, BudgetScope, DatesMode, DietTag, ResidenceStatus, Section
 from app.models.request import PlanRequest
 
+if TYPE_CHECKING:  # the scan module imports this one
+    from app.services.flight_date_scan import DateOption, ScanOutcome
+
 HITL_FX_TIMEOUT_S = 5.0
 MAX_CHOICES = 6
 
 
 class GapCode(StrEnum):
+    DATES_FLIGHT = "DATES_FLIGHT"  # contract 1.15: dated flight price options from the flexible-dates scan
     PASSPORT_CHOICE = "PASSPORT_CHOICE"
     RESIDENCE_STATUS = "RESIDENCE_STATUS"
     DATES_START = "DATES_START"
@@ -33,6 +37,7 @@ class GapCode(StrEnum):
 
 
 GAP_PRIORITY = (
+    GapCode.DATES_FLIGHT,
     GapCode.PASSPORT_CHOICE,
     GapCode.RESIDENCE_STATUS,
     GapCode.DATES_START,
@@ -48,6 +53,7 @@ _DIET_IDS = ("VEGETARIAN", "VEGAN", "HALAL", "KOSHER", "GLUTEN_FREE")
 class Choice:
     id: str
     country: str | None = None
+    date_option: DateOption | None = None  # DATES_FLIGHT only: the dated price option behind this choice
 
 
 @dataclass(frozen=True)
@@ -66,6 +72,8 @@ class Gap:
     traveler_ref: str | None
     choices: tuple[Choice, ...]
     default_choice: str
+    dates_checked: int | None = None  # DATES_FLIGHT only
+    dates_priced: int | None = None
 
 
 # Fixed short labels for the INFO notice. PASSPORT_CHOICE never names a country (A13.P2.3).
@@ -91,6 +99,8 @@ def answer_label(gap: Gap, choice_id: str) -> str:
         return "the residence document you chose"
     if gap.code == GapCode.DIET_OTHER and choice_id != "none":
         return "the diet you chose"
+    if gap.code == GapCode.DATES_FLIGHT:
+        return "the trip dates you chose"
     return _LABELS.get(gap.code, {}).get(choice_id, "your answer")
 
 
@@ -140,6 +150,19 @@ def _dates_gap(req: PlanRequest, min_slack: int) -> Gap | None:
     return Gap(GapCode.DATES_START, None, (Choice("start"), Choice("middle"), Choice("end")), "start")
 
 
+def dates_flight_gap(outcome: ScanOutcome) -> Gap | None:
+    """DATES_FLIGHT from a finished scan: one choice per option (`d_YYYYMMDD`), default the cheapest. None below two."""
+    opts = list(outcome.options)[:MAX_CHOICES]
+    if len(opts) < 2:
+        return None
+    choices = tuple(Choice(f"d_{o.price.start:%Y%m%d}", date_option=o) for o in opts)
+    cheapest = min(opts, key=lambda o: (o.price.price.amount, o.price.start))
+    return Gap(
+        GapCode.DATES_FLIGHT, None, choices, f"d_{cheapest.price.start:%Y%m%d}",
+        dates_checked=outcome.checked, dates_priced=len(outcome.priced),
+    )
+
+
 def _budget_gap(req: PlanRequest, facts: GapFacts, tier_ratio: float) -> Gap | None:
     n = len(req.travelers)
     if Section.BUDGET not in _sections(req) or n < 2 or req.budget.scope != BudgetScope.TOTAL:
@@ -174,7 +197,7 @@ def detect_gaps(
         GapCode.BUDGET_SCOPE: _budget_gap(req, facts, tier_ratio) if GapCode.BUDGET_SCOPE in enabled else None,
         GapCode.DIET_OTHER: _diet_gap(req) if GapCode.DIET_OTHER in enabled else None,
     }
-    return [g for c in GAP_PRIORITY if (g := found[c]) is not None]
+    return [g for c in GAP_PRIORITY if (g := found.get(c)) is not None]  # DATES_FLIGHT comes from the scan, not here
 
 
 def apply_answer(req: PlanRequest, gap: Gap, choice_id: str) -> PlanRequest:
@@ -203,6 +226,15 @@ def apply_answer(req: PlanRequest, gap: Gap, choice_id: str) -> PlanRequest:
         s = d.window_start + timedelta(days=offset)
         data["dates"]["window_start"] = s.isoformat()
         data["dates"]["window_end"] = max(d.window_end, s).isoformat()
+    elif gap.code == GapCode.DATES_FLIGHT:
+        picked = next(c.date_option for c in gap.choices if c.id == choice_id)
+        slack, d = _slack(req), req.dates
+        if picked is None or slack is None or d.window_start is None or d.length_days is None:
+            raise ValueError("no dated option for this answer")
+        p = picked.price
+        if not 0 <= (p.start - d.window_start).days <= slack or p.end != p.start + timedelta(days=d.length_days):
+            raise ValueError("option outside the possible dates")
+        data["dates"] = {"mode": "EXACT", "start_date": p.start.isoformat(), "end_date": p.end.isoformat()}
     elif gap.code == GapCode.BUDGET_SCOPE:
         data["budget"]["scope"] = choice_id
     elif gap.code == GapCode.DIET_OTHER:

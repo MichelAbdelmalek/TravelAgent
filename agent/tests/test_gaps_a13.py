@@ -188,3 +188,107 @@ def test_detect_is_pure(monkeypatch):
 def test_labels_never_name_a_country():
     g = Gap(GapCode.PASSPORT_CHOICE, "t1", (gaps.Choice("nat_1", "LB"), gaps.Choice("best")), "best")
     assert "LB" not in gaps.answer_label(g, "nat_1") and "t1" in gaps.answer_label(g, "nat_1")
+
+
+# ------------------------------------------------------------------ DATES_FLIGHT (contract 1.15)
+from decimal import Decimal  # noqa: E402
+
+from app.models.common import DatesMode, Money  # noqa: E402
+from app.services.flight_date_scan import DateOption, DatePrice, OptionTag, ScanOutcome  # noqa: E402
+
+
+def opt(day: int, amount: int, tags=(OptionTag.CHEAPEST,), stops=1, carriers=("LH",), length=7) -> DateOption:
+    s = dt.date(2027, 3, day)
+    return DateOption(DatePrice(s, s + dt.timedelta(days=length), Money(amount=Decimal(amount), currency="USD"), stops, carriers), tuple(tags))
+
+
+def outcome(checked=5, options=()) -> ScanOutcome:
+    return ScanOutcome(checked, tuple(o.price for o in options), tuple(options))
+
+
+def flex_req() -> PlanRequest:
+    return req(dates=flex("2027-03-05", "2027-03-20", 7))  # starts 5 to 14 March are possible (slack 9)
+
+
+def flight_gap() -> Gap:
+    g = gaps.dates_flight_gap(outcome(options=[opt(7, 300), opt(13, 330, tags=(OptionTag.OTHER_DATES,))]))
+    assert g is not None
+    return g
+
+
+def test_dates_flight_gap_ids_default_and_counts():
+    g = flight_gap()
+    assert g.code == GapCode.DATES_FLIGHT and gaps.GAP_PRIORITY[0] == GapCode.DATES_FLIGHT
+    assert [c.id for c in g.choices] == ["d_20270307", "d_20270313"] and g.default_choice == "d_20270307"
+    assert (g.dates_checked, g.dates_priced) == (5, 2)
+
+
+def test_dates_flight_gap_default_is_cheapest_even_if_listed_later():
+    g = gaps.dates_flight_gap(outcome(options=[opt(7, 340), opt(13, 300)]))
+    assert g.default_choice == "d_20270313"
+
+
+def test_dates_flight_gap_none_below_two():
+    assert gaps.dates_flight_gap(outcome(options=[opt(7, 300)])) is None
+    assert gaps.dates_flight_gap(outcome(options=[])) is None
+
+
+def test_apply_dates_flight_sets_exact():
+    r = apply_answer(flex_req(), flight_gap(), "d_20270313")
+    d = r.dates
+    assert (d.mode, d.start_date, d.end_date) == (DatesMode.EXACT, dt.date(2027, 3, 13), dt.date(2027, 3, 20))
+    assert (d.window_start, d.window_end, d.length_days, d.flex_days) == (None, None, None, None)
+    assert gaps.answer_label(flight_gap(), "d_20270313") == "the trip dates you chose"
+
+
+def _forged(*options) -> Gap:
+    return gaps.dates_flight_gap(outcome(options=list(options)))
+
+
+def test_apply_dates_flight_rejects_out_of_range_and_leaves_request_unchanged():
+    r = flex_req()
+    before = r.model_dump(mode="json")
+    bad_start = DateOption(DatePrice(dt.date(2027, 4, 30), dt.date(2027, 5, 7), Money(amount=Decimal(1), currency="USD"), 0, ()), ())
+    with pytest.raises(ValueError):
+        apply_answer(r, _forged(opt(7, 300), bad_start), "d_20270430")
+    bad_end = DateOption(DatePrice(dt.date(2027, 3, 8), dt.date(2027, 3, 20), Money(amount=Decimal(1), currency="USD"), 0, ()), ())
+    with pytest.raises(ValueError):
+        apply_answer(r, _forged(opt(7, 300), bad_end), "d_20270308")
+    assert r.model_dump(mode="json") == before
+
+
+def test_apply_dates_flight_rejects_unknown_id():
+    with pytest.raises(ValueError):
+        apply_answer(flex_req(), flight_gap(), "d_20270399")
+
+
+def test_apply_dates_flight_rejects_non_flexible_request():
+    with pytest.raises(ValueError):
+        apply_answer(req(), flight_gap(), "d_20270307")
+
+
+def test_detect_gaps_never_returns_dates_flight():
+    assert all(g.code != GapCode.DATES_FLIGHT for g in run(flex_req()))
+
+
+def test_set_awaiting_maps_option_fields():
+    from app.jobs.store import JobStore
+
+    st = JobStore(3600, 1000)
+    job = st.create(PlanRequest.model_validate(load_example("plan-request.json")))
+    st.set_awaiting(job, flight_gap(), 600)
+    q = job.question
+    assert q.code == "DATES_FLIGHT" and q.dates_checked == 5 and q.dates_priced == 2
+    c = q.choices[0]
+    assert c.price.currency == "USD" and c.figure_basis == "OBSERVED" and c.stops == 1 and c.carriers == ["LH"]
+    assert (c.start_date, c.end_date) == (dt.date(2027, 3, 7), dt.date(2027, 3, 14)) and c.tags == ["CHEAPEST"]
+    assert q.choices[1].tags == ["OTHER_DATES"]
+    old = st.create(PlanRequest.model_validate(load_example("plan-request.json")))
+    st.set_awaiting(old, Gap(GapCode.DATES_START, None, (gaps.Choice("start"), gaps.Choice("end")), "start"), 600)
+    assert old.question.choices[0].price is None and old.question.dates_checked is None
+
+
+def test_hitl_gaps_setting_accepts_dates_flight():
+    from app.config import Settings
+
+    Settings(hitl_gaps="DATES_FLIGHT,DATES_START")

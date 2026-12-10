@@ -201,12 +201,25 @@ class JobStore:
                 question_id=uuid4(),
                 code=str(gap.code),  # type: ignore[arg-type]  # closed GapCode values, validated by the model
                 traveler_ref=gap.traveler_ref,
-                choices=[QuestionChoice(id=c.id, country=c.country) for c in gap.choices],
+                choices=[self._choice(c) for c in gap.choices],
                 default_choice=gap.default_choice,
                 expires_at=now() + timedelta(seconds=timeout_s),
+                dates_checked=getattr(gap, "dates_checked", None),
+                dates_priced=getattr(gap, "dates_priced", None),
             )
             job.status = JobStatus.AWAITING_INPUT
             job.updated_at = now()
+
+    @staticmethod
+    def _choice(c: Any) -> QuestionChoice:
+        o = getattr(c, "date_option", None)
+        if o is None:
+            return QuestionChoice(id=c.id, country=c.country)
+        p = o.price
+        return QuestionChoice(
+            id=c.id, country=c.country, start_date=p.start, end_date=p.end, price=p.price, figure_basis="OBSERVED",
+            stops=p.stops, carriers=list(p.carriers), tags=[str(t) for t in o.tags],  # type: ignore[misc]
+        )
 
     def choice_offered(self, job: Job, choice_id: str) -> bool:
         with self._lock:

@@ -325,7 +325,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _hitl_bounds(self) -> Settings:
-        valid = {"PASSPORT_CHOICE", "RESIDENCE_STATUS", "DATES_START", "BUDGET_SCOPE", "DIET_OTHER"}
+        valid = {"PASSPORT_CHOICE", "RESIDENCE_STATUS", "DATES_START", "BUDGET_SCOPE", "DIET_OTHER", "DATES_FLIGHT"}
         codes = [x.strip() for x in self.hitl_gaps.split(",") if x.strip()]
         if not set(codes) <= valid:
             raise ValueError("HITL_GAPS contains an unknown gap code")

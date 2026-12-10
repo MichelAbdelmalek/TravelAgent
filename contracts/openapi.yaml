@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.14"
+  version: "1.15"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -445,16 +445,25 @@ components:
       properties:
         id: { type: string, pattern: "^[A-Za-z0-9_]{1,24}$" }
         country: { type: string, nullable: true, pattern: "^[A-Z]{2}$" }
+        start_date: { type: string, format: date, nullable: true, description: "1.15, DATES_FLIGHT only." }
+        end_date: { type: string, format: date, nullable: true }
+        price: { $ref: "#/components/schemas/Money", nullable: true, description: "Observed price for these dates, as the agent read it." }
+        figure_basis: { type: string, nullable: true, enum: [OBSERVED, FLOOR] }
+        stops: { type: integer, nullable: true, minimum: 0, maximum: 5 }
+        carriers: { type: array, maxItems: 3, items: { type: string, pattern: "^[A-Z0-9]{2}$" }, description: "IATA airline codes." }
+        tags: { type: array, maxItems: 3, items: { type: string, enum: [CHEAPEST, GOOD_FEW_STOPS, OTHER_DATES] } }
     PendingQuestion:
       type: object
       required: [question_id, code, choices, default_choice, expires_at]
       properties:
         question_id: { type: string, format: uuid }
-        code: { type: string, enum: [PASSPORT_CHOICE, RESIDENCE_STATUS, DATES_START, BUDGET_SCOPE, DIET_OTHER] }
+        code: { type: string, enum: [PASSPORT_CHOICE, RESIDENCE_STATUS, DATES_START, BUDGET_SCOPE, DIET_OTHER, DATES_FLIGHT] }
         traveler_ref: { type: string, nullable: true, pattern: "^t[1-9]$" }
         choices: { type: array, minItems: 2, maxItems: 6, items: { $ref: "#/components/schemas/QuestionChoice" } }
         default_choice: { type: string }
         expires_at: { type: string, format: date-time }
+        dates_checked: { type: integer, nullable: true, minimum: 0, maximum: 7, description: "1.15, DATES_FLIGHT only: dates searched." }
+        dates_priced: { type: integer, nullable: true, minimum: 0, maximum: 7, description: "1.15, DATES_FLIGHT only: dates with a usable price." }
     PasteVisaRequest:
       type: object
       additionalProperties: false
