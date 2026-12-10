@@ -180,10 +180,22 @@ With `HITL_ENABLED=true` the agent may park a job as `AWAITING_INPUT` and ask **
 fact changes the plan: passport choice, residence document, trip start inside a flexible window (at least
 `HITL_DATES_MIN_SLACK_DAYS` of slack), budget scope (total or per person, only when the two readings give different cost
 tiers; uses the fixed `mid_daily_ground_usd`, hotel share only when accommodation is covered and not arranged) and an
-"other" diet. The question is decided before any specialist, search or LLM call, so there is no checkpointer: the runner waits
+"other" diet. The question is decided before any specialist or LLM call, so there is no checkpointer: the runner waits
 for the answer (`POST /v1/plans/{id}/answer`, HMAC-signed), applies it to the request and runs the pipeline a second time.
 No answer within `HITL_ANSWER_TIMEOUT_S` means today's behaviour plus one INFO notice. It works with both orchestrators.
 Question text lives in the web message bundle; the agent sends only codes, choice ids and ISO2 codes.
+
+**Flexible-dates flight scan (`FLIGHT_SCAN_ENABLED`, contract 1.15, off by default, needs `HITL_ENABLED=true`).** When the dates are
+FLEXIBLE and the scan is on, the "which start date?" question is replaced by "Which dates?": before the specialists run, the agent
+does flight web searches for up to `FLIGHT_SCAN_MAX_DATES` candidate start dates (2..7, default 5), at most
+`FLIGHT_SCAN_SEARCHES_PER_DATE` searches each (default 3), all bounded by `FLIGHT_SCAN_DEADLINE_S` (default 90 s), and offers
+the dated prices as choices. So with the scan on, the "question comes before any search" promise above no longer holds for
+flights: the scan is the only search made before the answer. Prices are "seen on the web, unverified", and a price counts as
+dated only when the snippet states the travel month and year, so "no price found, window start used" may be common. Scan
+notices (all INFO): `FLIGHT_SCAN_ONE_DATE` (one priced date, used without asking), `FLIGHT_SCAN_ONE_OPTION` (several close
+priced dates, one picked), `FLIGHT_SCAN_NO_PRICE` (nothing dated found, window start used) and `FLIGHT_SCAN_DEFAULT_USED` (no
+answer in time, window start used). The web shows the question page for this question; the agent sends only dates and prices.
+Deploy order: agent first, then web. Rollback: `FLIGHT_SCAN_ENABLED=false` and `make up` (no rebuild).
 
 **Deploy order: agent first, then web.** The agent request models use `extra="forbid"` and the web client must understand the
 new status; an old web with a new agent and the flag on shows the status as RUNNING and the job continues with defaults
