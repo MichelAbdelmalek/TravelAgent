@@ -286,7 +286,7 @@ def test_settings_scan_bounds():
     with pytest.raises(ValidationError):
         Settings(agent_hmac_secret="x" * 40, flight_scan_max_dates=8)
     with pytest.raises(ValidationError):
-        Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=400, job_timeout_seconds=300)
+        Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=400, job_timeout_seconds=300)  # outside 10..300
     with pytest.raises(ValidationError):
         Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=5)
     with pytest.raises(ValidationError):
@@ -310,3 +310,35 @@ async def test_scan_clamps_searches_to_research_cap():
     cfg = scan_cfg(flight_research_max_searches=2)  # per date 3 > cap 2, flag turned on after construction
     await scan_dates(base_rr(), window(), web=web, settings=cfg, fx=None, cache=None)
     assert all(n <= 2 for n in web.searches_per_date())
+
+
+def test_deadline_below_job_timeout_only_checked_when_scan_on():
+    off = Settings(agent_hmac_secret="x" * 40, job_timeout_seconds=60)  # default deadline 90 >= 60, scan off
+    assert off.flight_scan_enabled is False
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, job_timeout_seconds=60, flight_scan_enabled=True)
+
+
+async def test_scan_late_last_call_keeps_earlier_priced_dates(monkeypatch):
+    import asyncio
+
+    import app.services.flight_date_scan as mod
+
+    clock = FakeClock()
+    monkeypatch.setattr(mod, "_MIN_REMAINING_S", 0.01)
+    calls: list[date] = []
+
+    async def fake_research(rr, **kw):
+        calls.append(rr.depart_date)
+        if len(calls) == 5:
+            await asyncio.sleep(3)  # the last call overruns its remaining time
+        if len(calls) == 4:
+            clock.t = 9.98  # leaves 0.02 s of the 10 s deadline for the last date
+        d = rr.depart_date
+        return result(obs(100 + d.day, "USD", dates=f"Mar {d.day} - Mar {d.day + 7}", stops=0))
+
+    monkeypatch.setattr(mod, "research_flights", fake_research)
+    out = await scan_dates(base_rr(), window(), web=FixtureWeb(), settings=scan_cfg(flight_scan_deadline_s=10),
+                           fx=None, cache=None, clock=clock)
+    assert len(calls) == 5 and out.checked == 5
+    assert len(out.priced) == 4 and out.options

@@ -6,6 +6,7 @@ another currency without a conversion are left out, never compared raw.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 import re
@@ -200,7 +201,9 @@ async def scan_dates(
         })
         checked += 1
         try:
-            res = await research_flights(rr, web=web, settings=cfg, cache=cache, fx=fx, clock=clock)
+            # A call that overruns what is left of the deadline is abandoned (unpriced); earlier dates survive.
+            res = await asyncio.wait_for(
+                research_flights(rr, web=web, settings=cfg, cache=cache, fx=fx, clock=clock), timeout=remaining)
             if not res.cached:
                 searches += res.research.searches_run
             p = price_for_date(res, start, length, base.target_currency)

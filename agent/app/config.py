@@ -347,8 +347,10 @@ class Settings(BaseSettings):
             raise ValueError("FLIGHT_SCAN_SEARCHES_PER_DATE must be at least 1")
         if self.flight_scan_enabled and self.flight_scan_searches_per_date > self.flight_research_max_searches:
             raise ValueError("FLIGHT_SCAN_SEARCHES_PER_DATE must not exceed FLIGHT_RESEARCH_MAX_SEARCHES")
-        if not 10 <= self.flight_scan_deadline_s <= 300 or self.flight_scan_deadline_s >= self.job_timeout_seconds:
-            raise ValueError("FLIGHT_SCAN_DEADLINE_S must be between 10 and 300 and below JOB_TIMEOUT_SECONDS")
+        if not 10 <= self.flight_scan_deadline_s <= 300:
+            raise ValueError("FLIGHT_SCAN_DEADLINE_S must be between 10 and 300")
+        if self.flight_scan_enabled and self.flight_scan_deadline_s >= self.job_timeout_seconds:
+            raise ValueError("FLIGHT_SCAN_DEADLINE_S must be below JOB_TIMEOUT_SECONDS when the scan is on")
         if not 0 <= self.flight_scan_good_price_pct <= 100:
             raise ValueError("FLIGHT_SCAN_GOOD_PRICE_PCT must be between 0 and 100")
         return self
