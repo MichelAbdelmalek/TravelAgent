@@ -320,3 +320,44 @@ def test_confirmed_row_kept_leaves_the_dated_items_unchanged():
     before = [(i.task, i.due_date) for i in _timeline(job)]
     apply(job, kb, nat="LB", text="Lebanese citizens do not need a visa to enter France.")
     assert [(i.task, i.due_date) for i in _timeline(job)] == before
+
+
+def over_budget_job(kb, **kw):
+    from app.models.common import Severity, Warning_
+
+    from .test_budget_visa_fee_drop import section
+
+    job = make_job(eg_req(), kb)
+    job.result.budget = section(**kw)
+    over = Warning_(severity=Severity.MEDIUM, code="BUDGET_OVER", message="The estimated in-scope cost exceeds the budget.")
+    job.result.overview.warnings = [*job.result.overview.warnings, over]
+    return job
+
+
+def codes(job):
+    return [w.code for w in job.result.overview.warnings]
+
+
+def test_paste_no_visa_drops_the_fee_line_and_the_over_budget_warning():
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)  # 1000 planned against 950, 100 of it the visa fee
+    apply(job, kb, text=EG_FREE)
+    b = job.result.budget
+    assert not [ln for ln in b.lines if ln.category.value == "VISA_FEES"]
+    assert b.status.value != "OVER" and "BUDGET_OVER" not in codes(job) and "FUNDS_PLAN_MISMATCH" not in codes(job)
+    assert job.result.visa.funds_check is None or job.result.visa.funds_check.plan_estimate == b.total_in_scope
+
+
+def test_paste_visa_needed_keeps_the_budget_as_it_was():
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)
+    before = job.result.budget.model_dump()
+    apply(job, kb, text=EG_VISA)
+    assert job.result.budget.model_dump() == before and "BUDGET_OVER" in codes(job)
+
+
+def test_plan_without_a_checklist_section_still_takes_the_paste():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    job.result.checklist = None
+    assert apply(job, kb, text=EG_FREE).status == "APPLIED" and job.result.checklist is None

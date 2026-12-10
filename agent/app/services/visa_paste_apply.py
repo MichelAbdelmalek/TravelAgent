@@ -15,13 +15,14 @@ from app.config import Settings
 from app.jobs.store import Job
 from app.models.common import Confidence, FactOrigin, FactRef, FactSourceKind, Severity, Warning_
 from app.models.paste import PasteEntryResult
-from app.models.sections import Requirement, VisaSection
+from app.models.sections import BudgetStatus, Requirement, VisaSection
 from app.orchestration import hybrid
+from app.orchestration.postprocess import refresh_visa_dates
 from app.services import paste_entry
+from app.services.budget import without_visa_fee
 from app.services.free_movement import free_movement
 from app.services.link_policy import OfficialDomains
 from app.services.paste_extract import official_host_for
-from app.orchestration.postprocess import refresh_visa_dates
 from app.services.visa_checklist import W_FUNDS, apply_budget
 from app.tools.entry_research import ResearchedEntry, pair_key
 
@@ -31,8 +32,8 @@ MAX_PASTES = 6
 _SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2, Severity.INFO: 3}
 NOTICE_CODE = "VISA_PASTE_APPLIED"
 NOTICE_TEXT = (
-    "A page you pasted changed the entry answer for this plan only. The overview above, the checklist dates and the "
-    "budget were written before your paste and may not reflect it."
+    "A page you pasted changed the entry answer for this plan only. The overview above was written before your paste and "
+    "may not reflect it. The visa checklist dates, the visa warnings and the visa fee in the budget were updated."
 )
 NEEDS_TEXT = {
     paste_entry.PasteMissing.NATIONALITY_NOT_NAMED: "The pasted text does not name this nationality. Paste the part of the page that does.",
@@ -116,14 +117,18 @@ def _apply(
     )
     pasted = {**job.pasted, key: entry}
     section, warns = hybrid.rebuild_visa_section(req, brief, official, inputs, pasted, settings=settings, today=day, kb=kb, index=index)
-    if result.budget is not None:
+    budget = result.budget
+    if budget is not None:
+        budget = without_visa_fee(budget, section)  # nobody needs a fee any more: the line and its share of the totals go
+    if budget is not None:
         try:
-            section, bw = apply_budget(section, result.budget)
+            section, bw = apply_budget(section, budget)
             warns = [*warns, *bw]
         except Exception as exc:  # noqa: BLE001 - informational only, like the first build
             logger.info("visa_budget_info_failed", extra={"event": "visa_budget_info_failed", "reason": type(exc).__name__})
+    still_over = budget is None or budget.status is BudgetStatus.OVER
     notice = Warning_(severity=Severity.INFO, code=NOTICE_CODE, message=NOTICE_TEXT)
-    lead_w, timeline = refresh_visa_dates(result.checklist.timeline, req, brief, section, day)
+    lead_w, timeline = refresh_visa_dates(result.checklist.timeline if result.checklist else [], req, brief, section, day)
     old = job.visa_warnings or list(inputs.warnings)
     comparison = _comparison(result.visa, section, holders)
 
@@ -132,7 +137,7 @@ def _apply(
     want_notice = comparison != "CONFIRMED_ROW_KEPT" or had_notice
 
     def swap(current: list[Warning_]) -> list[Warning_]:
-        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE, "VISA_LEAD_TIME")]
+        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE, "VISA_LEAD_TIME") and not (w.code == "BUDGET_OVER" and not still_over)]
         # the rebuilt section has the rule-based explanation, and an answered row is no longer "unavailable"
         drop = {"VISA_EXPLAIN_AI_WRITTEN"} | (set() if any(t.requirement is Requirement.UNKNOWN for t in section.per_traveler) else {"ENTRY_DATA_UNAVAILABLE"})
         merged = [w for w in [*kept, *warns, *lead_w, *([notice] if want_notice else [])] if w.code not in drop]
@@ -141,7 +146,9 @@ def _apply(
     job.pasted = pasted
     job.visa_warnings = [*warns]
     result.visa = section
-    result.checklist.timeline = timeline
+    result.budget = budget
+    if result.checklist is not None:
+        result.checklist.timeline = timeline
     result.overview.warnings = swap(result.overview.warnings)
     job.warnings = swap(job.warnings)
     logger.info("visa_paste_applied", extra={"event": "visa_paste_applied", "status": comparison})

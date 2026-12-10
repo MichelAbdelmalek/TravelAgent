@@ -109,6 +109,45 @@ def _fmt(amount: Decimal, ccy: str) -> str:
     return f"{q2(amount):,.0f} {ccy}"
 
 
+def status_for(total_scope: Decimal, budget_total: Decimal, not_estimated: list[BudgetItem], mixed: bool) -> BudgetStatus | None:
+    """The budget status rule (one place: the calculator and the after-paste recompute both use it)."""
+    if mixed or budget_total <= 0:
+        return None
+    if not_estimated:
+        # Never UNDER/WITHIN while a required category is missing; already over stays OVER.
+        return BudgetStatus.OVER if total_scope > budget_total else BudgetStatus.INCOMPLETE
+    ratio = total_scope / budget_total
+    return BudgetStatus.UNDER if ratio < Decimal("0.9") else BudgetStatus.WITHIN if ratio <= 1 else BudgetStatus.OVER
+
+
+def without_visa_fee(section: BudgetSection, visa: VisaSection) -> BudgetSection:
+    """After a pasted entry rule: when nobody needs a visa fee any more, the "Visa fees" line leaves the budget and the totals,
+    difference, status and share are recomputed. Same object back when nothing applies. Offline, no new figure is made up.
+    The lean plan and the fit explanation quote the old totals, so they are cleared; the savings tips go only when the
+    plan is no longer over budget."""
+    if any(t.requirement in VISA_FEE_REQ for t in visa.per_traveler):
+        return section
+    kept = [ln for ln in section.lines if ln.category is not BudgetItem.VISA_FEES]
+    if len(kept) == len(section.lines):
+        return section
+    cur = section.currency
+    converted = [ln for ln in kept if ln.amount.currency == cur]
+    total_est = sum((ln.amount.amount for ln in converted), Decimal(0))
+    total_scope = sum((ln.amount.amount for ln in converted if ln.in_scope), Decimal(0))
+    budget_total = section.budget_total.amount
+    status = status_for(total_scope, budget_total, section.not_estimated, len(converted) != len(kept))
+    update: dict[str, object] = {
+        "lines": kept, "total_estimated": Money(amount=q2(total_est), currency=cur),
+        "total_in_scope": Money(amount=q2(total_scope), currency=cur),
+        "difference": Money(amount=q2(budget_total - total_scope), currency=cur), "status": status,
+        "share_of_budget_pct": lean_plan.pct(total_scope, budget_total) if budget_total > 0 and len(converted) == len(kept) else None,
+        "fit_explanation": None, "lean_plan": None,
+    }
+    if status is not BudgetStatus.OVER:
+        update["savings_tips"] = []
+    return section.model_copy(update=update)
+
+
 def savings_tips_for(
     section: BudgetSection,
     *,
@@ -682,14 +721,7 @@ class BudgetCalculator:
         diff = budget_total - total_scope
         target_cats = {ln.category for ln in converted}
         not_estimated = [c for c in REQUIRED_CATS if c in req.budget.covers and (c not in target_cats or c in partial)]
-        status: BudgetStatus | None = None
-        if not mixed and budget_total > 0:
-            ratio = total_scope / budget_total
-            if not_estimated:
-                # Never UNDER/WITHIN while a required category is missing; already over stays OVER.
-                status = BudgetStatus.OVER if total_scope > budget_total else BudgetStatus.INCOMPLETE
-            else:
-                status = BudgetStatus.UNDER if ratio < Decimal("0.9") else BudgetStatus.WITHIN if ratio <= 1 else BudgetStatus.OVER
+        status = status_for(total_scope, budget_total, not_estimated, mixed)
         savings: list[str] = []
         if status == BudgetStatus.OVER and not lean:
             usd_rate = usd_unit
