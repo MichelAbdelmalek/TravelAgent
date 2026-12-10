@@ -185,6 +185,21 @@ def _merge_timeline(synth: list[TimelineItem], det: list[TimelineItem]) -> list[
     return sorted(merged, key=lambda i: (i.due_date is None, i.due_date or date.max))[:40]
 
 
+_DATED_TASK_PREFIXES = ("Check passport validity now", "Buy travel insurance")
+
+
+def refresh_visa_dates(
+    timeline: list[TimelineItem], req: PlanRequest, brief: TripBrief, visa: VisaSection | None, today: date
+) -> tuple[list[Warning_], list[TimelineItem]]:
+    """After a pasted entry rule: the dated items that depend on the visa answer (every VISA item, the passport check and the
+    insurance item, whose date follows the appointment) are rebuilt from the new section by the same functions the first build
+    uses. Returns the new `VISA_LEAD_TIME` warnings and the merged timeline. Pure; nothing is fetched."""
+    pass_w = passport_warnings(req, brief)
+    lead_w, det = deterministic_timeline(req, brief, visa, bool(pass_w), today)
+    kept = [i for i in timeline if i.category != TimelineCategory.VISA and not i.task.startswith(_DATED_TASK_PREFIXES)]
+    return lead_w, _merge_timeline(kept, det)
+
+
 _RULE_BASED_CODES = ("ITINERARY_RULE_BASED", "DINING_RULE_BASED", "HOTELS_RULE_BASED", "OVERVIEW_RULE_BASED")
 
 

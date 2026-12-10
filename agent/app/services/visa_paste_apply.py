@@ -21,6 +21,7 @@ from app.services import paste_entry
 from app.services.free_movement import free_movement
 from app.services.link_policy import OfficialDomains
 from app.services.paste_extract import official_host_for
+from app.orchestration.postprocess import refresh_visa_dates
 from app.services.visa_checklist import W_FUNDS, apply_budget
 from app.tools.entry_research import ResearchedEntry, pair_key
 
@@ -122,6 +123,7 @@ def _apply(
         except Exception as exc:  # noqa: BLE001 - informational only, like the first build
             logger.info("visa_budget_info_failed", extra={"event": "visa_budget_info_failed", "reason": type(exc).__name__})
     notice = Warning_(severity=Severity.INFO, code=NOTICE_CODE, message=NOTICE_TEXT)
+    lead_w, timeline = refresh_visa_dates(result.checklist.timeline, req, brief, section, day)
     old = job.visa_warnings or list(inputs.warnings)
     comparison = _comparison(result.visa, section, holders)
 
@@ -130,15 +132,16 @@ def _apply(
     want_notice = comparison != "CONFIRMED_ROW_KEPT" or had_notice
 
     def swap(current: list[Warning_]) -> list[Warning_]:
-        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE)]
+        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE, "VISA_LEAD_TIME")]
         # the rebuilt section has the rule-based explanation, and an answered row is no longer "unavailable"
         drop = {"VISA_EXPLAIN_AI_WRITTEN"} | (set() if any(t.requirement is Requirement.UNKNOWN for t in section.per_traveler) else {"ENTRY_DATA_UNAVAILABLE"})
-        merged = [w for w in [*kept, *warns, *([notice] if want_notice else [])] if w.code not in drop]
+        merged = [w for w in [*kept, *warns, *lead_w, *([notice] if want_notice else [])] if w.code not in drop]
         return sorted(merged, key=lambda w: _SEVERITY_ORDER[w.severity])  # stable: the order the plan uses
 
     job.pasted = pasted
     job.visa_warnings = [*warns]
     result.visa = section
+    result.checklist.timeline = timeline
     result.overview.warnings = swap(result.overview.warnings)
     job.warnings = swap(job.warnings)
     logger.info("visa_paste_applied", extra={"event": "visa_paste_applied", "status": comparison})

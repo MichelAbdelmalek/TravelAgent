@@ -245,3 +245,78 @@ def test_stale_ai_and_unavailable_notices_are_dropped():  # found in the real ru
     for ws in (job.result.overview.warnings, job.warnings):
         codes = [w.code for w in ws]
         assert "VISA_EXPLAIN_AI_WRITTEN" not in codes and "ENTRY_DATA_UNAVAILABLE" not in codes
+
+
+# ---- recompute after paste (2026-12-10): dated visa items and the lead-time warning follow the new answer
+
+
+def _timeline(job):
+    return job.result.checklist.timeline
+
+
+def _visa_items(job):
+    return [i for i in _timeline(job) if i.category.value == "VISA"]
+
+
+def seed_dates(job):
+    """What assemble() did when the plan was first built: the dated items and the lead-time warning of the first answer."""
+    from app.orchestration.postprocess import _merge_timeline, deterministic_timeline
+
+    req, brief = job.visa_context
+    w, items = deterministic_timeline(req, brief, job.result.visa, False, TODAY)
+    job.result.overview.warnings = [*job.result.overview.warnings, *w]
+    job.result.checklist.timeline = _merge_timeline([], items)
+
+
+def soon():
+    import datetime as dt
+
+    return TODAY + dt.timedelta(days=10)
+
+
+def test_paste_no_visa_drops_visa_timeline_and_lead_warning():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    seed_dates(job)
+    assert _visa_items(job) and any(w.code == "VISA_LEAD_TIME" for w in job.result.overview.warnings)
+    apply(job, kb, text=EG_FREE)
+    assert not _visa_items(job)
+    assert not any(w.code == "VISA_LEAD_TIME" for w in job.result.overview.warnings + job.warnings)
+    ins = [i for i in _timeline(job) if i.task.startswith("Buy travel insurance")]
+    assert len(ins) == 1 and "visa appointment" not in ins[0].task
+
+
+def test_paste_agreeing_with_a_draft_row_keeps_dated_visa_items():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    job.result.checklist.timeline = []  # the dates of the first build are gone
+    apply(job, kb, text=EG_VISA)
+    items = _visa_items(job)
+    assert items and all(i.due_date is not None for i in items)
+    assert any(w.code == "VISA_LEAD_TIME" for w in job.result.overview.warnings)
+
+
+def test_paste_answering_an_unknown_row_invents_no_date():
+    kb = kb_without("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    apply(job, kb, text=EG_VISA)
+    assert all(i.due_date is not None for i in _visa_items(job))  # none, or dated by a known processing time
+
+
+def test_second_paste_does_not_duplicate_items_or_warnings():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    seed_dates(job)
+    apply(job, kb, text=EG_VISA)
+    first = [(i.task, i.due_date) for i in _timeline(job)]
+    apply(job, kb, text=EG_VISA)
+    assert [(i.task, i.due_date) for i in _timeline(job)] == first
+    assert [w.code for w in job.result.overview.warnings].count("VISA_LEAD_TIME") == 1
+
+
+def test_confirmed_row_kept_leaves_the_dated_items_unchanged():
+    job, kb = lb_job()
+    seed_dates(job)
+    before = [(i.task, i.due_date) for i in _timeline(job)]
+    apply(job, kb, nat="LB", text="Lebanese citizens do not need a visa to enter France.")
+    assert [(i.task, i.due_date) for i in _timeline(job)] == before
