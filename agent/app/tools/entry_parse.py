@@ -59,7 +59,7 @@ _INJECTION = re.compile(
 
 # Demonyms for common nationalities (country names come from pycountry). Small on purpose.
 _DEMONYMS: dict[str, tuple[str, ...]] = {
-    "EG": ("Egyptian",), "LB": ("Lebanese",), "JO": ("Jordanian",), "SY": ("Syrian",), "IQ": ("Iraqi",), "MA": ("Moroccan",),
+    "CI": ("Ivorian",), "EG": ("Egyptian",), "LB": ("Lebanese",), "JO": ("Jordanian",), "SY": ("Syrian",), "IQ": ("Iraqi",), "MA": ("Moroccan",),
     "DZ": ("Algerian",), "TN": ("Tunisian",), "SA": ("Saudi",), "AE": ("Emirati",), "TR": ("Turkish", "Turk"), "IN": ("Indian",),
     "PK": ("Pakistani",), "BD": ("Bangladeshi",), "LK": ("Sri Lankan",), "NG": ("Nigerian",), "GH": ("Ghanaian",),
     "KE": ("Kenyan",), "ET": ("Ethiopian",), "ZA": ("South African",), "US": ("American",), "GB": ("British",),
@@ -75,6 +75,7 @@ _SPECIAL_NAMES: dict[str, tuple[str, ...]] = {
     "US": ("United States", "USA", "U.S."), "GB": ("United Kingdom", "UK", "U.K."), "KR": ("South Korea", "Republic of Korea"),
     "CZ": ("Czech Republic", "Czechia"), "TR": ("Turkey", "Türkiye", "Turkiye"), "AE": ("United Arab Emirates", "UAE"),
     "RU": ("Russia", "Russian Federation"), "PS": ("Palestine",), "IR": ("Iran",), "SY": ("Syria",), "VN": ("Vietnam", "Viet Nam"),
+    "CI": ("Ivory Coast",),
 }
 
 
@@ -93,6 +94,10 @@ def country_name(iso2: str) -> str | None:
     return str(getattr(c, "common_name", None) or c.name)
 
 
+def _ascii_fold(term: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFKD", term) if not unicodedata.combining(ch))
+
+
 def nationality_terms(iso2: str) -> list[str]:
     """Names and demonyms to look for around a nationality mention (longest first, deduplicated)."""
     iso2 = iso2.upper()
@@ -105,6 +110,7 @@ def nationality_terms(iso2: str) -> list[str]:
                 terms.append(str(v))
     terms.extend(_SPECIAL_NAMES.get(iso2, ()))
     terms.extend(_DEMONYMS.get(iso2, ()))
+    terms.extend(_ascii_fold(t) for t in list(terms))  # pages often write Cote d'Ivoire for Côte d'Ivoire
     seen: set[str] = set()
     out: list[str] = []
     for t in sorted((t.strip() for t in terms if t and len(t.strip()) >= 2), key=len, reverse=True):

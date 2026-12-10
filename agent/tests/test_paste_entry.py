@@ -62,3 +62,14 @@ def test_a_sentence_about_another_nationality_is_not_the_rule():
 def test_a_negated_sentence_is_not_read_as_visa_free():
     r = read_entry("It is not true that Lebanese citizens do not need a visa.", "LB")
     assert r.found is False
+
+
+def test_other_spellings_of_cote_d_ivoire_name_the_nationality():
+    for name in ("Côte d'Ivoire", "Côte d’Ivoire", "Cote d'Ivoire", "Cote d’Ivoire", "Ivory Coast", "Ivorian"):
+        r = read_entry(f"Citizens of {name} need a visa to enter France.", "CI")
+        assert r.found and r.entry_type.value == "VISA_REQUIRED", name
+
+
+def test_a_plain_ascii_name_still_does_not_name_another_country():
+    r = read_entry("Citizens of Cote d'Ivoire need a visa to enter France.", "BR")
+    assert not r.found
