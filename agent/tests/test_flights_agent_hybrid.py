@@ -140,7 +140,7 @@ async def test_request_is_pii_free(env, monkeypatch):
     await FlightAgent(ctx).build_deterministic(req, brief)
     rr, _ = cap[0]
     fields = {f.name for f in dataclasses.fields(rr)}
-    assert fields == {"origin_iata", "dest_iata", "month", "cabin", "return_origin_iata", "round_trip", "target_currency", "alt_dest_iata"}
+    assert fields == {"origin_iata", "dest_iata", "month", "cabin", "return_origin_iata", "round_trip", "target_currency", "alt_dest_iata", "depart_date", "return_date"}
     assert len(rr.origin_iata) == 3 and len(rr.dest_iata) == 3 and len(rr.month) == 7
     blob = repr(rr).lower()
     for t in req.travelers:
@@ -271,3 +271,9 @@ async def test_option_google_link_has_dates(env, monkeypatch):
     out = await FlightAgent(ctx).build_deterministic(req, brief)
     got = out.section_model.options[0].booking_links
     assert got and all("month-only" not in ln.url for ln in got)
+
+
+async def test_scan_request_has_no_alt_airport_and_is_undated(env):
+    ctx, req, brief = env
+    rr = FlightAgent(ctx).scan_request(req, brief)
+    assert rr is not None and rr.alt_dest_iata is None and rr.depart_date is None and rr.return_date is None

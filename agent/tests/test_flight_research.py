@@ -4,6 +4,7 @@ import dataclasses
 import json
 import logging
 import re
+from datetime import date
 from decimal import Decimal
 
 import httpx
@@ -51,7 +52,8 @@ def host_state() -> HostState:
 
 
 def req(**kw) -> fr.ResearchRequest:
-    return fr.ResearchRequest(origin_iata=ORIG, dest_iata=DEST, month=MONTH, **kw)
+    kw.setdefault("month", MONTH)
+    return fr.ResearchRequest(origin_iata=ORIG, dest_iata=DEST, **kw)
 
 
 class World:
@@ -592,3 +594,41 @@ def test_carriers_named_maps_transavia_to_hv_and_keeps_transavia_france_apart():
     assert fr.carriers_named("Transavia flies Cairo to Amsterdam nonstop") == ["HV"]
     assert fr.carriers_named("Transavia France operates Paris to Cairo") == ["TO"]
     assert fr._carrier_for_host("www.transavia.com") in {"HV", "TO"}
+
+
+# ---- Task 1 (flexible dates scan): dated research seam ---------------------------------------------
+@respx.mock
+async def test_dated_request_puts_date_in_first_query(web, cfg):
+    w = World()
+    w.install()
+    await fr.research_flights(req(depart_date=date(2027, 3, 14), return_date=date(2027, 3, 21)), web=web, settings=cfg, host_state=host_state())
+    assert "14 March 2027" in w.queries[0]
+
+
+@respx.mock
+async def test_dated_request_has_own_cache_key(web, cfg):
+    w = World()
+    w.install()
+    cache = ResultCache({})
+
+    async def run(**kw):
+        out = await fr.research_flights(req(**kw), web=web, settings=cfg, host_state=host_state(), cache=cache)
+        return out.cached
+
+    assert await run() is False
+    assert await run(depart_date=date(2027, 3, 14)) is False  # not served from the undated entry
+    assert await run(depart_date=date(2027, 3, 15)) is False  # nor from another date
+    assert await run(depart_date=date(2027, 3, 14)) is True  # same dated request hits
+    assert await run() is True  # undated entry is intact
+
+
+@respx.mock
+async def test_undated_request_queries_unchanged(web, cfg):
+    w = World()
+    w.install()
+    await fr.research_flights(req(month="2027-03"), web=web, settings=cfg, host_state=host_state())
+    assert "March 2027" in w.queries[0] and "14 March" not in w.queries[0]
+
+
+def test_date_label():
+    assert fr.date_label(date(2027, 3, 14)) == "14 March 2027"

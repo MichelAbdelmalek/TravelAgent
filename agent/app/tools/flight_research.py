@@ -129,6 +129,8 @@ class ResearchRequest:
     round_trip: bool = True
     target_currency: str = "USD"
     alt_dest_iata: str | None = None  # A16.2.6: one further airport of the first stay city, compared from the same budget
+    depart_date: dt.date | None = None  # date scan: a dated request; `month` stays the depart month
+    return_date: dt.date | None = None
 
 
 class FlightResearchResult(BaseModel):
@@ -180,6 +182,10 @@ def clean_query(q: str) -> str:
 def month_label(month: str) -> str:
     y, m = month.split("-")
     return f"{_MONTHS[int(m) - 1]} {y}"
+
+
+def date_label(d: dt.date) -> str:
+    return f"{d.day} {_MONTHS[d.month - 1]} {d.year}"
 
 
 def _name_re(name: str) -> re.Pattern[str]:
@@ -1300,7 +1306,8 @@ async def research_flights(
 
     alt_ap = fd.get_airport(req.alt_dest_iata) if req.alt_dest_iata and req.alt_dest_iata.upper() != req.dest_iata.upper() else None
     key = flight_research_key(
-        req.origin_iata, req.dest_iata + (f"+{alt_ap.iata}" if alt_ap else ""), req.return_origin_iata, req.month, req.cabin,
+        req.origin_iata, req.dest_iata + (f"+{alt_ap.iata}" if alt_ap else ""), req.return_origin_iata,
+        req.month if req.depart_date is None else f"{req.month}:{req.depart_date}:{req.return_date}", req.cabin,
         version="fs-3",
     )
     if cache is not None and settings.flight_research_cache_ttl > 0:
@@ -1327,7 +1334,7 @@ async def research_flights(
         ra = fd.get_airport(req.return_origin_iata)
         if ra is not None:
             run.r_city, run.r_name = ra.city, fd.airport_short_name(req.return_origin_iata)
-    ml = month_label(req.month)
+    ml = date_label(req.depart_date) if req.depart_date else month_label(req.month)
     ocode, dcode = req.origin_iata.upper(), req.dest_iata.upper()
 
     async def search_and_fetch(query: str, site: str | None = None) -> list[dict] | None:

@@ -8,6 +8,7 @@ Two paths:
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from decimal import Decimal
 from typing import Any
@@ -139,6 +140,11 @@ class FlightAgent(BaseSpecialist):
             round_trip=True,
             target_currency=req.budget.currency,
         )
+
+    def scan_request(self, req: PlanRequest, brief: TripBrief) -> ResearchRequest | None:
+        """Date scan: the plan's own research request (no alternative airport), to be re-dated by the caller."""
+        rr = self._research_request(req, _with_airports(brief))
+        return dataclasses.replace(rr, alt_dest_iata=None) if rr is not None else None
 
     def _research_tool(self, req: PlanRequest, brief: TripBrief) -> ToolSpec:
         holder = self._research_holder
