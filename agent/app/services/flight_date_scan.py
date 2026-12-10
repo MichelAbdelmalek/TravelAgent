@@ -195,13 +195,14 @@ async def scan_dates(
         rr = dataclasses.replace(base, month=start.strftime("%Y-%m"), depart_date=start, return_date=end,
                                  alt_dest_iata=None)
         cfg = settings.model_copy(update={
-            "flight_research_max_searches": settings.flight_scan_searches_per_date,
+            "flight_research_max_searches": min(settings.flight_scan_searches_per_date, settings.flight_research_max_searches),
             "flight_research_deadline_s": min(settings.flight_research_deadline_s, remaining),
         })
         checked += 1
         try:
             res = await research_flights(rr, web=web, settings=cfg, cache=cache, fx=fx, clock=clock)
-            searches += res.research.searches_run
+            if not res.cached:
+                searches += res.research.searches_run
             p = price_for_date(res, start, length, base.target_currency)
         except Exception:  # noqa: BLE001 - one failed date is simply unpriced
             p = None

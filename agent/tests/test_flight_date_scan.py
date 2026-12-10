@@ -290,6 +290,23 @@ def test_settings_scan_bounds():
     with pytest.raises(ValidationError):
         Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=5)
     with pytest.raises(ValidationError):
-        Settings(agent_hmac_secret="x" * 40, flight_scan_searches_per_date=9, flight_research_max_searches=8)
+        Settings(agent_hmac_secret="x" * 40, flight_scan_enabled=True, flight_scan_searches_per_date=9,
+                 flight_research_max_searches=8)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_searches_per_date=0)
     with pytest.raises(ValidationError):
         Settings(agent_hmac_secret="x" * 40, flight_scan_good_price_pct=101)
+
+
+def test_small_research_cap_constructs_with_scan_off():
+    Settings(agent_hmac_secret="x" * 40, flight_research_max_searches=2)
+    Settings(agent_hmac_secret="x" * 40, flight_research_max_searches=0)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_enabled=True, flight_research_max_searches=2)
+
+
+async def test_scan_clamps_searches_to_research_cap():
+    web = FixtureWeb()
+    cfg = scan_cfg(flight_research_max_searches=2)  # per date 3 > cap 2, flag turned on after construction
+    await scan_dates(base_rr(), window(), web=web, settings=cfg, fx=None, cache=None)
+    assert all(n <= 2 for n in web.searches_per_date())
