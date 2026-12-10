@@ -197,7 +197,10 @@ def refresh_visa_dates(
     pass_w = passport_warnings(req, brief)
     lead_w, det = deterministic_timeline(req, brief, visa, bool(pass_w), today)
     kept = [i for i in timeline if i.category != TimelineCategory.VISA and not i.task.startswith(_DATED_TASK_PREFIXES)]
-    return lead_w, _merge_timeline(kept, det)
+    # a rebuilt item is dropped only when the same task is already there on the same day (not when another item shares its day)
+    have = {(i.task, i.due_date) for i in kept}
+    merged = kept + [i for i in det if (i.task, i.due_date) not in have]
+    return lead_w, sorted(merged, key=lambda i: (i.due_date is None, i.due_date or date.max))[:40]
 
 
 _RULE_BASED_CODES = ("ITINERARY_RULE_BASED", "DINING_RULE_BASED", "HOTELS_RULE_BASED", "OVERVIEW_RULE_BASED")

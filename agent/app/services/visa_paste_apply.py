@@ -19,7 +19,7 @@ from app.models.sections import BudgetStatus, Requirement, VisaSection
 from app.orchestration import hybrid
 from app.orchestration.postprocess import refresh_visa_dates
 from app.services import paste_entry
-from app.services.budget import without_visa_fee
+from app.services.budget import intercity_warning, without_visa_fee
 from app.services.free_movement import free_movement
 from app.services.link_policy import OfficialDomains
 from app.services.paste_extract import official_host_for
@@ -29,11 +29,13 @@ from app.tools.entry_research import ResearchedEntry, pair_key
 logger = logging.getLogger(__name__)
 
 MAX_PASTES = 6
+_INTERCITY_CODES = ("BUDGET_INTERCITY_MAY_NOT_FIT", "BUDGET_INTERCITY_MISSING")
 _SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2, Severity.INFO: 3}
 NOTICE_CODE = "VISA_PASTE_APPLIED"
 NOTICE_TEXT = (
     "A page you pasted changed the entry answer for this plan only. The overview above was written before your paste and "
-    "may not reflect it. The visa checklist dates, the visa warnings and the visa fee in the budget were updated."
+    "may not reflect it. The visa checklist dates and visa warnings were recomputed. The visa fee line in the budget is "
+    "removed only when nobody needs a visa fee any more; otherwise it keeps its earlier figure."
 )
 NEEDS_TEXT = {
     paste_entry.PasteMissing.NATIONALITY_NOT_NAMED: "The pasted text does not name this nationality. Paste the part of the page that does.",
@@ -122,7 +124,7 @@ def _apply(
     original = job.budget_original or result.budget
     budget = original
     if budget is not None:
-        budget = without_visa_fee(budget, section)  # nobody needs a fee any more: the line and its share of the totals go
+        budget = without_visa_fee(budget, section, req=req, brief=brief)  # nobody needs a fee any more: the line and its share of the totals go
     if budget is not None:
         try:
             section, bw = apply_budget(section, budget)
@@ -131,20 +133,28 @@ def _apply(
             logger.info("visa_budget_info_failed", extra={"event": "visa_budget_info_failed", "reason": type(exc).__name__})
     still_over = budget is None or budget.status is BudgetStatus.OVER
     notice = Warning_(severity=Severity.INFO, code=NOTICE_CODE, message=NOTICE_TEXT)
-    lead_w, timeline = refresh_visa_dates(result.checklist.timeline if result.checklist else [], req, brief, section, day)
     old = job.visa_warnings or list(inputs.warnings)
     comparison = _comparison(result.visa, section, holders)
+    current_timeline = result.checklist.timeline if result.checklist else []
+    refresh = comparison != "CONFIRMED_ROW_KEPT"  # the confirmed answer stands: its dates and lead-time warning stay as they were
+    lead_w, timeline = refresh_visa_dates(current_timeline, req, brief, section, day) if refresh else ([], current_timeline)
+    budget_changed = budget is not result.budget  # also true when a later paste restores the original
+    ic_w = intercity_warning(brief, budget) if budget_changed and budget is not None else None
 
     # nothing changed when a confirmed row won: keep an earlier notice, add none
     had_notice = any(w.code == NOTICE_CODE for w in result.overview.warnings)
     want_notice = comparison != "CONFIRMED_ROW_KEPT" or had_notice
 
-    def swap(current: list[Warning_], *, over_budget_notice: bool = False) -> list[Warning_]:
-        kept = [w for w in current if w not in old and w.code not in (W_FUNDS, NOTICE_CODE, "VISA_LEAD_TIME") and not (w.code == "BUDGET_OVER" and not still_over)]
+    gone = (W_FUNDS, NOTICE_CODE, *(("VISA_LEAD_TIME",) if refresh else ()), *(_INTERCITY_CODES if budget_changed else ()))
+
+    def swap(current: list[Warning_], *, overview: bool = False) -> list[Warning_]:
+        kept = [w for w in current if w not in old and w.code not in gone and not (w.code == "BUDGET_OVER" and not still_over)]
         # the rebuilt section has the rule-based explanation, and an answered row is no longer "unavailable"
         drop = {"VISA_EXPLAIN_AI_WRITTEN"} | (set() if any(t.requirement is Requirement.UNKNOWN for t in section.per_traveler) else {"ENTRY_DATA_UNAVAILABLE"})
         merged = [w for w in [*kept, *warns, *lead_w, *([notice] if want_notice else [])] if w.code not in drop]
-        if over_budget_notice and budget is not None and budget.status is BudgetStatus.OVER and not any(w.code == "BUDGET_OVER" for w in merged):
+        if overview and ic_w is not None:
+            merged.append(ic_w)
+        if overview and budget is not None and budget.status is BudgetStatus.OVER and not any(w.code == "BUDGET_OVER" for w in merged):
             # a later paste put the fee line back and the plan is over budget again
             merged.append(Warning_(severity=Severity.MEDIUM, code="BUDGET_OVER", message="The estimated in-scope cost exceeds the budget."))
         return sorted(merged, key=lambda w: _SEVERITY_ORDER[w.severity])  # stable: the order the plan uses
@@ -156,7 +166,7 @@ def _apply(
     job.budget_original = original
     if result.checklist is not None:
         result.checklist.timeline = timeline
-    result.overview.warnings = swap(result.overview.warnings, over_budget_notice=True)
+    result.overview.warnings = swap(result.overview.warnings, overview=True)
     job.warnings = swap(job.warnings)
     logger.info("visa_paste_applied", extra={"event": "visa_paste_applied", "status": comparison})
     return PasteEntryResult(

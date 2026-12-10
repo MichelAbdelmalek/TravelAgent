@@ -402,3 +402,89 @@ def test_the_original_budget_is_kept_in_memory_only_and_dropped_with_the_job():
     assert job.budget_original is not None and any(ln.category.value == "VISA_FEES" for ln in job.budget_original.lines)
     store.set_failed(job, "X", "failed")
     assert job.budget_original is None
+
+
+# ---- review minors (2026-12-10)
+
+
+def test_confirmed_row_kept_leaves_the_timeline_alone_even_on_another_day_with_an_ai_visa_item():
+    import datetime as dt
+
+    from app.config import get_settings
+
+    job, kb = lb_job()
+    seed_dates(job)
+    ai = _timeline(job)[0].model_copy(update={"task": "Visa: AI-written step", "due_date": dt.date(2027, 1, 5)})
+    job.result.checklist.timeline = [*_timeline(job), ai]
+    before = [(i.task, i.due_date, i.category) for i in _timeline(job)]
+    lead = [w for w in job.result.overview.warnings if w.code == "VISA_LEAD_TIME"]
+    res = apply_entry_paste(job, "LB", URL, "Lebanese citizens do not need a visa to enter France.", official=OFFICIAL,
+                            settings=get_settings(), today=TODAY + dt.timedelta(days=40), kb=kb, index=None)
+    assert res.comparison == "CONFIRMED_ROW_KEPT"
+    assert [(i.task, i.due_date, i.category) for i in _timeline(job)] == before
+    assert [w for w in job.result.overview.warnings if w.code == "VISA_LEAD_TIME"] == lead
+
+
+def test_the_insurance_item_survives_an_ai_booking_item_on_the_same_day():
+    from app.orchestration.postprocess import refresh_visa_dates
+
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon()), kb)
+    req, brief = job.visa_context
+    _w, first = refresh_visa_dates([], req, brief, job.result.visa, TODAY)
+    ins = next(i for i in first if i.task.startswith("Buy travel insurance"))
+    ai = ins.model_copy(update={"task": "Book the flights"})
+    _w, merged = refresh_visa_dates([ai], req, brief, job.result.visa, TODAY)
+    assert {"Book the flights", ins.task} <= {i.task for i in merged}
+
+
+def test_two_travellers_one_paste_updates_both_rows_and_the_dates_for_both():
+    kb = draft_real_kb("req.eg.schengen")
+    job = make_job(eg_req(start=soon(), ages=(30, 31)), kb)
+    seed_dates(job)
+    assert apply(job, kb, text=EG_FREE).status == "APPLIED"
+    assert row(job, "t1").requirement.value == "VISA_FREE" and row(job, "t2").requirement.value == "VISA_FREE"
+    assert not _visa_items(job)
+    apply(job, kb, text=EG_VISA)
+    items = _visa_items(job)
+    assert items and set(items[0].traveler_refs) == {"t1", "t2"}
+
+
+def test_the_notice_does_not_claim_a_fee_update_it_cannot_make():
+    from app.services.visa_paste_apply import NOTICE_TEXT
+
+    assert "fee in the budget were updated" not in NOTICE_TEXT and "only when" in NOTICE_TEXT
+
+
+def test_the_intercity_warning_follows_the_reduced_budget(monkeypatch):
+    from app.models.common import Severity, Warning_
+    from app.services import visa_paste_apply as vpa
+
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)
+    old = Warning_(severity=Severity.MEDIUM, code="BUDGET_INTERCITY_MAY_NOT_FIT", message="old margin")
+    job.result.overview.warnings = [*job.result.overview.warnings, old]
+    new = Warning_(severity=Severity.LOW, code="BUDGET_INTERCITY_MISSING", message="new")
+    monkeypatch.setattr(vpa, "intercity_warning", lambda brief, section: new)
+    apply(job, kb, text=EG_FREE)
+    got = [w.message for w in job.result.overview.warnings if w.code.startswith("BUDGET_INTERCITY")]
+    assert got == ["new"]
+
+
+def test_a_later_paste_that_restores_the_budget_also_restores_its_intercity_warning(monkeypatch):
+    from app.models.common import Severity, Warning_
+    from app.services import visa_paste_apply as vpa
+
+    seen = []
+
+    def fake(brief, section):
+        seen.append(section.status)
+        return Warning_(severity=Severity.LOW, code="BUDGET_INTERCITY_MISSING", message=f"status {section.status.value}")
+
+    monkeypatch.setattr(vpa, "intercity_warning", fake)
+    kb = draft_real_kb("req.eg.schengen")
+    job = over_budget_job(kb)
+    apply(job, kb, text=EG_FREE)
+    apply(job, kb, text=EG_VISA)
+    got = [w.message for w in job.result.overview.warnings if w.code.startswith("BUDGET_INTERCITY")]
+    assert got == ["status OVER"]

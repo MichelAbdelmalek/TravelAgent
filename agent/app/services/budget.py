@@ -120,12 +120,33 @@ def status_for(total_scope: Decimal, budget_total: Decimal, not_estimated: list[
     return BudgetStatus.UNDER if ratio < Decimal("0.9") else BudgetStatus.WITHIN if ratio <= 1 else BudgetStatus.OVER
 
 
-def without_visa_fee(section: BudgetSection, visa: VisaSection) -> BudgetSection:
-    """After a pasted entry rule: when nobody needs a visa fee any more, the "Visa fees" line leaves the budget and the totals,
+def _fee_may_cover_an_unknown_traveller(visa: VisaSection) -> bool:
+    """A traveller whose answer is still UNKNOWN may yet need a fee: keep the line while a fee row covers them."""
+    unknown = [t.traveler_ref for t in visa.per_traveler if t.requirement is Requirement.UNKNOWN]
+    return any(
+        "ALL" in f.applies_to or not f.applies_to or any(r in f.applies_to for r in unknown)
+        for f in visa.fees if f.fee and unknown
+    )
+
+
+def _usd_per_unit_from(section: BudgetSection) -> Decimal | None:
+    """USD per unit of the budget currency from the rates the calculator already recorded (None when it recorded none)."""
+    if section.currency == "USD":
+        return Decimal(1)
+    for f in section.fx_rates_used:
+        if f.from_ == "USD" and f.to == section.currency and f.rate:
+            return Decimal(1) / Decimal(str(f.rate))
+    return None
+
+
+def without_visa_fee(
+    section: BudgetSection, visa: VisaSection, *, req: PlanRequest | None = None, brief: TripBrief | None = None
+) -> BudgetSection:
+    """After a pasted entry rule: when nobody needs a visa fee any more (and no unknown traveller may still need one), the "Visa fees" line leaves the budget and the totals,
     difference, status and share are recomputed. Same object back when nothing applies. Offline, no new figure is made up.
     The lean plan and the fit explanation quote the old totals, so they are cleared; the savings tips go only when the
     plan is no longer over budget."""
-    if any(t.requirement in VISA_FEE_REQ for t in visa.per_traveler):
+    if any(t.requirement in VISA_FEE_REQ for t in visa.per_traveler) or _fee_may_cover_an_unknown_traveller(visa):
         return section
     kept = [ln for ln in section.lines if ln.category is not BudgetItem.VISA_FEES]
     if len(kept) == len(section.lines):
@@ -141,11 +162,19 @@ def without_visa_fee(section: BudgetSection, visa: VisaSection) -> BudgetSection
         "total_in_scope": Money(amount=q2(total_scope), currency=cur),
         "difference": Money(amount=q2(budget_total - total_scope), currency=cur), "status": status,
         "share_of_budget_pct": lean_plan.pct(total_scope, budget_total) if budget_total > 0 and len(converted) == len(kept) else None,
-        "fit_explanation": None, "lean_plan": None,
+        "fit_explanation": None, "lean_plan": None, "minimum_estimate": None, "minimum_note": None, "intercity_at_risk": False,
     }
     if status is not BudgetStatus.OVER:
         update["savings_tips"] = []
-    return section.model_copy(update=update)
+    out = section.model_copy(update=update)
+    if (
+        req is not None and brief is not None and out.cost_tier is not None
+        and status in (BudgetStatus.WITHIN, BudgetStatus.UNDER) and BudgetItem.LOCAL_TRANSPORT in out.user_budget.covers
+    ):  # the margin changed: ask the same question the calculator asks (USD per unit from the rates it used, else the 90% rule)
+        usd_unit = _usd_per_unit_from(out)
+        riders = sum(1 for t in req.travelers if t.age_group != AgeGroup.INFANT)
+        out.intercity_at_risk = BudgetCalculator._intercity_at_risk(out, brief, cl.Tier[out.cost_tier.name], riders, usd_unit)
+    return out
 
 
 def savings_tips_for(
@@ -275,6 +304,15 @@ def intercity_missing_warning(brief: TripBrief, tier: cl.Tier) -> Warning_ | Non
     return None
 
 
+def intercity_warning(brief: TripBrief, section: BudgetSection) -> Warning_ | None:
+    """The one between-cities budget warning a computed budget implies (may-not-fit, else missing, else none)."""
+    if section.cost_tier is None:
+        return None
+    tier_ = cl.Tier[section.cost_tier.name]
+    w = intercity_may_not_fit_warning(brief, section, tier_) if section.intercity_at_risk else None
+    return w or intercity_missing_warning(brief, tier_)
+
+
 def budget_warnings(section: BudgetSection) -> list[Warning_]:
     """Warnings implied by a computed budget (currently only BUDGET_INCOMPLETE)."""
     return [incomplete_warning(section.not_estimated)] if section.not_estimated else []
@@ -290,10 +328,8 @@ class BudgetCalculator:
         section = await self.compute(*args, **kwargs)
         warnings = budget_warnings(section)
         brief = args[1] if len(args) > 1 else kwargs.get("brief")
-        if brief is not None and section.cost_tier is not None:
-            tier_ = cl.Tier[section.cost_tier.name]
-            w = intercity_may_not_fit_warning(brief, section, tier_) if section.intercity_at_risk else None
-            w = w or intercity_missing_warning(brief, tier_)
+        if brief is not None:
+            w = intercity_warning(brief, section)
             if w is not None:
                 warnings.append(w)
         return section, warnings
