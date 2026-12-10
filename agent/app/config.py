@@ -158,6 +158,12 @@ class Settings(BaseSettings):
     flight_research_fetch_timeout_s: float = Field(default=15.0, ge=1.0, le=60.0)
     flight_research_breaker_ttl_s: int = Field(default=3600, ge=60)  # host pause after 403/429/503/challenge
     flight_research_robots_ttl_s: int = Field(default=86400, ge=60)
+    # Flexible-dates flight scan (Phase 1). Off by default; bounds are enforced in `_flight_scan_bounds`.
+    flight_scan_enabled: bool = False
+    flight_scan_max_dates: int = 5
+    flight_scan_searches_per_date: int = 3
+    flight_scan_deadline_s: float = 90
+    flight_scan_good_price_pct: float = 15
 
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
@@ -327,6 +333,18 @@ class Settings(BaseSettings):
             raise ValueError("HITL_ENABLED needs a hybrid or deterministic pipeline")
         if self.hitl_answer_timeout_s + self.job_timeout_seconds + 300 > self.job_ttl_seconds:
             raise ValueError("HITL_ANSWER_TIMEOUT_S + JOB_TIMEOUT_SECONDS + 300 must not exceed JOB_TTL_SECONDS")
+        return self
+
+    @model_validator(mode="after")
+    def _flight_scan_bounds(self) -> Settings:
+        if not 2 <= self.flight_scan_max_dates <= 7:
+            raise ValueError("FLIGHT_SCAN_MAX_DATES must be between 2 and 7")
+        if not 1 <= self.flight_scan_searches_per_date <= self.flight_research_max_searches:
+            raise ValueError("FLIGHT_SCAN_SEARCHES_PER_DATE must be between 1 and FLIGHT_RESEARCH_MAX_SEARCHES")
+        if not 10 <= self.flight_scan_deadline_s <= 300 or self.flight_scan_deadline_s >= self.job_timeout_seconds:
+            raise ValueError("FLIGHT_SCAN_DEADLINE_S must be between 10 and 300 and below JOB_TIMEOUT_SECONDS")
+        if not 0 <= self.flight_scan_good_price_pct <= 100:
+            raise ValueError("FLIGHT_SCAN_GOOD_PRICE_PCT must be between 0 and 100")
         return self
 
     @model_validator(mode="after")

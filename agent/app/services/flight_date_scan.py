@@ -6,23 +6,34 @@ another currency without a conversion are left out, never compared raw.
 
 from __future__ import annotations
 
+import dataclasses
+import logging
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
+from app.config import Settings
 from app.models.common import DatesMode, Money
 from app.models.request import PlanRequest
 from app.models.sections import DateEvidence, ObservedTripKind, PriceObservation, PriceScope
 from app.orchestration.gaps import slack_days
-from app.tools.flight_research import FlightResearchResult, carriers_named
+from app.services.cache import ResultCache
+from app.tools.flight_research import FlightResearchResult, ResearchRequest, carriers_named, research_flights
+from app.tools.web import WebToolkit
+
+logger = logging.getLogger(__name__)
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MON_DAY = re.compile(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2})\b")
 _DAY_MON = re.compile(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\b")
 _MIN_GAP_DAYS = 3
 _MAX_OPTIONS = 4
+_MIN_REMAINING_S = 5.0
 
 
 def candidate_starts(req: PlanRequest, max_dates: int) -> list[date]:
@@ -151,3 +162,56 @@ def pick_options(prices: list[DatePrice], *, max_stops: int | None, good_pct: fl
         if all(abs((p.start - c.price.start).days) >= _MIN_GAP_DAYS for c in chosen):
             chosen.append(DateOption(p, (OptionTag.OTHER_DATES,)))
     return chosen
+
+
+@dataclass(frozen=True)
+class ScanOutcome:
+    checked: int
+    priced: tuple[DatePrice, ...]
+    options: tuple[DateOption, ...]
+
+
+async def scan_dates(
+    base: ResearchRequest,
+    req: PlanRequest,
+    *,
+    web: WebToolkit,
+    settings: Settings,
+    fx: Any,
+    cache: ResultCache | None,
+    clock: Callable[[], float] = time.monotonic,
+) -> ScanOutcome:
+    """Research each candidate start date one after another within a total deadline. Never raises for one date."""
+    starts = candidate_starts(req, settings.flight_scan_max_dates)
+    length = req.dates.length_days or 0
+    began = clock()
+    priced: list[DatePrice] = []
+    checked = searches = 0
+    for start in starts:
+        remaining = settings.flight_scan_deadline_s - (clock() - began)
+        if remaining < _MIN_REMAINING_S:
+            break
+        end = start + timedelta(days=length)
+        rr = dataclasses.replace(base, month=start.strftime("%Y-%m"), depart_date=start, return_date=end,
+                                 alt_dest_iata=None)
+        cfg = settings.model_copy(update={
+            "flight_research_max_searches": settings.flight_scan_searches_per_date,
+            "flight_research_deadline_s": min(settings.flight_research_deadline_s, remaining),
+        })
+        checked += 1
+        try:
+            res = await research_flights(rr, web=web, settings=cfg, cache=cache, fx=fx, clock=clock)
+            searches += res.research.searches_run
+            p = price_for_date(res, start, length, base.target_currency)
+        except Exception:  # noqa: BLE001 - one failed date is simply unpriced
+            p = None
+        if p is not None:
+            priced.append(p)
+    options = pick_options(priced, max_stops=req.preferences.flights.max_stops,
+                           good_pct=settings.flight_scan_good_price_pct)
+    status = "NONE" if not priced else ("PARTIAL" if checked < len(starts) else "PRICED")
+    logger.info("flight_scan", extra={
+        "event": "flight_scan", "status": status, "items_kept": len(priced), "items_dropped": checked - len(priced),
+        "seconds": round(clock() - began, 1), "web_searches": searches,
+    })
+    return ScanOutcome(checked, tuple(priced), tuple(options))

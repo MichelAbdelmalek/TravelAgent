@@ -149,3 +149,147 @@ def test_pick_two_ends_only():
 def test_pick_single_and_empty():
     assert len(pick_options([dp(7, 300, 0)], max_stops=1, good_pct=15)) == 1
     assert pick_options([], max_stops=1, good_pct=15) == []
+
+
+# ----------------------------------------------------------------------------- runner (Task 3)
+
+import json  # noqa: E402
+import logging  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from app.config import Settings  # noqa: E402
+from app.services.flight_date_scan import scan_dates  # noqa: E402
+from app.tools.flight_research import ResearchRequest, date_label  # noqa: E402
+
+FIXTURES = Path(__file__).parent / "fixtures" / "flight_scan"
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+    @property
+    def elapsed(self) -> float:
+        return self.t
+
+
+class FixtureWeb:
+    """Serves the recorded search result whose date label appears in the query; no network."""
+
+    def __init__(self, *, dated: bool = True, cost_s: float = 0.0, clock: FakeClock | None = None,
+                 raises: bool = False) -> None:
+        self.by_label: dict[str, list[dict]] = {}
+        if dated:
+            for f in sorted(FIXTURES.glob("LHR-CDG-*.json")):
+                y, m, d = f.stem.removeprefix("LHR-CDG-").split("-")
+                self.by_label[date_label(date(int(y), int(m), int(d)))] = json.loads(f.read_text())["results"]
+        self.undated = not dated
+        self.cost_s, self.clock, self.raises = cost_s, clock, raises
+        self.queries: list[str] = []
+
+    async def search_results(self, query: str, *, site=None, max_results=10):
+        self.queries.append(query)
+        if self.raises:
+            raise RuntimeError("boom")
+        labelled = any(lbl in query for lbl in self._all_labels())
+        if labelled and self.clock is not None:
+            self.clock.t += self.cost_s
+        if self.undated and labelled:
+            return [{"title": "London to Paris", "url": "https://ota.example.org/u",
+                     "snippet": "London to Paris round trip from $199 in March"}]
+        for lbl, res in self.by_label.items():
+            if lbl in query:
+                return res
+        return []
+
+    async def fetch_raw(self, *a, **k):
+        return None
+
+    @staticmethod
+    def _all_labels() -> list[str]:
+        return [date_label(date(2027, 3, d)) for d in (1, 7, 13, 18, 24)]
+
+    def searches_per_date(self) -> list[int]:
+        counts: list[int] = []
+        for q in self.queries:
+            if any(lbl in q for lbl in self._all_labels()):
+                counts.append(0)
+            if counts:
+                counts[-1] += 1
+        return counts
+
+
+def base_rr() -> ResearchRequest:
+    return ResearchRequest(origin_iata="LHR", dest_iata="CDG", month="2027-03", target_currency="USD",
+                           alt_dest_iata="AMS")
+
+
+def scan_cfg(settings: Settings | None = None, **kw) -> Settings:
+    s = settings or Settings(agent_hmac_secret="x" * 40, flight_research_host_spacing_s=1.0)
+    return s.model_copy(update={"flight_scan_enabled": True, **kw})
+
+
+def window():
+    return flex(date(2027, 3, 1), date(2027, 3, 30), 7)
+
+
+async def test_scan_prices_each_candidate_once():
+    web = FixtureWeb()
+    out = await scan_dates(base_rr(), window(), web=web, settings=scan_cfg(), fx=None, cache=None)
+    assert out.checked == 5 and len(out.priced) == 3 and 2 <= len(out.options) <= 4
+    assert out.options[0].price.start == date(2027, 3, 13)
+    assert all(n <= 3 for n in web.searches_per_date()) and len(web.searches_per_date()) == 5
+
+
+async def test_scan_no_price_anywhere():
+    out = await scan_dates(base_rr(), window(), web=FixtureWeb(dated=False), settings=scan_cfg(), fx=None, cache=None)
+    assert out.priced == () and out.options == () and out.checked == 5
+
+
+async def test_scan_deadline_returns_partial():
+    clock = FakeClock()
+    web = FixtureWeb(cost_s=4.0, clock=clock)
+    out = await scan_dates(base_rr(), window(), web=web, settings=scan_cfg(flight_scan_deadline_s=10), fx=None,
+                           cache=None, clock=clock)
+    assert out.checked < 5 and clock.elapsed <= 10.5
+
+
+async def test_scan_research_error_counts_as_unpriced():
+    out = await scan_dates(base_rr(), window(), web=FixtureWeb(raises=True), settings=scan_cfg(), fx=None, cache=None)
+    assert out.priced == () and out.checked == 5
+
+
+async def test_scan_not_flexible_checks_nothing():
+    d = load_example("plan-request.json")
+    d["dates"] = {"mode": "EXACT", "start_date": "2027-05-01", "end_date": "2027-05-09"}
+    out = await scan_dates(base_rr(), PlanRequest.model_validate(d), web=FixtureWeb(), settings=scan_cfg(), fx=None,
+                           cache=None)
+    assert out.checked == 0 and out.priced == () and out.options == ()
+
+
+async def test_scan_logs_counts_only(caplog):
+    caplog.set_level(logging.INFO)
+    await scan_dates(base_rr(), window(), web=FixtureWeb(), settings=scan_cfg(), fx=None, cache=None)
+    rec = [r for r in caplog.records if getattr(r, "event", "") == "flight_scan"][0]
+    assert (rec.items_kept, rec.items_dropped) == (3, 2) and rec.status == "PRICED"
+    assert "2027" not in caplog.text and "LHR" not in caplog.text and "London" not in caplog.text
+
+
+def test_settings_scan_bounds():
+    s = Settings(agent_hmac_secret="x" * 40)
+    assert s.flight_scan_enabled is False and s.flight_scan_max_dates == 5 and s.flight_scan_searches_per_date == 3
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_max_dates=1)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_max_dates=8)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=400, job_timeout_seconds=300)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_deadline_s=5)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_searches_per_date=9, flight_research_max_searches=8)
+    with pytest.raises(ValidationError):
+        Settings(agent_hmac_secret="x" * 40, flight_scan_good_price_pct=101)
