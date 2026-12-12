@@ -13,8 +13,11 @@ from app.models.request import PlanRequest
 from app.models.sections import DateEvidence, ObservedTripKind, PriceObservation, PriceScope
 from app.services.flight_date_scan import (
     DatePrice,
+    MonthLow,
     OptionTag,
     candidate_starts,
+    month_hint,
+    month_low,
     pick_options,
     price_for_date,
     stated_departure_day,
@@ -157,6 +160,7 @@ import json  # noqa: E402
 import logging  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+import app.services.flight_date_scan as fds  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.services.flight_date_scan import scan_dates  # noqa: E402
 from app.tools.flight_research import ResearchRequest, date_label  # noqa: E402
@@ -276,6 +280,8 @@ async def test_scan_logs_counts_only(caplog):
     rec = [r for r in caplog.records if getattr(r, "event", "") == "flight_scan"][0]
     assert (rec.items_kept, rec.items_dropped) == (3, 2) and rec.status == "PRICED"
     assert "2027" not in caplog.text and "LHR" not in caplog.text and "London" not in caplog.text
+    assert rec.months_priced == 1
+    assert "2027-03" not in caplog.text and "2027-03" not in str(rec.__dict__)
 
 
 def test_settings_scan_bounds():
@@ -342,3 +348,51 @@ async def test_scan_late_last_call_keeps_earlier_priced_dates(monkeypatch):
                            fx=None, cache=None, clock=clock)
     assert len(calls) == 5 and out.checked == 5
     assert len(out.priced) == 4 and out.options
+
+
+def test_month_low_reads_month_level_dated_text_without_a_day():
+    r = result(obs(460, "USD", dates=None), obs(520, "USD", dates=None))
+    assert month_low(r, "USD") == Money(amount=Decimal(460), currency="USD")
+
+
+def test_month_low_skips_uncounted():
+    r = result(obs(100, "USD", kind=ObservedTripKind.ONE_WAY), obs(110, "USD", scope=PriceScope.TOTAL_ALL_TRAVELERS),
+               obs(120, "USD", outlier=True), obs(130, "USD", dated=False), obs(140, "EUR"))
+    assert month_low(r, "USD") is None
+    assert month_low(result(obs(140, "EUR", converted=Money(amount=Decimal(150), currency="USD"))), "USD").amount == 150
+
+
+def low(m, a):
+    return MonthLow(m, Money(amount=Decimal(a), currency="USD"))
+
+
+def test_month_hint_needs_two_months_and_15_pct():
+    assert month_hint([low("2027-03", 460)], good_pct=15) is None
+    assert month_hint([], good_pct=15) is None
+    assert month_hint([low("2027-03", 460), low("2027-04", 520)], good_pct=15) is None  # 13 %
+    c, o = month_hint([low("2027-03", 460), low("2027-04", 529)], good_pct=15)  # exactly 15 %
+    assert (c.month, o.month) == ("2027-03", "2027-04")
+    assert month_hint([low("2027-03", 460), low("2027-04", 460)], good_pct=0) is None  # equal never hints
+
+
+def test_month_hint_compares_cheapest_with_second_cheapest():
+    c, o = month_hint([low("2027-03", 600), low("2027-04", 400), low("2027-05", 480)], good_pct=15)
+    assert (c.month, o.month) == ("2027-04", "2027-05")
+
+
+async def test_scan_collects_month_lows_before_day_filter_across_year(monkeypatch):
+    prices = {"2027-12": 700, "2028-01": 500}
+
+    async def fake(rr, **kw):
+        return result(obs(prices[rr.month], "USD", dates=None))
+
+    monkeypatch.setattr(fds, "research_flights", fake)
+    out = await scan_dates(base_rr(), flex(date(2027, 12, 20), date(2028, 1, 20), 7), web=None,
+                           settings=scan_cfg(), fx=None, cache=None)
+    assert out.priced == () and out.options == ()
+    assert [(m.month, m.price.amount) for m in out.month_lows] == [("2027-12", 700), ("2028-01", 500)]
+
+
+async def test_scan_one_month_window_has_one_month_low():
+    out = await scan_dates(base_rr(), window(), web=FixtureWeb(), settings=scan_cfg(), fx=None, cache=None)
+    assert [m.month for m in out.month_lows] == ["2027-03"]
