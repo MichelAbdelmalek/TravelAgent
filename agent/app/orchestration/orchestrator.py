@@ -58,9 +58,9 @@ from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
 from app.orchestration.tabs import SECTION_FOR_STEP
 from app.services.budget import BudgetCalculator, budget_warnings
 from app.services.cache import ResultCache, cache_key
-from app.services.flight_date_scan import ScanOutcome, candidate_starts, scan_dates
+from app.services.flight_date_scan import ScanOutcome, candidate_starts, month_hint, scan_dates
 from app.services.fx import FxService
-from app.services.lean_plan import LeanParams
+from app.services.lean_plan import LeanParams, money_text
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import OfficialDomains, iter_links
 from app.services.usage import TokenBudgetExceeded
@@ -68,7 +68,7 @@ from app.services.visa_checklist import W_FUNDS
 from app.services.visa_checklist import apply_budget as apply_visa_budget
 from app.tools.amadeus import AmadeusClient
 from app.tools.entry_parse import LLM_SCHEMA as ENTRY_LLM_SCHEMA
-from app.tools.flight_research import ResearchRequest
+from app.tools.flight_research import ResearchRequest, month_label
 from app.tools.places import PlacesClient
 from app.tools.web import WebToolkit
 
@@ -87,6 +87,12 @@ SCAN_NOTICES = {
     ),
     "FLIGHT_SCAN_DEFAULT_USED": "No answer was given in time, so the plan uses the cheapest dates we found.",
 }
+MONTH_HINT_CODE = "FLIGHT_MONTH_HINT"
+MONTH_HINT_TEXT = (
+    "Flight prices by month (web-seen, unverified, month-level, not a price for a specific date): {cheap_month} "
+    "looked cheaper than {other_month}, from about {cheap} vs {other} per person. The plan dates were not changed "
+    "because of this."
+)
 _SCAN_OUTER_MARGIN_S = 15.0  # the scan keeps its own deadline; this only guards against a hung research call
 
 SPECIALISTS: tuple[type[BaseSpecialist], ...] = (
@@ -274,6 +280,7 @@ class Orchestrator:
         gap = gaps.dates_flight_gap(outcome)
         if gap is not None:
             logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "ASK"})
+            self._month_hint_notice(job, outcome)
             return gap
         if len(outcome.options) == 1:
             opt = outcome.options[0]
@@ -283,9 +290,11 @@ class Orchestrator:
                 code = "FLIGHT_SCAN_ONE_DATE" if len(outcome.priced) == 1 else "FLIGHT_SCAN_ONE_OPTION"
                 logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": code.removeprefix("FLIGHT_SCAN_")})
                 self._scan_notice(job, code)
+                self._month_hint_notice(job, outcome)
             return None
         logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "NO_PRICE"})
         self._scan_notice(job, "FLIGHT_SCAN_NO_PRICE", outcome.checked)
+        self._month_hint_notice(job, outcome)
         return None
 
     def _apply_dates_flight(self, job: Job, req: PlanRequest, gap: gaps.Gap, choice_id: str) -> bool:
@@ -309,6 +318,21 @@ class Orchestrator:
             return
         job.scan_notice = code
         job.warnings.append(Warning_(severity=Severity.INFO, code=code, message=SCAN_NOTICES[code].format(n=n)))
+
+    def _month_hint_notice(self, job: Job, outcome: ScanOutcome) -> None:
+        """One INFO notice per job when one scanned month looked clearly cheaper than another. Not a scan notice
+        (it never touches `job.scan_notice`); text from the server constant, month_label and money_text only."""
+        if any(w.code == MONTH_HINT_CODE for w in job.warnings):
+            return
+        hint = month_hint(outcome.month_lows, good_pct=self.settings.flight_scan_good_price_pct)
+        if hint is None:
+            return
+        cheap, other = hint
+        job.warnings.append(Warning_(severity=Severity.INFO, code=MONTH_HINT_CODE, message=MONTH_HINT_TEXT.format(
+            cheap_month=month_label(cheap.month), other_month=month_label(other.month),
+            cheap=money_text(cheap.price.amount, cheap.price.currency),
+            other=money_text(other.price.amount, other.price.currency))))
+        logger.info("flight_scan_hitl", extra={"event": "flight_scan_hitl", "reason": "MONTH_HINT"})
 
     def _hitl_park(self, job: Job) -> None:
         self.store.set_awaiting(job, job.hitl_gap, self.settings.hitl_answer_timeout_s)
