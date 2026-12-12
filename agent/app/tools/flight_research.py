@@ -445,6 +445,8 @@ def _merge_into(existing: PriceObservation, new: PriceObservation) -> PriceObser
         upd["via_iata"] = new.via_iata
     if not existing.scope_stated and new.scope_stated:
         upd["scope_stated"], upd["scope"] = True, new.scope
+    if new.names_other_month and not existing.names_other_month:
+        upd["names_other_month"] = True
     return existing.model_copy(update=upd) if upd else existing
 
 

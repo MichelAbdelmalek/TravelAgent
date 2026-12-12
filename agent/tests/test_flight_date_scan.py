@@ -396,3 +396,35 @@ async def test_scan_collects_month_lows_before_day_filter_across_year(monkeypatc
 async def test_scan_one_month_window_has_one_month_low():
     out = await scan_dates(base_rr(), window(), web=FixtureWeb(), settings=scan_cfg(), fx=None, cache=None)
     assert [m.month for m in out.month_lows] == ["2027-03"]
+
+
+# ---- one snippet that names several months must not give every month the cheapest price
+from app.tools.flight_extract import extract_from_snippet  # noqa: E402
+
+_MULTI = ("Cheapest month to fly London to New York: April 2027 round trip from $400 per person. "
+          "March 2027 round trip from $520.")
+
+
+def _extracted(text: str, month: str) -> FlightResearchResult:
+    res = extract_from_snippet(text, Source(url="https://example.com/x"), month=month)
+    return FlightResearchResult(observations=list(res.observations))
+
+
+def test_month_low_multi_month_snippet_gives_each_month_its_own_price():
+    assert month_low(_extracted(_MULTI, "2027-03"), "USD") == Money(amount=Decimal(520), currency="USD")
+    assert month_low(_extracted(_MULTI, "2027-04"), "USD") == Money(amount=Decimal(400), currency="USD")
+
+
+def test_month_low_single_month_snippet_still_counts():
+    r = _extracted("Flights London to New York, $460 return in March 2027", "2027-03")
+    assert month_low(r, "USD") == Money(amount=Decimal(460), currency="USD")
+
+
+def test_month_low_ambiguous_nearby_month_is_left_out():
+    r = _extracted("April 2027 from $400 per person.", "2027-03")
+    assert month_low(r, "USD") is None
+
+
+def test_price_for_date_ignores_the_month_flag():
+    o = obs(400, "USD", dates="Mar 12 - Mar 19").model_copy(update={"names_other_month": True})
+    assert price_for_date(result(o), date(2027, 3, 12), 7, "USD").price.amount == 400

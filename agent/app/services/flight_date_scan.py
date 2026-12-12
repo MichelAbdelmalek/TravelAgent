@@ -118,10 +118,11 @@ class MonthLow:
 
 
 def month_low(res: FlightResearchResult, currency: str) -> Money | None:
-    """The lowest counted per-person round-trip amount in `currency`; no stated-day check."""
+    """The lowest counted per-person round-trip amount in `currency`; no stated-day check. A price whose nearby text
+    names another month is left out (one snippet can list several months)."""
     best: Money | None = None
     for o in res.observations:
-        if not _counted(o):
+        if not _counted(o) or o.names_other_month:
             continue
         money = _amount_in(o, currency)
         if money is not None and (best is None or money.amount < best.amount):

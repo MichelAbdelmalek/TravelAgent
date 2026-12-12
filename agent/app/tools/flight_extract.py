@@ -587,13 +587,47 @@ def _with_details(
 ) -> list[PriceObservation]:
     whole = method is ExtractionMethod.SNIPPET_REGEX and len(obs) == 1
     out: list[PriceObservation] = []
-    for o, sp in zip(obs, spans, strict=True):
+    for i, (o, sp) in enumerate(zip(obs, spans, strict=True)):
         d = extract_details(
             text, sp, whole=whole, page=method is not ExtractionMethod.SNIPPET_REGEX, other_spans=spans, month=month,
             carriers_fn=carriers_fn,
         )
-        out.append(apply_details(o, d))
+        o = apply_details(o, d)
+        if month and _names_other_month(text, i, spans, month):
+            o = o.model_copy(update={"names_other_month": True})
+        out.append(o)
     return out
+
+
+_MONTH_WORD_RE = re.compile(
+    r"\b(january|february|march|april|may|june|july|august|september|october|november|december"
+    r"|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b",
+    re.I,
+)
+_MONTH_NEAR = 60
+_MONTH_PREFIXES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _names_other_month(text: str, i: int, spans: list[tuple[int, int]], month: str) -> bool:
+    """True when the month word nearest to price `i` (before it, else after it; within 60 chars and never past a
+    neighbouring price) is not the scanned month "YYYY-MM". One snippet that lists several months with a price each must
+    not give every month the cheapest price (month hint only)."""
+    try:
+        want = int(month[5:7])
+    except ValueError:
+        return False
+    a, b = spans[i]
+    lo = spans[i - 1][1] if i > 0 else 0
+    hi = spans[i + 1][0] if i + 1 < len(spans) else len(text)
+    before = list(_MONTH_WORD_RE.finditer(text[max(lo, a - _MONTH_NEAR):a]))
+    if before:
+        word = before[-1].group(1)
+    else:
+        m = _MONTH_WORD_RE.search(text[b:min(hi, b + _MONTH_NEAR)])
+        if m is None:
+            return False
+        word = m.group(1)
+    return _MONTH_PREFIXES.index(word[:3].lower()) + 1 != want
 
 
 def extract_snippet_regex(
