@@ -46,6 +46,16 @@ class PlanViewSupportTest {
     }
 
     @Test
+    void monthHintGoesToFlightsBesideScanNotice() throws Exception {
+        List<PlanViewSupport.WarningGroup> groups =
+                PlanViewSupport.warningGroups(withWarnings("FLIGHT_SCAN_NO_PRICE", "FLIGHT_MONTH_HINT", "FLIGHT_MONTH_HINT"));
+        assertEquals(1, groups.size());
+        assertEquals("Flights", groups.get(0).title());
+        assertEquals(List.of("FLIGHT_SCAN_NO_PRICE", "FLIGHT_MONTH_HINT"),
+                groups.get(0).warnings().stream().map(PlanResult.Warning::code).toList());
+    }
+
+    @Test
     void moneyAbsAndUncappedPercent() {
         Fmt fmt = new Fmt();
         assertEquals("USD 1,754.14", fmt.moneyAbs(new Money(new BigDecimal("-1754.14"), "USD")));

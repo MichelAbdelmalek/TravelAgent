@@ -704,6 +704,8 @@ class PriceObservation(_Lenient):
     bags: BagsStated | None = Field(default=None, json_schema_extra=SERVER_ONLY)
     scope_stated: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
     travel_dates_text: Annotated[str, BeforeValidator(_truncating(40))] | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # True when the text next to the price names a month other than the scanned month (month hint only; never shown)
+    names_other_month: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
     fx: FxRate | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 

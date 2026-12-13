@@ -36,8 +36,10 @@ class FixtureWeb:
     """Fake dated research for the scan (candidates 1, 7, 13, 18, 24 March): a price for the days in `prices`.
     Records the order of scan searches and specialist (Flights section) research."""
 
-    def __init__(self, prices: dict[int, tuple[int, int]] | None = None, *, raises: bool = False) -> None:
+    def __init__(self, prices: dict[int, tuple[int, int]] | None = None, *, raises: bool = False,
+                 month_prices: dict[str, int] | None = None) -> None:
         self.prices = prices or {}
+        self.month_prices = month_prices or {}
         self.raises = raises
         self.events: list[str] = []
 
@@ -59,8 +61,16 @@ class FixtureWeb:
         if self.raises:
             raise RuntimeError("boom")
         start = rr.depart_date
+        obs: list[PriceObservation] = []
+        if rr.month in self.month_prices:  # a month-level price: dated, per person, round trip, no day stated
+            obs.append(PriceObservation(
+                amount=Money(amount=Decimal(self.month_prices[rr.month]), currency="USD"),
+                trip_kind=ObservedTripKind.ROUND_TRIP, scope=PriceScope.PER_PERSON,
+                source=Source(url="https://ota.example.org/m"), date_evidence=DateEvidence.DATED,
+                travel_dates_text=None, stops=1, carriers=[],
+            ))
         if start is None or start.day not in self.prices:
-            return FlightResearchResult(observations=[])
+            return FlightResearchResult(observations=obs)
         amount, stops = self.prices[start.day]
         o = PriceObservation(
             amount=Money(amount=Decimal(amount), currency="USD"), trip_kind=ObservedTripKind.ROUND_TRIP,
@@ -68,9 +78,14 @@ class FixtureWeb:
             date_evidence=DateEvidence.DATED, travel_dates_text=f"Mar {start.day} - Mar {start.day + 7}", stops=stops,
             carriers=[],
         )
-        return FlightResearchResult(observations=[o])
+        return FlightResearchResult(observations=[*obs, o])
 
 
+CROSS = dict(start=date(2027, 3, 20), end=date(2027, 4, 20))  # candidates 20, 26 March, 1, 8, 14 April
+MONTHS = {"2027-03": 520, "2027-04": 400}
+HINT = ("Flight prices by month (web-seen, unverified, month-level, not a price for a specific date): April 2027 "
+        "looked cheaper than March 2027, from about USD 400 vs USD 520 per person. The plan dates were not changed "
+        "because of this.")
 SCAN_ON = {"hitl_enabled": True, "hitl_gaps": "DATES_START", "flight_scan_enabled": True}
 ALL_GAPS = "DATES_START,PASSPORT_CHOICE,RESIDENCE_STATUS,BUDGET_SCOPE,DIET_OTHER"  # the example's t2 has two passports
 TWO_PRICES = {7: (300, 1), 13: (320, 0)}  # cheapest 7 March; 13 March is the good few-stops option
@@ -292,15 +307,16 @@ def test_ttl_margin_includes_scan_deadline_when_enabled():
 
 
 async def test_flag_off_no_scan_dates_start_as_before(settings, monkeypatch, orchestrator_cls):
-    web = FixtureWeb(TWO_PRICES)
+    web = FixtureWeb(TWO_PRICES, month_prices=MONTHS)
     svc, store, orch, http, llm = await env(settings, monkeypatch, web, flight_scan_enabled=False)
-    job = store.create(flex_req())
+    job = store.create(flex_req(**CROSS))
     try:
         await orch.run(job)
     finally:
         await http.aclose()
     assert web.searches_before_specialists == 0 and web.scan_searches == 0
     assert job.status == JobStatus.AWAITING_INPUT and job.question.code == "DATES_START"
+    assert "FLIGHT_MONTH_HINT" not in [w.code for w in job.warnings]
 
 
 async def test_single_start_no_scan(settings, monkeypatch, orchestrator_cls):
@@ -328,14 +344,15 @@ async def test_flights_section_off_no_scan(settings, monkeypatch, orchestrator_c
 
 
 async def test_hitl_off_no_scan(settings, monkeypatch, orchestrator_cls):
-    web = FixtureWeb(TWO_PRICES)
+    web = FixtureWeb(TWO_PRICES, month_prices=MONTHS)
     svc, store, orch, http, llm = await env(settings, monkeypatch, web, hitl_enabled=False)
-    job = store.create(flex_req())
+    job = store.create(flex_req(**CROSS))
     try:
         await orch.run(job)
     finally:
         await http.aclose()
-    assert web.scan_searches == 0 and job.question is None and start_of(job) == date(2027, 3, 1)
+    assert web.scan_searches == 0 and job.question is None and start_of(job) == date(2027, 3, 20)
+    assert "FLIGHT_MONTH_HINT" not in codes(job.result)
 
 
 async def test_dates_flight_outranks_other_gaps(settings, monkeypatch, orchestrator_cls):
@@ -367,9 +384,9 @@ async def test_no_price_other_gap_still_asked_notice_once(settings, monkeypatch,
 
 async def test_scan_logs_no_pii(caplog, settings, monkeypatch, orchestrator_cls):
     caplog.set_level(logging.INFO)
-    web = FixtureWeb(TWO_PRICES)
+    web = FixtureWeb({20: (300, 1), 26: (320, 0)}, month_prices=MONTHS)
     svc, store, orch, http, llm = await env(settings, monkeypatch, web)
-    job = store.create(flex_req())
+    job = store.create(flex_req(**CROSS))
     try:
         await orch.run(job)
         store.expire_question(job)
@@ -377,10 +394,76 @@ async def test_scan_logs_no_pii(caplog, settings, monkeypatch, orchestrator_cls)
         await orch.run(job)
     finally:
         await http.aclose()
+    assert "FLIGHT_MONTH_HINT" in codes(job.result)
     text = "\n".join(r.getMessage() + " " + " ".join(str(v) for v in r.__dict__.values()) for r in caplog.records)
     assert "flight_scan" in text
     assert MARKER_NAME not in text and "nationalit" not in text.lower()
     assert "2027-03" not in text and "d_2027" not in text and "20270307" not in text
+    # only the scan's own records and their extra fields: line numbers, timestamps and ids elsewhere may hold "400"
+    std = set(logging.LogRecord("n", 0, "p", 0, "m", (), None).__dict__) | {"message", "asctime"}
+    scan_text = "\n".join(r.getMessage() + " " + " ".join(str(v) for k, v in r.__dict__.items() if k not in std)
+                          for r in caplog.records if r.getMessage().startswith("flight_scan"))
+    assert "MONTH_HINT" in scan_text and not any(x in scan_text for x in ("400", "520", "April", "March"))
+
+
+# ------------------------------------------------------------------ month hint
+async def test_no_price_with_month_hint_both_shown_plan_unchanged(settings, monkeypatch, orchestrator_cls):
+    web = FixtureWeb({}, month_prices=MONTHS)
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+    job = store.create(flex_req(**CROSS))
+    try:
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    ws = [w for w in job.result.overview.warnings if w.code.startswith("FLIGHT_")]
+    assert [w.code for w in ws] == ["FLIGHT_SCAN_NO_PRICE", "FLIGHT_MONTH_HINT"]
+    assert ws[1].severity.value == "INFO" and ws[1].message == HINT
+    assert start_of(job) == date(2027, 3, 20)  # window start kept although April looked cheaper
+    assert web.scan_searches == 5  # no extra search for the hint
+
+
+async def test_month_hint_survives_ask_and_answer(settings, monkeypatch, orchestrator_cls):
+    web = FixtureWeb({20: (300, 1), 26: (320, 0)}, month_prices=MONTHS)
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+    job = store.create(flex_req(**CROSS))
+    try:
+        await orch.run(job)
+        assert job.status == JobStatus.AWAITING_INPUT and job.question.code == "DATES_FLIGHT"
+        assert store.submit_answer(job, job.question.question_id, "d_20270326")
+        orch.apply_hitl(job)
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    assert [w.code for w in job.result.overview.warnings].count("FLIGHT_MONTH_HINT") == 1
+    assert start_of(job) == date(2027, 3, 26)
+    assert web.scan_searches == 5
+
+
+async def test_month_hint_beside_one_date_notice(settings, monkeypatch, orchestrator_cls):
+    web = FixtureWeb({26: (320, 0)}, month_prices=MONTHS)
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+    job = store.create(flex_req(**CROSS))
+    try:
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    ws = [w.code for w in job.result.overview.warnings if w.code.startswith("FLIGHT_")]
+    assert ws == ["FLIGHT_SCAN_ONE_DATE", "FLIGHT_MONTH_HINT"] and start_of(job) == date(2027, 3, 26)
+
+
+@pytest.mark.parametrize("kwargs, months", [
+    ({}, {"2027-03": 400}),  # one month only
+    (CROSS, {"2027-03": 460, "2027-04": 420}),  # gap below the good-price percentage
+])
+async def test_month_hint_silent_one_month_or_small_gap(settings, monkeypatch, orchestrator_cls, kwargs, months):
+    web = FixtureWeb({}, month_prices=months)
+    svc, store, orch, http, llm = await env(settings, monkeypatch, web)
+    job = store.create(flex_req(**kwargs))
+    try:
+        await orch.run(job)
+    finally:
+        await http.aclose()
+    assert "FLIGHT_MONTH_HINT" not in codes(job.result)
 
 
 # ------------------------------------------------------------------ API: tampered choice and double submit

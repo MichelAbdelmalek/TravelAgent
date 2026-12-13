@@ -33,8 +33,8 @@ def test_example_awaiting_dates_validates_against_model_and_schema_text():
     assert "DATES_FLIGHT" in block
 
 
-def test_openapi_version_115():
-    assert 'version: "1.15"' in SPEC
+def test_openapi_version_current():
+    assert 'version: "1.16"' in SPEC
 
 
 def test_question_choice_rejects_bad_carrier_and_tag():

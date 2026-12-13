@@ -273,6 +273,17 @@ class ContractExamplesTest {
     }
 
     @Test
+    void contractOneSixteenExampleDeserializesStrictly() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_16.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.16", p.contractVersion());
+        var hint = p.overview().warnings().stream().filter(w -> "FLIGHT_MONTH_HINT".equals(w.code())).findFirst().orElseThrow();
+        assertEquals("INFO", hint.severity());
+        check(res, PlanResult.class);
+    }
+
+    @Test
     void pasteEntryResultExampleParsesStrictly() throws IOException {
         Path file = Path.of("..", "contracts", "examples", "paste-entry-result.json");
         assumeTrue(Files.isRegularFile(file), "contracts/examples not available");

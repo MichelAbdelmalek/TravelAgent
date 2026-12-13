@@ -197,6 +197,7 @@ priced dates, one picked), `FLIGHT_SCAN_NO_PRICE` (nothing dated found, window s
 answer in time, the cheapest scanned dates used; only when no date was priced does the plan start at the window start). The web
 shows the question page for this question; the agent sends dates, prices, stops, airline codes and tags. `HITL_GAPS=DATES_FLIGHT`
 has no effect: the scan is controlled only by `FLIGHT_SCAN_ENABLED` (with `HITL_ENABLED` on).
+`FLIGHT_MONTH_HINT` (INFO, contract 1.16) compares the cheapest month-level web-seen price of the scanned months when the window crosses a month and the gap is at least `FLIGHT_SCAN_GOOD_PRICE_PCT`; no extra searches; it can appear together with `FLIGHT_SCAN_NO_PRICE`; the plan dates are not changed. Deploy the agent before web. Not rebuilt, not run live.
 Deploy order: agent first, then web. Rollback: `FLIGHT_SCAN_ENABLED=false` and `make up` (no rebuild).
 
 **Deploy order: agent first, then web.** The agent request models use `extra="forbid"` and the web client must understand the

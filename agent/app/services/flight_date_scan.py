@@ -1,7 +1,8 @@
 """Flexible-dates flight scan: pure rules. No network, no logging of dates, prices or names.
 
-Only DATED observations with a stated departure day count; undated or month-only prices never do. Observations in
-another currency without a conversion are left out, never compared raw.
+Only DATED observations with a stated departure day count for a date; undated or month-only prices never do.
+Month-level DATED prices (no stated day) count only for the month hint (the cheapest per scanned month), never for
+a date. Observations in another currency without a conversion are left out, never compared raw.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import dataclasses
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -104,13 +105,50 @@ def _codes(names: list[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _counted(o: PriceObservation) -> bool:
+    """A DATED, non-outlier, per-person, not one-way observation."""
+    return (o.date_evidence == DateEvidence.DATED and not o.outlier and o.scope == PriceScope.PER_PERSON
+            and o.trip_kind != ObservedTripKind.ONE_WAY)
+
+
+@dataclass(frozen=True)
+class MonthLow:
+    month: str  # "YYYY-MM"
+    price: Money
+
+
+def month_low(res: FlightResearchResult, currency: str) -> Money | None:
+    """The lowest counted per-person round-trip amount in `currency`; no stated-day check. A price whose nearby text
+    names another month is left out (one snippet can list several months)."""
+    best: Money | None = None
+    for o in res.observations:
+        if not _counted(o) or o.names_other_month:
+            continue
+        money = _amount_in(o, currency)
+        if money is not None and (best is None or money.amount < best.amount):
+            best = money
+    return best
+
+
+def month_hint(lows: Sequence[MonthLow], *, good_pct: float) -> tuple[MonthLow, MonthLow] | None:
+    """(cheaper, compared): the cheapest month and the second cheapest, when the second is at least `good_pct`
+    dearer. Equal prices never hint."""
+    if len(lows) < 2:
+        return None
+    ordered = sorted(lows, key=lambda m: (m.price.amount, m.month))
+    cheap, second = ordered[0], ordered[1]
+    threshold = cheap.price.amount * (Decimal(1) + Decimal(str(good_pct)) / Decimal(100))
+    if second.price.amount > cheap.price.amount and second.price.amount >= threshold:
+        return cheap, second
+    return None
+
+
 def price_for_date(res: FlightResearchResult, start: date, length_days: int, currency: str) -> DatePrice | None:
     """The lowest counted per-person round-trip price stated for exactly this departure day."""
     month = f"{start.year:04d}-{start.month:02d}"
     best: tuple[Decimal, PriceObservation, Money] | None = None
     for o in res.observations:
-        if (o.date_evidence != DateEvidence.DATED or o.outlier or o.scope != PriceScope.PER_PERSON
-                or o.trip_kind == ObservedTripKind.ONE_WAY):
+        if not _counted(o):
             continue
         if stated_departure_day(o.travel_dates_text, month) != start.day:
             continue
@@ -170,6 +208,7 @@ class ScanOutcome:
     checked: int
     priced: tuple[DatePrice, ...]
     options: tuple[DateOption, ...]
+    month_lows: tuple[MonthLow, ...] = ()
 
 
 async def scan_dates(
@@ -188,6 +227,7 @@ async def scan_dates(
     began = clock()
     priced: list[DatePrice] = []
     checked = searches = 0
+    lows: dict[str, Money] = {}
     for start in starts:
         remaining = settings.flight_scan_deadline_s - (clock() - began)
         if remaining < _MIN_REMAINING_S:
@@ -206,6 +246,9 @@ async def scan_dates(
                 research_flights(rr, web=web, settings=cfg, cache=cache, fx=fx, clock=clock), timeout=remaining)
             if not res.cached:
                 searches += res.research.searches_run
+            ml = month_low(res, base.target_currency)
+            if ml is not None and (rr.month not in lows or ml.amount < lows[rr.month].amount):
+                lows[rr.month] = ml
             p = price_for_date(res, start, length, base.target_currency)
         except Exception:  # noqa: BLE001 - one failed date is simply unpriced
             p = None
@@ -213,9 +256,11 @@ async def scan_dates(
             priced.append(p)
     options = pick_options(priced, max_stops=req.preferences.flights.max_stops,
                            good_pct=settings.flight_scan_good_price_pct)
+    month_lows = tuple(MonthLow(m, lows[m]) for m in sorted(lows))
     status = "NONE" if not priced else ("PARTIAL" if checked < len(starts) else "PRICED")
     logger.info("flight_scan", extra={
         "event": "flight_scan", "status": status, "items_kept": len(priced), "items_dropped": checked - len(priced),
         "seconds": round(clock() - began, 1), "web_searches": searches,
+        "months_priced": len(month_lows),
     })
-    return ScanOutcome(checked, tuple(priced), tuple(options))
+    return ScanOutcome(checked, tuple(priced), tuple(options), month_lows)
