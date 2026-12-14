@@ -355,7 +355,31 @@ public record PlanResult(
             String openJawSuggestion,
             // ---- 1.12 ----
             List<RouteInfoItem> routeInfo,
-            List<AirportComparisonRow> airportComparison) {
+            List<AirportComparisonRow> airportComparison,
+            // ---- 1.17 ----
+            List<FarePick> farePicks,
+            FareSearch fareSearch) {
+    }
+
+    /** 1.17: one direction of a fare pick. A field the source does not state is null or empty. */
+    public record FareLeg(
+            String fromIata, String toIata, String departAtLocal, String arriveAtLocal, Integer stops,
+            List<String> viaIata, List<String> carriers, List<String> carrierNames, List<String> flightNumbers,
+            Integer durationMinutes) {
+    }
+
+    /** 1.17: one fare pick. A cached price is OBSERVED_UNVERIFIED and never a quote. */
+    public record FarePick(
+            String id, List<String> labels, String source, String priceBasis, Money pricePerPerson,
+            Money priceTotal, Money priceConverted, FareLeg outbound, FareLeg inbound,
+            Integer checkedBagsIncluded, Boolean cabinBagIncluded, String seenAt, String expiresAt,
+            Link bookLink, Boolean bookViaAgent) {
+    }
+
+    public record FareSkip(String source, String reason) {
+    }
+
+    public record FareSearch(List<String> asked, List<String> answered, List<FareSkip> skipped, String generatedAt) {
     }
 
     /** 1.12: route information from an airline's own page or snippet. Not a fare or a schedule. */

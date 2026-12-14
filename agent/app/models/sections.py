@@ -93,6 +93,38 @@ class FlightLabel(StrEnum):
     OTHER = "OTHER"  # contract 1.6: default for an option without a computed label
 
 
+class FareSource(StrEnum):
+    """Contract 1.17. Which fare source answered. Server-set."""
+
+    DUFFEL_LIVE = "DUFFEL_LIVE"
+    AVIASALES_CACHED = "AVIASALES_CACHED"
+
+
+class FarePickLabel(StrEnum):
+    """Contract 1.17. Why a fare pick is shown. Server-set."""
+
+    BEST_BALANCE = "BEST_BALANCE"
+    CHEAPEST = "CHEAPEST"
+    NON_STOP = "NON_STOP"
+
+
+class FareSkipReason(StrEnum):
+    """Contract 1.17. Why a fare source was not used. Server-set."""
+
+    NOT_CONFIGURED = "NOT_CONFIGURED"
+    NOT_LIVE = "NOT_LIVE"
+    NOT_EXACT_DATES = "NOT_EXACT_DATES"
+    OPEN_JAW = "OPEN_JAW"
+    NO_AIRPORT = "NO_AIRPORT"
+    PARTY_HAS_MINORS = "PARTY_HAS_MINORS"
+    BUDGET_SPENT = "BUDGET_SPENT"
+    BREAKER_OPEN = "BREAKER_OPEN"
+    TIMEOUT = "TIMEOUT"
+    ERROR = "ERROR"
+    NO_RESULT = "NO_RESULT"
+    NOT_CONVERTIBLE = "NOT_CONVERTIBLE"
+
+
 class FigureBasis(StrEnum):
     """Contract 1.6. Where a flight option's single price figure comes from. Server-set."""
 
@@ -844,6 +876,73 @@ class FlightOption(_Lenient):
         return v[:5]
 
 
+class FareLeg(_Lenient):
+    """Contract 1.17, server-only. One direction of a fare pick; every field the source does not state is None/empty."""
+
+    from_iata: str
+    to_iata: str
+    depart_at_local: str | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    arrive_at_local: str | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    stops: int | None = Field(default=None, ge=0, le=5, json_schema_extra=SERVER_ONLY)
+    via_iata: Annotated[list[str], BeforeValidator(_cap(4))] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    carriers: Annotated[list[str], BeforeValidator(_cap(4))] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    carrier_names: Annotated[list[Short], BeforeValidator(_cap(4))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    flight_numbers: Annotated[list[Short], BeforeValidator(_cap(6))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    duration_minutes: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)
+
+    @field_validator("carriers", mode="before")
+    @classmethod
+    def _clean_carriers(cls, v: object) -> object:
+        if not isinstance(v, list):
+            return v
+        out: list[str] = []
+        for c in v:
+            code = str(c).strip().upper()
+            if _IATA2.fullmatch(code) and code not in out:
+                out.append(code)
+        return out[:4]
+
+
+class FarePick(_Lenient):
+    """Contract 1.17, server-only. One fare pick (up to three per plan) with a Book link."""
+
+    id: str = Field(pattern=r"^fp_[0-9]{1,2}$", json_schema_extra=SERVER_ONLY)
+    labels: list[FarePickLabel] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
+    source: FareSource = Field(json_schema_extra=SERVER_ONLY)
+    price_basis: PriceBasis = Field(json_schema_extra=SERVER_ONLY)
+    price_per_person: Money = Field(json_schema_extra=SERVER_ONLY)
+    price_total: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    price_converted: Money | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    outbound: FareLeg = Field(json_schema_extra=SERVER_ONLY)
+    inbound: FareLeg | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    checked_bags_included: int | None = Field(default=None, ge=0, json_schema_extra=SERVER_ONLY)
+    cabin_bag_included: bool | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    seen_at: dt.datetime | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    expires_at: dt.datetime | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    book_link: Link | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    book_via_agent: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
+
+
+class FareSkip(_Lenient):
+    """Contract 1.17, server-only. A fare source that was not used, and why."""
+
+    source: FareSource
+    reason: FareSkipReason
+
+
+class FareSearch(_Lenient):
+    """Contract 1.17, server-only. Which fare sources were asked and which answered."""
+
+    asked: list[FareSource] = Field(default_factory=list)
+    answered: list[FareSource] = Field(default_factory=list)
+    skipped: Annotated[list[FareSkip], BeforeValidator(_cap(4))] = Field(default_factory=list)
+    generated_at: dt.datetime | None = None
+
+
 class FlightSection(_Lenient):
     data_source: DataSource = DataSource.WEB_SEARCH
     search_params: FlightSearchParams | None = None
@@ -865,6 +964,11 @@ class FlightSection(_Lenient):
     airport_comparison: Annotated[list[AirportComparisonRow], BeforeValidator(_cap(4))] = Field(
         default_factory=list, json_schema_extra=SERVER_ONLY
     )
+    # ---- 1.17 additive, server-only
+    fare_picks: Annotated[list[FarePick], BeforeValidator(_cap(3))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    fare_search: FareSearch | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 # ----------------------------------------------------------------------------- HOTELS
