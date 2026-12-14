@@ -1,0 +1,5 @@
+{"success": true, "currency": "usd", "data": {
+ "2027-03-01": {"origin": "BEY", "destination": "BER", "origin_airport": "BEY", "destination_airport": "BER", "price": 380, "airline": "TK", "flight_number": "1234", "departure_at": "2027-03-01T08:30:00+02:00", "return_at": "2027-03-08T14:10:00+01:00", "transfers": 1, "return_transfers": 1, "link": "/search/BEY0103BER08031?t=x"},
+ "2027-03-02": {"origin": "BEY", "destination": "BER", "price": 395, "airline": "PC", "transfers": 1, "return_transfers": 1, "link": "/search/BEY0203BER09031?t=y"},
+ "not-a-date": {"origin": "BEY", "destination": "BER", "price": 100, "airline": "PC"}
+}}

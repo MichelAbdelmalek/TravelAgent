@@ -1,0 +1,3 @@
+{"success": true, "currency": "eur", "data": [
+ {"origin": "BEY", "destination": "BER", "origin_airport": "BEY", "destination_airport": "BER", "price": 380, "airline": "TK", "flight_number": "1234", "departure_at": "2027-05-12T08:30:00+03:00", "return_at": "2027-05-22T14:10:00+02:00", "transfers": 1, "return_transfers": 1, "link": "/search/BEY1205BER22051?t=ab"}
+]}
