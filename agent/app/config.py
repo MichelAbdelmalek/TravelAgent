@@ -165,6 +165,18 @@ class Settings(BaseSettings):
     flight_scan_deadline_s: float = 90
     flight_scan_good_price_pct: float = 15
 
+    # Flight fare sources (milestone 1: Aviasales Data API). Off by default; contract 1.17; deploy the agent before the web.
+    fare_sources_enabled: bool = False
+    travelpayouts_token: SecretStr | None = None
+    travelpayouts_marker: str | None = Field(default=None, repr=False)  # not a secret, but never logged
+    travelpayouts_base_url: str = "https://api.travelpayouts.com"
+    aviasales_book_base_url: str = "https://www.aviasales.com"
+    fare_max_requests_per_hour: int = Field(default=60, ge=1, le=300)
+    fare_breaker_ttl_s: int = Field(default=900, ge=60, le=7200)
+    fare_cache_ttl_s: int = Field(default=3600, ge=0, le=21600)
+    fare_timeout_s: float = Field(default=8.0, ge=1.0, le=20.0)
+    fare_deadline_s: float = Field(default=20.0, ge=5.0, le=60.0)
+
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
     passport_index_stale_months: int = Field(default=6, ge=1)
@@ -294,6 +306,8 @@ class Settings(BaseSettings):
         "amadeus_client_secret",
         "google_places_api_key",
         "stub_result_path",
+        "travelpayouts_token",
+        "travelpayouts_marker",
         mode="before",
     )
     @classmethod
@@ -354,6 +368,27 @@ class Settings(BaseSettings):
         if not 0 <= self.flight_scan_good_price_pct <= 100:
             raise ValueError("FLIGHT_SCAN_GOOD_PRICE_PCT must be between 0 and 100")
         return self
+
+    @model_validator(mode="after")
+    def _fare_hosts(self) -> Settings:
+        from urllib.parse import urlsplit
+
+        for name, url, host in (
+            ("TRAVELPAYOUTS_BASE_URL", self.travelpayouts_base_url, "api.travelpayouts.com"),
+            ("AVIASALES_BOOK_BASE_URL", self.aviasales_book_base_url, "www.aviasales.com"),
+        ):
+            parts = urlsplit(url)
+            try:
+                port = parts.port
+            except ValueError:
+                port = -1
+            if parts.scheme != "https" or parts.hostname != host or parts.username or parts.password or port:
+                raise ValueError(f"{name} must be an https URL on exactly {host}")
+        return self
+
+    @property
+    def aviasales_enabled(self) -> bool:
+        return bool(self.fare_sources_enabled and self.travelpayouts_token and self.travelpayouts_marker)
 
     @model_validator(mode="after")
     def _flight_weights(self) -> Settings:
