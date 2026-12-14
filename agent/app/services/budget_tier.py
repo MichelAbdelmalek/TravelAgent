@@ -45,7 +45,7 @@ def flight_usd_for_tier(
     if BudgetItem.FLIGHTS not in req.budget.covers:
         return None
     n = max(1, len(req.travelers))
-    opt = pick_flight_option(flights) if flights else None
+    opt = pick_flight_option(flights, req.budget.currency) if flights else None
     fig = flight_figure(opt) if opt else None
     if opt is not None and fig is not None:
         amount, ccy = fig

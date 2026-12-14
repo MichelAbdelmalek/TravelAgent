@@ -52,7 +52,7 @@ def test_best_balance_feeds_budget_as_observed():
     o = pick_flight_option(f)
     assert flight_figure(o) == (Decimal("480"), "USD")
     assert o.figure_basis == FigureBasis.OBSERVED and o.price_basis == PriceBasis.OBSERVED_UNVERIFIED
-    assert o.price_scope == PriceScope.PER_PERSON and o.id == "fp"
+    assert o.price_scope == PriceScope.PER_PERSON and o.id == "fp_1"
 
 
 def test_duffel_live_best_balance_is_quoted():
@@ -76,7 +76,8 @@ def test_converted_figure_preferred():
 
 def test_no_picks_budget_unchanged():
     ex = load_example("plan_result_1_16.json")
-    f = FlightSection.model_validate(ex["flights"]) if "flights" in ex else FlightSection(options=[web_option()])
+    assert "flights" in ex, "example must carry a flights section, else this test checks nothing"
+    f = FlightSection.model_validate(ex["flights"])
     assert f.fare_picks == []
     assert fare_pick_option(f, FarePickLabel.BEST_BALANCE) is None
     ref = pick_flight_option(f)
@@ -100,6 +101,45 @@ async def test_budget_lines_from_picks_end_to_end():
     f = section_with([web_option(520)], [pick(FarePickLabel.BEST_BALANCE, 480)])
     b = await BudgetCalculator(FakeFx(1.0)).compute(req, brief, flights=f)
     ln = next(x for x in b.lines if x.category == BudgetItem.FLIGHTS)
-    payers = req.travelers.adults + req.travelers.children if hasattr(req.travelers, "adults") else 2
+    payers = len(req.travelers)
+    assert payers >= 1
     assert ln.amount.amount == Decimal(480) * payers
     assert "unverified prices seen online" in ln.description
+
+
+async def test_picks_only_section_reaches_the_budget():
+    req = req_with()
+    brief = deterministic_brief(req, load_official_domains())
+    f = section_with([], [pick(FarePickLabel.BEST_BALANCE, 480)])
+    b = await BudgetCalculator(FakeFx(1.0)).compute(req, brief, flights=f)
+    ln = next(x for x in b.lines if x.category == BudgetItem.FLIGHTS)
+    assert ln.amount.amount == Decimal(480) * len(req.travelers)
+
+
+async def test_lean_tradeoff_and_option_id_with_picks():
+    from .test_budget_a9 import r1_brief, r1_req
+    from .test_lean_plan import PARAMS
+
+    req = r1_req(amount=500)
+    brief = r1_brief(req, country="NL")
+    f = section_with(
+        [web_option(520)],
+        [pick(FarePickLabel.BEST_BALANCE, 480), pick(FarePickLabel.CHEAPEST, 380, i=2, stops=2)],
+    )
+    b = await BudgetCalculator(FakeFx(1.0), lean=PARAMS).compute(req, brief, flights=f)
+    lean = b.lean_plan
+    assert lean is not None
+    assert any(t.code.value == "CHEAPEST_FLIGHT" for t in lean.trade_offs)
+    assert lean.flight_option_id is None  # a pick is not in options: no dangling reference
+
+
+def test_tier_and_budget_agree_on_the_pick():
+    from app.services.budget_tier import flight_usd_for_tier
+
+    req = req_with()
+    brief = deterministic_brief(req, load_official_domains())
+    foreign = section_with([], [pick(FarePickLabel.BEST_BALANCE, 440, ccy="EUR")])
+    assert pick_flight_option(foreign, "USD") is None
+    assert flight_usd_for_tier(req, brief, foreign, 1.0) is None or flight_usd_for_tier(req, brief, foreign, 1.0) != 440 * len(req.travelers)
+    ok = section_with([], [pick(FarePickLabel.BEST_BALANCE, 480)])
+    assert flight_usd_for_tier(req, brief, ok, 1.0) == 480 * len(req.travelers)

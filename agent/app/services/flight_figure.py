@@ -83,7 +83,7 @@ def _plan_currency(flights: FlightSection, currency: str | None) -> str | None:
 def fare_pick_option(
     flights: FlightSection, label: FarePickLabel, currency: str | None = None
 ) -> FlightOption | None:
-    """R4. The fare pick with `label` as a transient per-person option (id "fp"); never added to `options`.
+    """R4. The fare pick with `label` as a transient per-person option (id = the pick's own fp_N); never added to `options`.
     QUOTED for a live Duffel offer, else OBSERVED (unverified). A pick in another currency than the plan currency
     without a converted figure is not used."""
     pick = next((p for p in flights.fare_picks if label in p.labels), None)
@@ -95,7 +95,7 @@ def fare_pick_option(
         return None
     live = pick.source == FareSource.DUFFEL_LIVE
     return FlightOption(
-        id="fp",
+        id=pick.id,
         price=money,
         price_figure=money,
         price_scope=PriceScope.PER_PERSON,

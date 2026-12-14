@@ -474,7 +474,7 @@ class BudgetCalculator:
 
         # FLIGHTS: best-value pick first, else cheapest (lean: always the cheapest); conservative (upper end of a range).
         chosen: FlightOption | None = None
-        if flights and flights.options:
+        if flights and (flights.options or flights.fare_picks):
             opt = flight_override or (pick_cheapest_option(flights, req.budget.currency) if lean else pick_flight_option(flights, req.budget.currency))
             low_end = False
             fig: tuple[Decimal, str] | None
@@ -969,7 +969,10 @@ class BudgetCalculator:
             total_in_scope=lean_sec.total_in_scope,
             difference=lean_sec.difference,
             share_of_budget_pct=lean_sec.share_of_budget_pct,
-            flight_option_id=chosen.id if chosen is not None and chosen.id else None,
+            flight_option_id=(
+                chosen.id if chosen is not None and chosen.id and flights is not None
+                and any(o.id == chosen.id for o in flights.options) else None
+            ),
             trade_offs=offs,
             days=trim.days if trim is not None else [],
             shorter_trip=shorter,
