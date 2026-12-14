@@ -86,6 +86,7 @@ class Job:
     scan_notice: str | None = None  # code of the flight date scan INFO notice (FLIGHT_SCAN_*); set when added, once per job
     # Pasted entry rule (in memory only). The visa build inputs and a copy of the request and brief are kept after the
     # job finishes so one pasted rule can rebuild the visa section offline; all of it goes at expiry or "Delete my data".
+    fare_offers: dict[str, str] = field(default_factory=dict)  # pick id -> Duffel offer id (memory only, milestone 2)
     visa_inputs: VisaBuildInputs | None = None
     visa_context: tuple[PlanRequest, TripBrief] | None = None
     pasted: dict[str, ResearchedEntry] = field(default_factory=dict)
