@@ -85,6 +85,11 @@ class FakeFx:
         return None if r is None else FxRate(**{"from": a}, to=b, rate=r, source="t")
 
 
+class SlowFx(FakeFx):
+    async def rate(self, a, b):
+        await asyncio.sleep(30)
+
+
 def svc(settings, clients, cache=True, **upd):
     s = settings.model_copy(update=upd)
     return FareService(clients, settings=s, fx=FakeFx(), cache=ResultCache({}) if cache else None)
@@ -230,6 +235,19 @@ async def test_no_pii_in_logs(settings, caplog):
     assert keys - std <= allowed
 
 
+async def test_deadline_bounds_fx_conversion_too(settings):
+    s = FareService(
+        [FakeClient(AV, offers=[off(400, 1, ccy="EUR")])],
+        settings=settings.model_copy(update={"fare_deadline_s": 0.2}),
+        fx=SlowFx(),
+        cache=None,
+    )
+    t0 = asyncio.get_running_loop().time()
+    out = await s.picks_for(make_req(), make_brief())
+    assert asyncio.get_running_loop().time() - t0 < 2
+    assert out.picks == [] and out.search.skipped == [FareSkip(source=AV, reason=FareSkipReason.TIMEOUT)]
+
+
 async def test_day_prices_cap_enforced(settings):
     class DP(FakeClient):
         async def day_prices(self, *a):
@@ -241,9 +259,43 @@ async def test_day_prices_cap_enforced(settings):
     cap = RequestCap(2)
     for _ in range(2):
         await s.day_prices("BEY", "BER", "2027-05", 10, "USD", cap)
-    with pytest.raises(FareUnavailable) as e:
-        await s.day_prices("BEY", "BER", "2027-05", 10, "USD", cap)
-    assert e.value.reason == FareSkipReason.BUDGET_SPENT and c.calls == 2
+    res = await s.day_prices("BEY", "BER", "2027-05", 10, "USD", cap)
+    assert res.prices == {} and res.reason == FareSkipReason.BUDGET_SPENT and c.calls == 2
+
+
+async def test_day_prices_no_client_returns_reason(settings):
+    res = await svc(settings, [FakeClient()]).day_prices("BEY", "BER", "2027-05", 10, "USD", RequestCap(1))
+    assert res.prices == {} and res.reason == FareSkipReason.NOT_CONFIGURED
+
+
+async def test_day_prices_timeout_and_error_return_reason(settings):
+    class Slow(FakeClient):
+        async def day_prices(self, *a):
+            await asyncio.sleep(30)
+
+    class Boom(FakeClient):
+        async def day_prices(self, *a):
+            raise RuntimeError("x")
+
+    class Unavail(FakeClient):
+        async def day_prices(self, *a):
+            raise FareUnavailable(FareSkipReason.BREAKER_OPEN)
+
+    r = await svc(settings, [Slow()], fare_deadline_s=0.05).day_prices("A", "B", "2027-05", 10, "USD", RequestCap(1))
+    assert r.prices == {} and r.reason == FareSkipReason.TIMEOUT
+    r = await svc(settings, [Boom()]).day_prices("A", "B", "2027-05", 10, "USD", RequestCap(1))
+    assert r.prices == {} and r.reason == FareSkipReason.ERROR
+    r = await svc(settings, [Unavail()]).day_prices("A", "B", "2027-05", 10, "USD", RequestCap(1))
+    assert r.reason == FareSkipReason.BREAKER_OPEN
+
+
+async def test_day_prices_success_has_no_reason(settings):
+    class DP(FakeClient):
+        async def day_prices(self, *a):
+            return {date(2027, 5, 1): off(100, 0)}
+
+    r = await svc(settings, [DP()]).day_prices("A", "B", "2027-05", 10, "USD", RequestCap(1))
+    assert r.reason is None and list(r.prices) == [date(2027, 5, 1)]
 
 
 def test_build_service_none_when_flag_off(settings):

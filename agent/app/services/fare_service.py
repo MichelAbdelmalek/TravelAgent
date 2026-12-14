@@ -50,6 +50,9 @@ _IATA = re.compile(r"^[A-Z]{3}$")
 _REQUESTS_PER_SEARCH = {FareSource.AVIASALES_CACHED: 2, FareSource.DUFFEL_LIVE: 1}
 
 
+_Asked = tuple[list["FareOffer"], bool, "FareSkipReason | None", list, int]
+
+
 class CachedOffers(BaseModel):
     """FareOffer rows as plain dicts. `offer_ref` is never stored, so a cached offer is never bookable."""
 
@@ -68,6 +71,14 @@ class RequestCap:
             return False
         self.used += 1
         return True
+
+
+@dataclass
+class DayPrices:
+    """Result of `FareService.day_prices`: never raised. `reason` is None on success, else why `prices` is empty."""
+
+    prices: dict[date, FareOffer]
+    reason: FareSkipReason | None = None
 
 
 @dataclass
@@ -167,14 +178,15 @@ class FareService:
             return None
 
     async def _ask(self, client: FareSourceClient, q: FareQuery) -> tuple[list[FareOffer], bool, FareSkipReason | None]:
-        """(offers, from_cache, skip reason). Never raises except CancelledError."""
+        """(offers, from_cache, skip reason). Never raises except CancelledError. The caller bounds the time
+        (`FARE_DEADLINE_S` over search plus conversion; the client applies `FARE_TIMEOUT_S` per HTTP call)."""
         key = q.cache_key(client.source)
         if client.source != FareSource.DUFFEL_LIVE:
             cached = self._cache_get(key)
             if cached:
                 return cached, True, None
         try:
-            offers = await asyncio.wait_for(client.search(q), timeout=self._s.fare_deadline_s)
+            offers = await client.search(q)
         except FareUnavailable as exc:
             return [], False, exc.reason
         except TimeoutError:
@@ -186,6 +198,23 @@ class FareService:
         if self._cache is not None and client.source != FareSource.DUFFEL_LIVE:
             self._cache.put(FARES_CACHE, key, CachedOffers(offers=[_to_dict(o) for o in offers]))
         return offers, False, None
+
+    async def _ask_and_convert(self, client: FareSourceClient, q: FareQuery) -> _Asked:
+        """One source: search then FX conversion, both inside the single plan-wide `FARE_DEADLINE_S` window
+        (sources run concurrently, so the whole of `picks_for` is bounded by it)."""
+        async def work() -> _Asked:
+            offers, from_cache, reason = await self._ask(client, q)
+            if reason is not None:
+                return offers, from_cache, reason, [], 0
+            conv, drop = await convert_offers(offers, q.currency, self._fx)
+            return offers, from_cache, None, conv, drop
+
+        try:
+            return await asyncio.wait_for(work(), timeout=self._s.fare_deadline_s)
+        except TimeoutError:
+            return [], False, FareSkipReason.TIMEOUT, [], 0
+        except Exception:  # noqa: BLE001 - e.g. an FX failure; CancelledError is not an Exception
+            return [], False, FareSkipReason.ERROR, [], 0
 
     # -- the plan --------------------------------------------------------------------------------------------
     async def picks_for(self, req: PlanRequest, brief: TripBrief) -> FareOutcome | None:
@@ -202,21 +231,20 @@ class FareService:
                 skipped.append(FareSkip(source=c.source, reason=FareSkipReason.PARTY_HAS_MINORS))
             else:
                 asked_clients.append(c)
-        results = await asyncio.gather(*(self._ask(c, q) for c in asked_clients))
+        results = await asyncio.gather(*(self._ask_and_convert(c, q) for c in asked_clients))
 
         answered: list[FareSource] = []
         priced = []
         dropped = 0
         requests = 0
         any_cached = False
-        for c, (offers, from_cache, reason) in zip(asked_clients, results, strict=True):
+        for c, (_offers, from_cache, reason, conv, drop) in zip(asked_clients, results, strict=True):
             if not from_cache:
                 requests += _REQUESTS_PER_SEARCH.get(c.source, 1) if reason != FareSkipReason.BREAKER_OPEN else 0
             any_cached = any_cached or from_cache
             if reason is not None:
                 skipped.append(FareSkip(source=c.source, reason=reason))
                 continue
-            conv, drop = await convert_offers(offers, q.currency, self._fx)
             dropped += drop
             if not conv:
                 skipped.append(FareSkip(source=c.source, reason=FareSkipReason.NOT_CONVERTIBLE))
@@ -256,17 +284,30 @@ class FareService:
     # -- flexible-dates scan (Task 12) -----------------------------------------------------------------------
     async def day_prices(
         self, origin: str, dest: str, month: str, length_days: int, currency: str, cap: RequestCap
-    ) -> dict[date, FareOffer]:
-        """Cheapest cached round trip per day through the first source that offers it; spends one `cap` unit."""
+    ) -> DayPrices:
+        """Cheapest cached round trip per day through the first source that offers it; spends one `cap` unit.
+
+        Never raises (only `CancelledError` propagates). On any failure `prices` is empty and `reason` says why:
+        NOT_CONFIGURED (no source), BUDGET_SPENT (cap used up, so the caller falls back to web search),
+        TIMEOUT, the source's own FareUnavailable reason, or ERROR.
+        """
         client = next((c for c in self._clients if hasattr(c, "day_prices")), None)
         if client is None:
-            raise FareUnavailable(FareSkipReason.NOT_CONFIGURED)
+            return DayPrices({}, FareSkipReason.NOT_CONFIGURED)
         if not cap.take():
-            raise FareUnavailable(FareSkipReason.BUDGET_SPENT)
-        return await asyncio.wait_for(
-            client.day_prices(origin, dest, month, length_days, currency),  # type: ignore[attr-defined]
-            timeout=self._s.fare_deadline_s,
-        )
+            return DayPrices({}, FareSkipReason.BUDGET_SPENT)
+        try:
+            prices = await asyncio.wait_for(
+                client.day_prices(origin, dest, month, length_days, currency),  # type: ignore[attr-defined]
+                timeout=self._s.fare_deadline_s,
+            )
+        except FareUnavailable as exc:
+            return DayPrices({}, exc.reason)
+        except TimeoutError:
+            return DayPrices({}, FareSkipReason.TIMEOUT)
+        except Exception:  # noqa: BLE001 - never raise out; CancelledError is not an Exception
+            return DayPrices({}, FareSkipReason.ERROR)
+        return DayPrices(prices)
 
 
 def build_fare_service(
