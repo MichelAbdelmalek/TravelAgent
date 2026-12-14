@@ -10,11 +10,14 @@ from decimal import Decimal
 
 from app.models.sections import (
     DateEvidence,
+    FarePickLabel,
+    FareSource,
     FigureBasis,
     FlightLabel,
     FlightOption,
     FlightSection,
     PriceBasis,
+    PriceScope,
 )
 
 FLIGHT_USD_PER_KM = Decimal("0.09")
@@ -63,8 +66,53 @@ def only_route_minimum(opt: FlightOption) -> bool:
     return bool(obs) and all(o.date_evidence == DateEvidence.ROUTE_MINIMUM for o in obs)
 
 
-def pick_flight_option(flights: FlightSection) -> FlightOption | None:
-    """Best-value pick, else the cheapest. Deterministic: ties break on option order."""
+def _plan_currency(flights: FlightSection, currency: str | None) -> str | None:
+    """The plan currency: given, else read from a converted pick, else from the first web option's figure."""
+    if currency:
+        return currency.upper()
+    for p in flights.fare_picks:
+        if p.price_converted is not None:
+            return p.price_converted.currency.upper()
+    for o in flights.options:
+        fig = flight_figure(o)
+        if fig:
+            return fig[1].upper()
+    return None
+
+
+def fare_pick_option(
+    flights: FlightSection, label: FarePickLabel, currency: str | None = None
+) -> FlightOption | None:
+    """R4. The fare pick with `label` as a transient per-person option (id "fp"); never added to `options`.
+    QUOTED for a live Duffel offer, else OBSERVED (unverified). A pick in another currency than the plan currency
+    without a converted figure is not used."""
+    pick = next((p for p in flights.fare_picks if label in p.labels), None)
+    if pick is None:
+        return None
+    money = pick.price_converted or pick.price_per_person
+    plan_ccy = _plan_currency(flights, currency)
+    if pick.price_converted is None and plan_ccy is not None and money.currency.upper() != plan_ccy:
+        return None
+    live = pick.source == FareSource.DUFFEL_LIVE
+    return FlightOption(
+        id="fp",
+        price=money,
+        price_figure=money,
+        price_scope=PriceScope.PER_PERSON,
+        price_basis=pick.price_basis,
+        figure_basis=FigureBasis.QUOTED if live else FigureBasis.OBSERVED,
+        stops=pick.outbound.stops,
+        carriers=list(pick.outbound.carriers),
+    )
+
+
+def pick_flight_option(
+    flights: FlightSection, currency: str | None = None, use_fare_picks: bool = True
+) -> FlightOption | None:
+    """Best-value pick, else the cheapest. Deterministic: ties break on option order. The Best balance fare pick
+    comes first when there is one (R4)."""
+    if use_fare_picks and flights.fare_picks and (fp := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, currency)):
+        return fp
     usable = [o for o in flights.options if flight_figure(o)]
     if not usable:
         return None
@@ -80,7 +128,10 @@ def pick_flight_option(flights: FlightSection) -> FlightOption | None:
     return min(usable, key=lambda o: flight_figure(o)[0])  # type: ignore[index]
 
 
-def pick_cheapest_option(flights: FlightSection) -> FlightOption | None:
-    """The option with the lowest shared flight figure (lean plan). Ties break on option order."""
+def pick_cheapest_option(flights: FlightSection, currency: str | None = None) -> FlightOption | None:
+    """The option with the lowest shared flight figure (lean plan). Ties break on option order. The Cheapest fare
+    pick comes first when there is one (R4)."""
+    if flights.fare_picks and (fp := fare_pick_option(flights, FarePickLabel.CHEAPEST, currency)):
+        return fp
     usable = [o for o in flights.options if flight_figure(o)]
     return min(usable, key=lambda o: flight_figure(o)[0]) if usable else None  # type: ignore[index]

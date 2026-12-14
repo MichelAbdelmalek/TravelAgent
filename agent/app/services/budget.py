@@ -366,7 +366,7 @@ class BudgetCalculator:
         if profile is CostProfile.AS_PLANNED:
             await self._attach_lean(
                 section, req, brief, visa=visa, flights=flights, hotels=hotels, itinerary=itinerary, dining=dining,
-                essentials=essentials, planned_flight=pick_flight_option(flights) if flights else None,
+                essentials=essentials, planned_flight=pick_flight_option(flights, req.budget.currency) if flights else None,
             )
         return section
 
@@ -475,7 +475,7 @@ class BudgetCalculator:
         # FLIGHTS: best-value pick first, else cheapest (lean: always the cheapest); conservative (upper end of a range).
         chosen: FlightOption | None = None
         if flights and flights.options:
-            opt = flight_override or (pick_cheapest_option(flights) if lean else pick_flight_option(flights))
+            opt = flight_override or (pick_cheapest_option(flights, req.budget.currency) if lean else pick_flight_option(flights, req.budget.currency))
             low_end = False
             fig: tuple[Decimal, str] | None
             if opt and lean and (lf := lean_flight_figure(opt)) is not None:
@@ -763,7 +763,7 @@ class BudgetCalculator:
             usd_rate = usd_unit
             gap: Decimal | None = None
             if flights and flights.options and flights.picks and flights.picks.cheapest_id:
-                cur, cheap = pick_flight_option(flights), next((o for o in flights.options if o.id == flights.picks.cheapest_id), None)
+                cur, cheap = pick_flight_option(flights, use_fare_picks=False), next((o for o in flights.options if o.id == flights.picks.cheapest_id), None)
                 cf, kf = (flight_figure(cur) if cur else None), (flight_figure(cheap) if cheap else None)
                 if cur and cheap and cf and kf and cf[1] == kf[1] and cur.id != cheap.id:
                     scale = Decimal(n) if cur.price_scope == PriceScope.PER_PERSON else Decimal(1)
