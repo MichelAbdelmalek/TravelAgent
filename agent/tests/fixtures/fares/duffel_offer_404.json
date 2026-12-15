@@ -1,0 +1,11 @@
+{
+  "_comment": "hand-written, UNVERIFIED shape; Task 21 replaces with recorded responses",
+  "errors": [
+    {
+      "type": "invalid_request_error",
+      "code": "not_found",
+      "title": "Resource not found",
+      "message": "The offer could not be found or has expired"
+    }
+  ]
+}
