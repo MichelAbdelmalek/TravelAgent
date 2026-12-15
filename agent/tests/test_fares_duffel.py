@@ -211,3 +211,44 @@ async def test_duffel_token_never_logged(settings, caplog):
     assert TOKEN not in caplog.text and "off_0000" not in caplog.text and "BEY" not in caplog.text
     assert any(r.getMessage() == "fare_source" for r in caplog.records)
     assert all(set(r.__dict__) & {"token", "url", "offer_id", "price"} == set() for r in caplog.records)
+
+
+@respx.mock
+async def test_oversize_response_does_not_trip_breaker(settings):
+    big = {"data": {"offers": [], "pad": "x" * 1_200_000}}  # over the old 1 MB cap: accepted now
+    route = respx.route(method="POST", host=PUBLIC_IP, path=OR_PATH).respond(201, json=big, headers=JSON_H)
+    gate = _gate()
+    async with httpx.AsyncClient() as http:
+        c = _client(settings, http, gate=gate)
+        assert await c.search(Q) == []
+        route.respond(201, json={"data": {"pad": "x" * 9_000_000}}, headers=JSON_H)
+        with pytest.raises(FareUnavailable) as e:
+            await c.search(Q)
+        assert e.value.reason == FareSkipReason.ERROR and gate.acquire(DF) is None  # breaker not tripped
+        route.respond(201, json=load_fixture("duffel_offer_request_live.json"), headers=JSON_H)
+        assert len(await c.search(Q)) == 2
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_offer_id_with_trailing_newline_rejected_without_call(settings):
+    route = respx.route(method="GET", host=PUBLIC_IP).respond(200, json=load_fixture("duffel_offer.json"), headers=JSON_H)
+    async with httpx.AsyncClient() as http:
+        assert await _client(settings, http).get_offer("off_ABCD1234\n") is None
+    assert route.call_count == 0
+
+
+def test_huge_total_never_raises():
+    body = load_fixture("duffel_offer_request_live.json")
+    body["data"]["offers"][0]["total_amount"] = "9" * 60
+    offers = parse_offers(body)
+    assert [o.offer_ref for o in offers] == ["off_0000ZyXwVu"]
+
+
+@respx.mock
+async def test_get_offer_with_other_id_returns_none(settings):
+    respx.route(method="GET", host=PUBLIC_IP, path="/air/offers/off_0000Other1").respond(
+        200, json=load_fixture("duffel_offer.json"), headers=JSON_H
+    )
+    async with httpx.AsyncClient() as http:
+        assert await _client(settings, http).get_offer("off_0000Other1") is None

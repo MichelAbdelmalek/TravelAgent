@@ -29,22 +29,23 @@ import httpx
 from app.config import Settings
 from app.models.common import Money
 from app.models.sections import FareLeg, FareSkipReason, FareSource
-from app.tools.fares.base import FareGate, FareOffer, FareQuery, FareUnavailable, fare_json
+from app.tools.fares.base import FareGate, FareOffer, FareQuery, FareTooLarge, FareUnavailable, fare_json
 
 log = logging.getLogger(__name__)
 
 SOURCE = FareSource.DUFFEL_LIVE
 _HOSTS = frozenset({"api.duffel.com"})
-_IATA = re.compile(r"^[A-Z]{3}$")
-_AIRLINE = re.compile(r"^[A-Z0-9]{2,3}$")
-_FLIGHT_NO = re.compile(r"^[0-9]{1,4}[A-Z]?$")
-_OFFER_ID = re.compile(r"^off_[A-Za-z0-9]{4,64}$")
+_IATA = re.compile(r"[A-Z]{3}")
+_AIRLINE = re.compile(r"[A-Z0-9]{2,3}")
+_FLIGHT_NO = re.compile(r"[0-9]{1,4}[A-Z]?")
+_OFFER_ID = re.compile(r"off_[A-Za-z0-9]{4,64}")
 _TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 _GONE = (404, 410, 422)
+_MAX_BYTES = 8_000_000  # a return_offers=true response is far larger than the 1 MB default
 
 
 def _code(value: object, pattern: re.Pattern[str]) -> str | None:
-    if isinstance(value, str) and pattern.match(value.strip().upper()):
+    if isinstance(value, str) and pattern.fullmatch(value.strip().upper()):
         return value.strip().upper()
     return None
 
@@ -98,7 +99,7 @@ def _leg(slice_: object) -> FareLeg | None:
             names.append(name.strip()[:80] if isinstance(name, str) and name.strip() else code)
         no = s.get("marketing_carrier_flight_number")
         no_s = str(no).strip().upper() if isinstance(no, int | str) and not isinstance(no, bool) else ""
-        if _FLIGHT_NO.match(no_s):
+        if _FLIGHT_NO.fullmatch(no_s):
             numbers.append(f"{code}{no_s}")
     return FareLeg(
         from_iata=frm,
@@ -151,7 +152,7 @@ def _map_offer(offer: dict[str, Any], *, allow_test: bool) -> FareOffer | None:
     if offer.get("live_mode") is not True and not allow_test:
         return None
     oid = offer.get("id")
-    if not isinstance(oid, str) or not _OFFER_ID.match(oid):
+    if not isinstance(oid, str) or not _OFFER_ID.fullmatch(oid):
         return None
     amount_raw = offer.get("total_amount")
     cur = _code(offer.get("total_currency"), _IATA)
@@ -186,7 +187,7 @@ def _map_offer(offer: dict[str, Any], *, allow_test: bool) -> FareOffer | None:
             book_url=None,
             offer_ref=oid,
         )
-    except ValueError:  # pydantic validation of a leg or price
+    except (ValueError, InvalidOperation):  # pydantic validation of a leg or price
         return None
 
 
@@ -238,7 +239,11 @@ class DuffelClient:
             status, data = await fare_json(
                 self._http, method, url, allowed_hosts=_HOSTS, headers=headers, body=body,
                 timeout=self._s.fare_timeout_s + self._s.duffel_supplier_timeout_ms / 1000,
+                max_bytes=_MAX_BYTES,
             )
+        except FareTooLarge:  # not a provider outage: no breaker
+            self._log("too_large", reason=FareSkipReason.ERROR.value, started=started)
+            raise
         except FareUnavailable:
             self._gate.trip(SOURCE)
             self._log("error", reason=FareSkipReason.ERROR.value, started=started)
@@ -277,7 +282,7 @@ class DuffelClient:
     async def search(self, q: FareQuery) -> list[FareOffer]:
         if not self._s.duffel_live_ready:
             return []
-        if not (_IATA.match(q.origin) and _IATA.match(q.dest)) or q.adults < 1:
+        if not (_IATA.fullmatch(q.origin) and _IATA.fullmatch(q.dest)) or q.adults < 1:
             raise FareUnavailable(FareSkipReason.ERROR)
         params = {"return_offers": "true", "supplier_timeout": str(self._s.duffel_supplier_timeout_ms)}
         started = time.monotonic()
@@ -289,7 +294,7 @@ class DuffelClient:
 
     async def get_offer(self, offer_id: str) -> FareOffer | None:
         """Re-read one offer; None when it is gone (404/410/422) or the live gate is closed."""
-        if not self._s.duffel_live_ready or not _OFFER_ID.match(offer_id):
+        if not self._s.duffel_live_ready or not _OFFER_ID.fullmatch(offer_id):
             return None
         started = time.monotonic()
         status, body = await self._call("GET", f"/air/offers/{offer_id}", None)
@@ -297,5 +302,6 @@ class DuffelClient:
             return None
         data = body.get("data")
         offers = parse_offers({"data": {"offers": [data]}}) if isinstance(data, dict) else []
+        offers = [o for o in offers if o.offer_ref == offer_id]
         self._log("ok" if offers else "empty", kept=len(offers), started=started)
         return offers[0] if offers else None

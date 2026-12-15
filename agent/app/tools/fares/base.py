@@ -84,6 +84,13 @@ class FareUnavailable(Exception):
         self.reason = reason
 
 
+class FareTooLarge(FareUnavailable):
+    """The response exceeded the byte cap. Reason is ERROR; callers must not trip a breaker for it."""
+
+    def __init__(self) -> None:
+        super().__init__(FareSkipReason.ERROR)
+
+
 class FareGate:
     """Per-source hourly request budget (sliding 3600 s window) plus a per-source circuit breaker."""
 
@@ -146,6 +153,7 @@ async def fare_json(
     headers: dict[str, str],
     body: dict[str, Any] | None,
     timeout: float,
+    max_bytes: int = 1_000_000,
 ) -> tuple[int, dict[str, Any]]:
     """JSON call to a pinned host through the SSRF guard: no redirects, JSON only, 1 MB cap."""
     content = json.dumps(body, separators=(",", ":")).encode() if body is not None else None
@@ -157,12 +165,14 @@ async def fare_json(
             url,
             headers=req_headers,
             timeout=timeout,
-            max_bytes=1_000_000,
+            max_bytes=max_bytes,
             max_redirects=0,
             allowed_content_types={"application/json"},
             url_check=_pin_check(allowed_hosts),
             content=content,
         )
+    except netguard.ResponseTooLarge as exc:
+        raise FareTooLarge() from exc
     except netguard.BlockedURL as exc:  # includes RequestFailed, ResponseTooLarge, UnsupportedContentType
         raise FareUnavailable(FareSkipReason.ERROR) from exc
     try:
