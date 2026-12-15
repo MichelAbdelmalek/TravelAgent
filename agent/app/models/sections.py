@@ -123,6 +123,7 @@ class FareSkipReason(StrEnum):
     ERROR = "ERROR"
     NO_RESULT = "NO_RESULT"
     NOT_CONVERTIBLE = "NOT_CONVERTIBLE"
+    CABIN_NOT_SUPPORTED = "CABIN_NOT_SUPPORTED"  # the source only has economy prices (Aviasales cached fares)
 
 
 class FigureBasis(StrEnum):

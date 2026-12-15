@@ -1013,7 +1013,7 @@ components:
 
     FareSource: { type: string, enum: [DUFFEL_LIVE, AVIASALES_CACHED], description: "1.17." }
     FarePickLabel: { type: string, enum: [BEST_BALANCE, CHEAPEST, NON_STOP], description: "1.17." }
-    FareSkipReason: { type: string, enum: [NOT_CONFIGURED, NOT_LIVE, NOT_EXACT_DATES, OPEN_JAW, NO_AIRPORT, PARTY_HAS_MINORS, BUDGET_SPENT, BREAKER_OPEN, TIMEOUT, ERROR, NO_RESULT, NOT_CONVERTIBLE], description: "1.17." }
+    FareSkipReason: { type: string, enum: [NOT_CONFIGURED, NOT_LIVE, NOT_EXACT_DATES, OPEN_JAW, NO_AIRPORT, PARTY_HAS_MINORS, BUDGET_SPENT, BREAKER_OPEN, TIMEOUT, ERROR, NO_RESULT, NOT_CONVERTIBLE, CABIN_NOT_SUPPORTED], description: "1.17. CABIN_NOT_SUPPORTED (1.18): Aviasales cached fares are economy only, so it is not asked for another cabin." }
     FareLeg:
       type: object
       required: [from_iata, to_iata]

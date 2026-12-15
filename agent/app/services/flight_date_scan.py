@@ -208,10 +208,12 @@ def pick_options(prices: list[DatePrice], *, max_stops: int | None, good_pct: fl
 
 
 def _leg_stops(o: FareOffer) -> int | None:
-    """The larger stop count of both legs; None when the outbound states none."""
+    """The larger stop count of both legs; None when either leg states none (unknown is never 0, M7)."""
     if o.outbound.stops is None:
         return None
-    return max(o.outbound.stops, o.inbound.stops or 0) if o.inbound is not None else o.outbound.stops
+    if o.inbound is None:
+        return o.outbound.stops
+    return None if o.inbound.stops is None else max(o.outbound.stops, o.inbound.stops)
 
 
 async def _fare_day_prices(
@@ -223,6 +225,8 @@ async def _fare_day_prices(
     party = party_from_request(req)
     if party.children or party.infants or not starts:
         return {}
+    if req.preferences.flights.cabin_class.value != "ECONOMY":
+        return {}  # I2: Aviasales cached fares are economy only; the web path prices these days
     months = sorted({s.strftime("%Y-%m") for s in starts})
     cap = RequestCap(len(months))
     began = clock()
@@ -245,10 +249,13 @@ async def _fare_day_prices(
             conv, _dropped = await convert_offers([o], base.target_currency, fx)
             if not conv:
                 continue  # unconvertible: never compared raw
+            stops = _leg_stops(o)
+            if stops is None and req.preferences.flights.max_stops is not None:
+                continue  # the traveller set a stop limit and this fare's stops are unknown: the web path prices the day
             code = o.outbound.carriers[:1]
             out[start] = DatePrice(start, start + timedelta(days=length),
                                    Money(amount=conv[0][1], currency=base.target_currency.upper()),
-                                   _leg_stops(o), tuple(code))
+                                   stops, tuple(code))
     return out
 
 

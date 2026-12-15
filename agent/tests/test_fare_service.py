@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from app.models.brief import CityStop, Party, ResolvedDates, TripBrief
 from app.models.common import Money
+from app.models.common import CabinClass
 from app.models.request import PlanRequest
 from app.models.sections import FareLeg, FareSkip, FareSkipReason, FareSource, FxRate
 from app.services.cache import ResultCache
@@ -132,6 +133,24 @@ async def test_minors_skip_aviasales(settings):
     out = await svc(settings, [c]).picks_for(make_req(minors=True), make_brief(ages=(8,)))
     assert out.picks == [] and out.search.skipped == [FareSkip(source=AV, reason=FareSkipReason.PARTY_HAS_MINORS)]
     assert c.calls == 0 and out.search.asked == []
+
+
+async def test_business_cabin_skips_aviasales_but_not_duffel(settings):
+    """I2: Aviasales cached prices are economy; a business plan never asks it and records why."""
+    req = make_req()
+    req = req.model_copy(update={"preferences": req.preferences.model_copy(update={
+        "flights": req.preferences.flights.model_copy(update={"cabin_class": CabinClass.BUSINESS})})})
+    av, du = FakeClient(AV, offers=[off(400, 1)]), FakeClient(DU, offers=[off(900, 0, source=DU)])
+    out = await svc(settings, [av, du]).picks_for(req, make_brief())
+    assert av.calls == 0 and du.calls == 1
+    assert FareSkip(source=AV, reason=FareSkipReason.CABIN_NOT_SUPPORTED) in out.search.skipped
+    assert out.search.asked == [DU] and all(p.source == DU for p in out.picks)
+
+
+async def test_economy_still_asks_aviasales(settings):
+    av = FakeClient(AV, offers=[off(400, 1)])
+    out = await svc(settings, [av]).picks_for(make_req(), make_brief())
+    assert av.calls == 1 and out.picks and out.search.asked == [AV]
 
 
 async def test_infants_skip_aviasales(settings):

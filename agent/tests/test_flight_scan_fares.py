@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from datetime import date
 from decimal import Decimal
 
 from app.models.common import JobStatus, Money
+from app.models.common import CabinClass
 from app.models.request import PlanRequest
 from app.models.sections import FareLeg, FareSkipReason, FareSource, FxRate
 from app.services import flight_date_scan as fds
@@ -169,3 +171,33 @@ def test_fare_dates_key_is_allowed_in_json_logs():
     from app.logging_setup import ALLOWED_EXTRA
 
     assert "fare_dates" in ALLOWED_EXTRA
+
+
+async def test_scan_business_cabin_does_not_use_aviasales(settings, monkeypatch):
+    """I2: no Aviasales call for a non-economy plan; the scan falls back to the web."""
+    web, av = FixtureWeb(), FakeAviasales(AV_PRICES)
+    req = adults_only()
+    req = req.model_copy(update={"preferences": req.preferences.model_copy(update={
+        "flights": req.preferences.flights.model_copy(update={"cabin_class": CabinClass.BUSINESS})})})
+    await scan(settings, monkeypatch, web, req, fares=service(settings, av))
+    assert av.calls == [] and web.scan_searches == 5
+
+
+def test_leg_stops_unknown_inbound_is_none():
+    """M7: an unstated return leg is unknown, not zero stops."""
+    o = offer(300, out_stops=1)
+    unknown_back = dataclasses.replace(o, inbound=o.inbound.model_copy(update={"stops": None}))
+    assert fds._leg_stops(unknown_back) is None
+    assert fds._leg_stops(offer(300, out_stops=1, back_stops=2)) == 2
+
+
+async def test_scan_unknown_stops_dropped_when_a_limit_is_set(settings, monkeypatch):
+    o = offer(380)
+    unknown = dataclasses.replace(o, inbound=o.inbound.model_copy(update={"stops": None}))
+    req = adults_only()
+    req = req.model_copy(update={"preferences": req.preferences.model_copy(update={
+        "flights": req.preferences.flights.model_copy(update={"max_stops": 1})})})
+    web, av = FixtureWeb(prices={1: (900, 1)}), FakeAviasales({date(2027, 3, 1): unknown})
+    out = await scan(settings, monkeypatch, web, req, fares=service(settings, av))
+    assert web.scan_searches == 5  # the unknown-stops fare was not used: that day went to the web
+    assert all(p.price.amount != Decimal(380) for p in out.priced)

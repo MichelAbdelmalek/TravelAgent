@@ -231,6 +231,8 @@ class FareService:
         for c in self._clients:
             if c.source == FareSource.AVIASALES_CACHED and _has_minors(q, brief):
                 skipped.append(FareSkip(source=c.source, reason=FareSkipReason.PARTY_HAS_MINORS))
+            elif c.source == FareSource.AVIASALES_CACHED and q.cabin != "ECONOMY":
+                skipped.append(FareSkip(source=c.source, reason=FareSkipReason.CABIN_NOT_SUPPORTED))  # I2: economy-only prices
             elif c.source == FareSource.DUFFEL_LIVE and not self._s.duffel_live_ready:
                 skipped.append(FareSkip(source=c.source, reason=FareSkipReason.NOT_LIVE))
             else:
