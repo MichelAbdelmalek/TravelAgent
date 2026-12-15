@@ -1,0 +1,4 @@
+{"success": true, "currency": "usd", "data": [
+ {"origin": "BEY", "destination": "BER", "origin_airport": "BEY", "destination_airport": "BER", "price": 412, "airline": "TK", "flight_number": "1234", "departure_at": "2027-05-12T08:30:00+03:00", "return_at": "2027-05-22T14:10:00+02:00", "transfers": 1, "return_transfers": 1, "duration": 1500, "duration_to": 780, "duration_back": 720, "link": "/search/BEY1205BER22051?t=TK16000000001600000000000001"},
+ {"origin": "BEY", "destination": "BER", "origin_airport": "BEY", "destination_airport": "BER", "price": 389, "airline": "ZZ", "flight_number": "77", "departure_at": "2027-05-12", "return_at": "2027-05-22", "transfers": 2, "return_transfers": 2, "link": "/search/BEY1205BER22051?t=ZZ16000000001600000000000002"}
+]}

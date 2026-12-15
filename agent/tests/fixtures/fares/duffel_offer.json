@@ -1,0 +1,159 @@
+{
+  "_comment": "hand-written, UNVERIFIED shape; Task 21 replaces with recorded responses",
+  "data": {
+    "id": "off_0000AbCdEf",
+    "live_mode": true,
+    "total_amount": "1240.00",
+    "total_currency": "EUR",
+    "expires_at": "2027-04-01T12:30:00Z",
+    "passengers": [
+      {
+        "id": "pas_0001",
+        "type": "adult"
+      },
+      {
+        "id": "pas_0002",
+        "type": "adult"
+      }
+    ],
+    "slices": [
+      {
+        "segments": [
+          {
+            "origin": {
+              "iata_code": "BEY"
+            },
+            "destination": {
+              "iata_code": "IST"
+            },
+            "departing_at": "2027-05-12T08:35:00",
+            "arriving_at": "2027-05-12T11:10:00",
+            "marketing_carrier": {
+              "iata_code": "TK",
+              "name": "Turkish Airlines"
+            },
+            "marketing_carrier_flight_number": "827",
+            "passengers": [
+              {
+                "passenger_id": "pas_0001",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              },
+              {
+                "passenger_id": "pas_0002",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "origin": {
+              "iata_code": "IST"
+            },
+            "destination": {
+              "iata_code": "BER"
+            },
+            "departing_at": "2027-05-12T13:00:00",
+            "arriving_at": "2027-05-12T14:55:00",
+            "marketing_carrier": {
+              "iata_code": "TK",
+              "name": "Turkish Airlines"
+            },
+            "marketing_carrier_flight_number": "1723",
+            "passengers": [
+              {
+                "passenger_id": "pas_0001",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              },
+              {
+                "passenger_id": "pas_0002",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "segments": [
+          {
+            "origin": {
+              "iata_code": "BER"
+            },
+            "destination": {
+              "iata_code": "BEY"
+            },
+            "departing_at": "2027-05-22T10:00:00",
+            "arriving_at": "2027-05-22T17:40:00",
+            "marketing_carrier": {
+              "iata_code": "LH",
+              "name": "Lufthansa"
+            },
+            "marketing_carrier_flight_number": "1234",
+            "passengers": [
+              {
+                "passenger_id": "pas_0001",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              },
+              {
+                "passenger_id": "pas_0002",
+                "baggages": [
+                  {
+                    "type": "checked",
+                    "quantity": 1
+                  },
+                  {
+                    "type": "carry_on",
+                    "quantity": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -58,6 +58,7 @@ from app.orchestration.synthesizer import SynthesizerAgent, synth_payload
 from app.orchestration.tabs import SECTION_FOR_STEP
 from app.services.budget import BudgetCalculator, budget_warnings
 from app.services.cache import ResultCache, cache_key
+from app.services.fare_service import FareService
 from app.services.flight_date_scan import ScanOutcome, candidate_starts, month_hint, scan_dates
 from app.services.fx import FxService
 from app.services.lean_plan import LeanParams, money_text
@@ -118,6 +119,7 @@ class Services:
     amadeus: AmadeusClient | None = None
     places: PlacesClient | None = None
     router: ModelRouter | None = None  # shared per-task model router (availability cache); None = built per job
+    fares: FareService | None = None  # flight fare sources (contract 1.17); None = off
 
 
 def error_code_for(exc: BaseException) -> AgentErrorCode:
@@ -147,6 +149,7 @@ class Orchestrator:
             amadeus=self.svc.amadeus,
             places=self.svc.places,
             places_cache={},
+            fares=self.svc.fares,
             router=self.svc.router or ModelRouter(self.settings),
         )
 
@@ -269,7 +272,7 @@ class Orchestrator:
         n_candidates = len(candidate_starts(req, st.flight_scan_max_dates))
         try:
             outcome: ScanOutcome = await asyncio.wait_for(
-                scan_dates(base, req, web=ctx.web, settings=st, fx=self.svc.fx, cache=self.svc.cache),
+                scan_dates(base, req, web=ctx.web, settings=st, fx=self.svc.fx, cache=self.svc.cache, fares=self.svc.fares),
                 st.flight_scan_deadline_s + _SCAN_OUTER_MARGIN_S,
             )
         except Exception as exc:  # noqa: BLE001 - TimeoutError or any failure: no price, never a stuck or failed job
@@ -536,6 +539,7 @@ class Orchestrator:
         job.sections[section] = res.section_model
         job.warnings.extend(res.warnings)
         job.provenance.merge(res.trace.seen_urls)
+        job.fare_offers.update(res.fare_offer_refs)
         job.section_status[section] = SectionStatus.OK
         st.update_agent(job, name, AgentStatus.SUCCEEDED, "Section ready")
 

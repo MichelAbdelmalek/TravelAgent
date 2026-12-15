@@ -151,6 +151,7 @@ async def safe_request(
     extra_blocked: Collection[str] = frozenset(),
     url_check: Callable[[str], None] | None = None,
     read_body: bool = True,
+    content: bytes | None = None,
 ) -> SafeResponse:
     """HTTP request with the SSRF guard applied to the URL and every redirect hop."""
     current = url
@@ -174,6 +175,7 @@ async def safe_request(
                     method,
                     _pinned_url(parts, ips[0]),
                     headers=req_headers,
+                    content=content,
                     timeout=httpx.Timeout(timeout),
                     extensions={"sni_hostname": host},
                 ) as resp:

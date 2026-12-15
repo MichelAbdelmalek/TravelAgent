@@ -8,6 +8,8 @@ import com.travelagent.web.contract.PlanResult.FlightResearch;
 import com.travelagent.web.contract.PlanResult.FlightSection;
 import com.travelagent.web.contract.PlanResult.FlightSegment;
 import com.travelagent.web.contract.PlanResult.PriceObservation;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -41,7 +43,8 @@ public record FlightView(
         String openJawSuggestion,
         List<RouteLine> routeInfo,
         List<CompRow> airportComparison,
-        String researchNote) {
+        String researchNote,
+        List<FareRow> fareRows) {
 
     public static final String DISCLAIMER = "Prices come from public web pages and search snippets. They are not "
             + "live quotes and may be outdated or wrong. Confirm on the airline or booking site.";
@@ -59,6 +62,120 @@ public record FlightView(
 
     public boolean anyObservations() {
         return rows.stream().anyMatch(r -> !r.observations().isEmpty());
+    }
+
+    /** 1.17: true when the plan carries fare picks; the template then shows the picks block. */
+    public boolean showFares() {
+        return fareRows != null && !fareRows.isEmpty();
+    }
+
+    /** 1.17: one direction of a fare pick. A value is a formatted string, or null for "not stated". */
+    public record FareLegView(String route, String depart, String arrive, String stops, String via,
+                              String carriers, String departIso, String arriveIso) {
+    }
+
+    /** 1.17: one fare pick card. Keys are message keys, resolved in the template. */
+    public record FareRow(String id, List<String> labelKeys, String sourceKey, String price, String priceConverted,
+                          FareLegView out, FareLegView back, String bags, String freshnessKey, Long freshnessHours,
+                          LinkView book, boolean bookViaAgent) {
+    }
+
+    private static final List<String> FARE_LABELS = List.of("BEST_BALANCE", "CHEAPEST", "NON_STOP");
+    private static final List<String> FARE_SOURCES = List.of("AVIASALES_CACHED", "DUFFEL_LIVE");
+    /** The Book button needs a host match, not just a valid URL. */
+    private static final List<String> BOOK_HOSTS = List.of("www.aviasales.com");
+
+    static List<FareRow> fareRows(FlightSection f, LinkHelper links, Fmt fmt, Instant now) {
+        if (f == null || f.farePicks() == null) {
+            return List.of();
+        }
+        List<FareRow> out = new ArrayList<>();
+        for (PlanResult.FarePick p : f.farePicks()) {
+            if (p == null || p.pricePerPerson() == null || p.pricePerPerson().amount() == null) {
+                continue;
+            }
+            List<String> labelKeys = p.labels() == null ? List.<String>of() : p.labels().stream()
+                    .filter(FARE_LABELS::contains).map(l -> "fares.label." + l).toList();
+            String sourceKey = p.source() != null && FARE_SOURCES.contains(p.source())
+                    ? "fares.source." + p.source() : null;
+            String price = fmt.money(p.pricePerPerson());
+            String converted = p.priceConverted() == null || p.priceConverted().amount() == null
+                    || java.util.Objects.equals(p.priceConverted().currency(), p.pricePerPerson().currency())
+                    ? null : fmt.money(p.priceConverted());
+            String freshKey;
+            Long hours = null;
+            if ("DUFFEL_LIVE".equals(p.source())) {
+                freshKey = "fares.fresh.live";
+            } else {
+                hours = hoursSince(p.seenAt(), now);
+                freshKey = hours == null ? "fares.fresh.unknown" : "fares.fresh.hours";
+            }
+            LinkView book = null;
+            if (!Boolean.TRUE.equals(p.bookViaAgent()) && p.bookLink() != null) {
+                LinkView lv = links.view(p.bookLink());
+                if (lv != null && lv.url() != null && lv.url().startsWith("https://") && lv.domain() != null
+                        && BOOK_HOSTS.contains(lv.domain().toLowerCase(Locale.ROOT))) {
+                    book = lv;
+                }
+            }
+            out.add(new FareRow(p.id(), labelKeys, sourceKey, price, converted, leg(p.outbound(), fmt),
+                    leg(p.inbound(), fmt), bags(p), freshKey, hours, book, Boolean.TRUE.equals(p.bookViaAgent())));
+        }
+        return out;
+    }
+
+    private static Long hoursSince(String iso, Instant now) {
+        if (iso == null || iso.isBlank()) {
+            return null;
+        }
+        try {
+            long h = Duration.between(Instant.parse(iso), now).toHours();
+            return h < 0 ? null : h;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static String bags(PlanResult.FarePick p) {
+        List<String> parts = new ArrayList<>();
+        if (p.checkedBagsIncluded() != null) {
+            parts.add(p.checkedBagsIncluded() == 0 ? "No checked bag"
+                    : p.checkedBagsIncluded() + " checked bag(s) per person");
+        }
+        if (p.cabinBagIncluded() != null) {
+            parts.add(p.cabinBagIncluded() ? "cabin bag included" : "no cabin bag");
+        }
+        return parts.isEmpty() ? null : String.join(", ", parts);
+    }
+
+    private static FareLegView leg(PlanResult.FareLeg l, Fmt fmt) {
+        if (l == null) {
+            return null;
+        }
+        String route = l.fromIata() == null || l.toIata() == null ? null : l.fromIata() + " to " + l.toIata();
+        String stops = l.stops() == null ? null : (l.stops() == 0 ? "Non-stop"
+                : l.stops() + (l.stops() == 1 ? " stop" : " stops"));
+        String via = l.viaIata() == null || l.viaIata().isEmpty() ? null : String.join(", ", l.viaIata());
+        List<String> names = l.carrierNames() != null && !l.carrierNames().isEmpty() ? l.carrierNames() : l.carriers();
+        String carriers = names == null || names.isEmpty() ? null : String.join(", ", names);
+        String dep = l.departAtLocal() == null || l.departAtLocal().isBlank() ? null : fmt.dateTime(l.departAtLocal());
+        String arr = l.arriveAtLocal() == null || l.arriveAtLocal().isBlank() ? null : fmt.dateTime(l.arriveAtLocal());
+        return new FareLegView(route, dep, arr, stops, via, carriers, isoMinutes(l.departAtLocal()),
+                isoMinutes(l.arriveAtLocal()));
+    }
+
+    /** "2027-05-12T08:35:00" becomes "2027-05-12 08:35"; anything else that is not a date-time is dropped. */
+    private static String isoMinutes(String iso) {
+        if (iso == null || iso.isBlank()) {
+            return null;
+        }
+        try {
+            String t = java.time.LocalDateTime.parse(iso.length() > 19 ? iso.substring(0, 19) : iso)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            return t;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     public static final String NONE_PRICE = "No price found";
@@ -191,7 +308,8 @@ public record FlightView(
         return new FlightView(badge, badgeClass, researchLine(f.research()), showPicks, picks, summary, tag,
                 sorted, engines, airlines, routeText, attribution,
                 f.openJawSuggestion() == null || f.openJawSuggestion().isBlank() ? null : f.openJawSuggestion(),
-                routeInfo(f, links), comparison(f, fmt), researchNote(f.research()));
+                routeInfo(f, links), comparison(f, fmt), researchNote(f.research()),
+                fareRows(f, links, fmt, Instant.now()));
     }
 
     private static List<RouteLine> routeInfo(FlightSection f, LinkHelper links) {

@@ -41,6 +41,7 @@ class AgentContext:
     places: PlacesClient | None = None
     places_cache: dict = field(default_factory=dict)  # per job (Google terms: no long-term caching)
     entry_llm: Any | None = None  # EntryLlm for the entry-type research fallback (hybrid mode only)
+    fares: Any | None = None  # FareService (contract 1.17); None = no fare sources
     router: ModelRouter = None  # type: ignore[assignment]  # per-task model routing; set in __post_init__ when omitted
 
     def __post_init__(self) -> None:
@@ -53,6 +54,7 @@ class SpecialistResult:
     section_model: BaseModel
     trace: RunTrace
     warnings: list[Warning_] = field(default_factory=list)
+    fare_offer_refs: dict[str, str] = field(default_factory=dict)  # pick id -> offer id; stays in the job, never in the result
 
 
 @lru_cache

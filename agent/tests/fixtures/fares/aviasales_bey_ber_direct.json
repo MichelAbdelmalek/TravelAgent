@@ -1,0 +1,3 @@
+{"success": true, "currency": "usd", "data": [
+ {"origin": "BEY", "destination": "BER", "origin_airport": "BEY", "destination_airport": "BER", "price": 640, "airline": "ME", "flight_number": "301", "departure_at": "2027-05-12T06:00:00+03:00", "return_at": "2027-05-22T10:00:00+02:00", "transfers": 0, "return_transfers": 0, "duration_to": 285, "duration_back": 270, "link": "/search/BEY1205BER22051?t=ME16000000001600000000000003"}
+]}

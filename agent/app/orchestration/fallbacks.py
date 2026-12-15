@@ -56,6 +56,7 @@ from app.models.sections import (
 from app.services import country_facts
 from app.services.budget import flight_figure
 from app.services.day_plan import SKIP_DAY_TITLE, DayInfo, day_infos
+from app.services.flight_figure import best_balance_pick_text
 from app.services.link_policy import OfficialDomains, make_link
 from app.services.text_util import a_an
 from app.tools import deeplinks as dl
@@ -521,6 +522,9 @@ def deterministic_highlights(
         f"{brief.resolved_dates.nights} nights: {', '.join(c.city for c in brief.city_plan)}"[:200],
         "Visa rules: verify at the official source before booking.",
     ]
+    lead = best_balance_pick_text(flights, req.budget.currency) if flights is not None else None  # I1: THE flight figure
+    if lead:
+        out.append(lead[:200])
     if flights is not None and flights.picks is not None:
         by_id = {o.id: o for o in flights.options}
         for label, pid in (
@@ -530,7 +534,7 @@ def deterministic_highlights(
         ):
             o = by_id.get(pid) if pid else None
             if o is not None:
-                fig = flight_figure(o)  # one figure for the summary, the card and the budget
+                fig = flight_figure(o) if not lead else None  # one figure: the pick when there is one (I1)
                 price = f", about {_money_text(Money(amount=fig[0], currency=fig[1]))} (unverified)" if fig else ""
                 if fig and o.figure_basis == FigureBasis.FLOOR:
                     price = f", about {_money_text(Money(amount=fig[0], currency=fig[1]))} (distance-based estimate)"

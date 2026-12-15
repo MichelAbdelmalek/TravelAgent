@@ -17,7 +17,7 @@ SPEC = (ROOT / "contracts" / "openapi.yaml").read_text()
 
 
 def test_openapi_has_the_route_and_schemas() -> None:
-    assert 'version: "1.16"' in SPEC
+    assert 'version: "1.18"' in SPEC
     for needle in ("/v1/plans/{job_id}/visa/paste:", "operationId: pasteVisaEntry", "PasteEntryRequest:",
                    "PasteEntryResult:", "via_paste:"):
         assert needle in SPEC, needle

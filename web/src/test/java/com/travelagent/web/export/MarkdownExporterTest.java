@@ -3,6 +3,8 @@ package com.travelagent.web.export;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.travelagent.web.client.AgentJson;
 import com.travelagent.web.config.AppProperties;
 import com.travelagent.web.contract.PlanResult;
@@ -283,5 +285,50 @@ class MarkdownExporterTest {
         assertTrue(budget.contains("**Realistic minimum for these dates:** USD 3,317.8") || budget.contains("**Realistic minimum for these dates:**"));
         assertTrue(budget.contains("- **Over budget by:** USD 2,514.43"), budget);
         assertFalse(budget.contains("-2,514"));
+    }
+
+    private static PlanResult picksPlan() throws IOException {
+        JsonNode root = AgentJson.lenient().valueToTree(load("plan-result-fare-picks.json"));
+        ObjectNode p = (ObjectNode) root.get("flights").get("fare_picks").get(0);
+        ((ObjectNode) p.get("price_per_person")).put("amount", 412);
+        p.putNull("seen_at");
+        p.putNull("inbound");
+        ObjectNode out = (ObjectNode) p.get("outbound");
+        out.putArray("carrier_names").add("Turkish Airlines");
+        out.put("stops", 1);
+        out.put("depart_at_local", "2027-05-12T08:35");
+        out.putNull("arrive_at_local");
+        return AgentJson.lenient().treeToValue(root, PlanResult.class);
+    }
+
+    @Test
+    void markdown_lists_picks_without_links() throws IOException {
+        String md = exporter.export(picksPlan(), Map.of());
+        String flights = flightsSection(md);
+        assertTrue(flights.contains("### Flight picks\n"), flights);
+        assertTrue(flights.contains("- **Best balance, Non-stop**: USD 412 per person, Turkish Airlines, BEY to BER, "
+                + "1 stop, depart 2027-05-12 08:35, arrive not stated. Aviasales (cached price). "
+                + "Cached price, may have changed.\n"), flights);
+        assertTrue(flights.contains("We may earn a commission when you book through these links."), flights);
+        assertTrue(flights.indexOf("### Flight picks") < flights.indexOf("### Picks"), "before the existing picks");
+        assertFalse(md.contains("aviasales.com"), md);
+        String block = flights.substring(flights.indexOf("### Flight picks"), flights.indexOf("### Picks"));
+        assertFalse(block.contains("Book") || block.contains("http"), block);
+    }
+
+    @Test
+    void markdown_without_picks_unchanged() throws IOException {
+        String flights = flightsSection(exporter.export(load("plan-result-flights.json"), Map.of()));
+        assertFalse(flights.contains("Flight picks"));
+        assertFalse(flights.contains("commission"));
+        assertTrue(flights.contains("### Picks"));
+    }
+
+    @Test
+    void markdown_duffel_picks_have_no_book_entry_or_link() throws IOException {
+        String flights = flightsSection(exporter.export(load("plan-result-fare-picks-duffel.json"), Map.of()));
+        String block = flights.substring(flights.indexOf("### Flight picks"), flights.indexOf("### Picks"));
+        assertTrue(block.contains("Duffel (checked live)") && block.contains("Checked live"), block);
+        assertFalse(block.contains("Book") || block.contains("http") || block.contains("/book"), block);
     }
 }

@@ -24,6 +24,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    private static final java.util.regex.Pattern FARE_BOOK_PATH = java.util.regex.Pattern.compile("^/plans/[^/]+/fares/[^/]+/book$");
+
     private final AppProperties.RateLimit limits;
     private final ClientIpResolver ips;
     private final Cache<String, Bucket> buckets = Caffeine.newBuilder()
@@ -70,6 +72,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     reject(request, response, byOwner);
                     return;
                 }
+            }
+        }
+        if ("POST".equalsIgnoreCase(request.getMethod()) && FARE_BOOK_PATH.matcher(pathOf(request)).matches()) {
+            ConsumptionProbe fare = bucket("fare-ip:" + ip, limits.fareLinksPerHour(), Duration.ofHours(1))
+                    .tryConsumeAndReturnRemaining(1);
+            if (!fare.isConsumed()) {
+                response.setHeader("Referrer-Policy", "no-referrer");
+                reject(request, response, fare);
+                return;
             }
         }
         chain.doFilter(request, response);

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from uuid import UUID
 
@@ -13,17 +14,24 @@ from pydantic import BaseModel, ValidationError
 
 from app.errors import ApiError, details_from_validation_error
 from app.models.common import JobStatus
+from app.models.fares import FareBookLinkRequest
 from app.models.paste import PasteEntryRequest, PasteVisaRequest, PasteVisaResult
 from app.models.request import PlanAnswer, PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
+from app.services.fare_links import FareLinkError, LinkLimiter, create_book_link
 from app.services.passport_index import entry_table_status
 from app.services.paste_extract import PastedFacts, compare_with_reviewed, extract_pasted
 from app.services.visa_kb import get_kb
 from app.services.visa_paste_apply import apply_entry_paste
+from app.tools.fares.base import shared_fare_gate
+from app.tools.fares.duffel import DuffelClient
 
 v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
 health = APIRouter()
+
+_PICK_ID = re.compile(r"fp_[1-3]")
+_LINK_STATUS = {"OFFER_EXPIRED": 409, "FARE_LINK_RATE_LIMITED": 429, "FARE_LINK_UNAVAILABLE": 503, "NOT_FOUND": 404}
 
 
 def _json(model: BaseModel, status_code: int = 200) -> JSONResponse:
@@ -106,6 +114,33 @@ async def paste_visa_entry(request: Request, job_id: str) -> JSONResponse:
         official=request.app.state.services.official, settings=request.app.state.settings,
     )
     return _json(r)
+
+
+@v1.post("/plans/{job_id}/fares/{pick_id}/book-link")
+async def fare_book_link(request: Request, job_id: str, pick_id: str) -> JSONResponse:
+    """Contract 1.18. A click-time Duffel Links session for one fare pick. The body is exactly {}; the URL goes only to
+    this signed caller and is never logged."""
+    if not _PICK_ID.fullmatch(pick_id):
+        raise ApiError(404, "NOT_FOUND", "Not found")
+    job = _job_or_404(request, job_id)
+    raw = await request.body()
+    try:
+        if len(raw) > 1_000:
+            raise ValueError("too large")
+        FareBookLinkRequest.model_validate(json.loads(raw or b"{}"))
+    except (ValueError, ValidationError):
+        raise ApiError(422, "VALIDATION_ERROR", "Request validation failed") from None
+    state = request.app.state
+    settings = state.settings
+    if getattr(state, "link_limiter", None) is None:
+        state.link_limiter = LinkLimiter(settings.fare_link_max_per_job_per_hour, settings.fare_link_max_per_hour)
+    http = state.services.http
+    duffel = DuffelClient(http, settings, shared_fare_gate(settings))
+    try:
+        link = await create_book_link(job, pick_id, duffel=duffel, settings=settings, limiter=state.link_limiter, http=http)
+    except FareLinkError as exc:
+        raise ApiError(_LINK_STATUS[exc.code], exc.code, "Fare link not available") from None
+    return _json(link)
 
 
 @v1.get("/plans/{job_id}")

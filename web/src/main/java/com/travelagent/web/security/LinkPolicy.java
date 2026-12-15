@@ -39,7 +39,7 @@ public class LinkPolicy {
             "vfsglobal.com", "tlscontact.com", "blsinternational.com", "iatatravelcentre.com");
     static final List<String> DEFAULT_COMMERCIAL = List.of(
             "google.com", "booking.com", "skyscanner.com", "skyscanner.net", "kayak.com", "momondo.com", "cheapflights.com", "expedia.com",
-            "kiwi.com", "roame.travel", "amadeus.com",
+            "kiwi.com", "roame.travel", "aviasales.com", "amadeus.com",
             "tripadvisor.com", "passportindex.org");
 
     private static final Set<String> GOV_SECOND_LEVEL = Set.of("gov", "gouv", "gob", "go", "govt");

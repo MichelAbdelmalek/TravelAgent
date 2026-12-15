@@ -21,7 +21,8 @@ public record AppProperties(
         boolean trustProxy,
         @DefaultValue("180m") Duration jobOwnershipTtl,
         @Valid @NotNull @DefaultValue Auth auth,
-        @NotNull @DefaultValue Links links) {
+        @NotNull @DefaultValue Links links,
+        @NotNull @DefaultValue Fares fares) {
 
     public record Agent(
             @DefaultValue("http://localhost:8000") @NotBlank String baseUrl,
@@ -39,7 +40,15 @@ public record AppProperties(
 
     public record RateLimit(
             @DefaultValue("5") int submitsPerHour,
-            @DefaultValue("120") int requestsPerMinute) {
+            @DefaultValue("120") int requestsPerMinute,
+            @DefaultValue("10") int fareLinksPerHour) {
+    }
+
+    /** Hosts a fare book redirect may point to (exact match, case-insensitive). */
+    public record Fares(@DefaultValue("links.duffel.com") List<String> bookHosts) {
+        public Fares {
+            bookHosts = bookHosts == null ? List.of() : List.copyOf(bookHosts);
+        }
     }
 
     public record Auth(

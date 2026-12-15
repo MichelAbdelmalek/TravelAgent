@@ -48,7 +48,7 @@ def test_new_fields_server_only():
 
 
 def test_openapi_parity():
-    assert 'version: "1.16"' in SPEC
+    assert 'version: "1.18"' in SPEC
     for enum, schema in ((SkipReason, "SkipReason"), (BagsStated, "BagsStated"), (StopsBasis, "StopsBasis")):
         m = re.search(schema + r": \{ type: string, enum: \[([^\]]+)\]", SPEC)
         assert {x.strip() for x in m.group(1).split(",")} == {k.value for k in enum}

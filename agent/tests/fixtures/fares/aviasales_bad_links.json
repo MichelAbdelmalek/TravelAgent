@@ -1,0 +1,10 @@
+{"success": true, "currency": "usd", "data": [
+ {"origin": "BEY", "destination": "BER", "price": 400, "airline": "TK", "transfers": 1, "link": "//evil.example/x"},
+ {"origin": "BEY", "destination": "BER", "price": 401, "airline": "TK", "transfers": 1, "link": "https://evil.example/"},
+ {"origin": "BEY", "destination": "BER", "price": 402, "airline": "TK", "transfers": 1, "link": "/a@evil.example"},
+ {"origin": "BEY", "destination": "BER", "price": 403, "airline": "TK", "transfers": 1},
+ {"origin": "BEY", "destination": "BER", "price": 404, "airline": "TK", "transfers": 1, "link": "/search/OK?t=1"},
+ {"origin": "B3Y", "destination": "BER", "price": 405, "airline": "TK", "transfers": 1, "link": "/search/OK"},
+ {"origin": "BEY", "destination": "BER", "airline": "TK", "transfers": 1, "link": "/search/OK"},
+ {"origin": "BEY", "destination": "BER", "price": -5, "airline": "TK", "link": "/search/OK"}
+]}

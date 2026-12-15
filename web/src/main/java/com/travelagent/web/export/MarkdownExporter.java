@@ -472,6 +472,60 @@ public class MarkdownExporter {
         }
     }
 
+    private static final java.util.ResourceBundle MESSAGES =
+            java.util.ResourceBundle.getBundle("messages", java.util.Locale.ENGLISH);
+
+    private static String msg(String key, Object... args) {
+        String pattern = MESSAGES.getString(key);
+        return args.length == 0 ? pattern : new java.text.MessageFormat(pattern, java.util.Locale.ENGLISH).format(args);
+    }
+
+    /** Fare picks (1.17) as text. Never a link and never a Book entry, by plan ruling R12. */
+    private void farePicks(StringBuilder sb, FlightView v) {
+        sb.append("### ").append(esc(msg("fares.title"))).append("\n\n");
+        for (FlightView.FareRow r : v.fareRows()) {
+            List<String> labels = r.labelKeys().stream().map(k -> msg(k)).toList();
+            sb.append("- **").append(esc(String.join(", ", labels))).append("**: ")
+                    .append(esc(msg("fares.per_person", r.price())));
+            if (r.priceConverted() != null) {
+                sb.append(" (").append(esc(r.priceConverted())).append(")");
+            }
+            if (r.out() != null) {
+                sb.append(", ").append(fareLeg(r.out()));
+            }
+            if (r.back() != null) {
+                sb.append(". Return: ").append(fareLeg(r.back()));
+            }
+            sb.append(". ");
+            if (r.sourceKey() != null) {
+                sb.append(esc(msg(r.sourceKey()))).append(". ");
+            }
+            if (r.bags() != null) {
+                sb.append(esc(r.bags())).append(". ");
+            }
+            String fresh = switch (r.freshnessKey()) {
+                case "fares.fresh.hours" -> msg("fares.fresh.hours", r.freshnessHours());
+                case "fares.fresh.live" -> msg("fares.fresh.live");
+                default -> msg("fares.fresh.unknown");
+            };
+            sb.append(esc(fresh)).append(".\n");
+        }
+        sb.append("\n").append(esc(msg("fares.commission"))).append("\n\n");
+    }
+
+    private static String fareLeg(FlightView.FareLegView l) {
+        String ns = msg("fares.not_stated");
+        List<String> parts = new java.util.ArrayList<>();
+        if (l.carriers() != null) {
+            parts.add(l.carriers());
+        }
+        parts.add(l.route() != null ? l.route() : ns);
+        parts.add((l.stops() != null ? l.stops() : ns) + (l.via() != null ? " via " + l.via() : ""));
+        parts.add("depart " + (l.departIso() != null ? l.departIso() : ns));
+        parts.add("arrive " + (l.arriveIso() != null ? l.arriveIso() : ns));
+        return esc(String.join(", ", parts));
+    }
+
     private void flights(StringBuilder sb, PlanResult r) {
         var f = r.flights();
         if (f == null) {
@@ -485,6 +539,9 @@ public class MarkdownExporter {
         }
         if (v.openJawSuggestion() != null) {
             sb.append("> ").append(esc(v.openJawSuggestion())).append("\n\n");
+        }
+        if (v.showFares()) {
+            farePicks(sb, v);
         }
         if (v.showPicks()) {
             sb.append("### Picks\n\n");

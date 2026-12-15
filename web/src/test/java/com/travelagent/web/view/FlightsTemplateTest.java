@@ -174,7 +174,7 @@ class FlightsTemplateTest extends AbstractWebTest {
                 o.arrivalIata(), o.departureIata());
         var section = new PlanResult.FlightSection(f.dataSource(), f.searchParams(), List.of(bad), f.searchLinks(),
                 f.tips(), new PlanResult.FlightPicks("f1", "f1", "f1"), f.picksSummary(), f.airlineLinks(),
-                f.research(), f.scoring(), f.routeFacts(), f.openJawSuggestion(), f.routeInfo(), f.airportComparison());
+                f.research(), f.scoring(), f.routeFacts(), f.openJawSuggestion(), f.routeInfo(), f.airportComparison(), f.farePicks(), f.fareSearch());
         FlightView v = FlightView.of(section, links, fmt, false);
         assertEquals(3, v.picks().size());
         v.picks().forEach(p -> {

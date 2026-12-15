@@ -10,6 +10,7 @@ import com.travelagent.web.client.AgentJson;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Strict deserialization (unknown properties fail) to catch drift between the Java records and the contract. */
@@ -281,6 +282,35 @@ class ContractExamplesTest {
         var hint = p.overview().warnings().stream().filter(w -> "FLIGHT_MONTH_HINT".equals(w.code())).findFirst().orElseThrow();
         assertEquals("INFO", hint.severity());
         check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_17_parses_fare_picks() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_17.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.17", p.contractVersion());
+        assertEquals(3, p.flights().farePicks().size());
+        assertEquals(List.of("BEST_BALANCE", "NON_STOP"), p.flights().farePicks().get(0).labels());
+        assertEquals("BEY", p.flights().farePicks().get(0).outbound().fromIata());
+        check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_16_has_no_fare_picks() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_16.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertTrue(p.flights().farePicks() == null || p.flights().farePicks().isEmpty());
+    }
+
+    @Test
+    void fare_book_link_example_parses() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "fare-book-link.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        FareBookLink l = strict.readValue(file.toFile(), FareBookLink.class);
+        assertTrue(l.url().startsWith("https://links.duffel.com/"));
+        assertTrue(l.expiresAt() != null);
     }
 
     @Test

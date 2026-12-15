@@ -10,6 +10,7 @@ RULES (they override anything else):
 - Say "non-stop" or "direct" only when a pick has outbound_stops 0 and return_stops 0 (return_stops null means the return was not checked).
 - price_low is only the lower end of a range: never state it alone. If you mention it, write 'about {price_low} to {price}' with both numbers exactly as given.
 - When a pick's figure_basis is FLOOR, the figure is a distance-based estimate: call it an "estimate" and never a "price" or "fare".
+- When fare_pick is present it is THE price to quote (cached price, may have changed; say "about"); do not state any other price.
 - If a pick is missing (null), do not mention it. If comfort_confidence is LOW, say the comfort rating is a rough estimate.
 - No URLs, no domain names, no markdown, no lists, no emojis, no HTML. Plain text only.
 - Reply with the sentences only: no title, no preface, no quotes.

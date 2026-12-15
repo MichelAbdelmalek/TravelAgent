@@ -105,4 +105,14 @@ class ExportControllerTest extends AbstractWebTest {
                     .andExpect(status().isNotFound());
         }
     }
+
+    @Test
+    void print_view_has_picks_but_no_book_link() throws Exception {
+        MockHttpSession s = arrange("plan-result-fare-picks.json");
+        mvc.perform(get("/plans/" + jobOf(s) + "/print").session(s).with(remoteAddr("10.60.0.9")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Best balance")))
+                .andExpect(content().string(containsString("We may earn a commission")))
+                .andExpect(content().string(not(containsString("href=\"https://www.aviasales.com"))));
+    }
 }

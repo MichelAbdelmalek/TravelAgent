@@ -20,6 +20,7 @@ ALLOWED_EXTRA = (
     "http_status",
     "reason",
     "iteration",
+    "fare_dates",
     # per-step LLM telemetry (enums, counts and numbers only)
     "step",
     "ok",

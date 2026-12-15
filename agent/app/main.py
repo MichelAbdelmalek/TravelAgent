@@ -31,6 +31,7 @@ from app.llm.routing import ModelRouter
 from app.logging_setup import setup_logging
 from app.orchestration.orchestrator import Orchestrator, Services, StubOrchestrator
 from app.services.cache import ResultCache
+from app.services.fare_service import build_fare_service
 from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import load_official_domains
@@ -119,25 +120,28 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
         await router.refresh_if_due()  # lists local models only when a task has a fallback ladder; never pulls
         store = JobStore(settings.job_ttl_seconds, settings.max_tokens_per_job)
         official = load_official_domains()
+        fx = FxService(http, settings.fx_api_base_url)
+        cache = ResultCache(
+            {
+                "VISA": settings.cache_ttl_visa_seconds,
+                "ESSENTIALS": settings.cache_ttl_essentials_seconds,
+                "FLIGHTS": settings.cache_ttl_flights_seconds,
+                "HOTELS": settings.cache_ttl_hotels_seconds,
+            }
+        )
         svc = Services(
             settings=settings,
             store=store,
             llm=llm,
             http=http,
             official=official,
-            cache=ResultCache(
-                {
-                    "VISA": settings.cache_ttl_visa_seconds,
-                    "ESSENTIALS": settings.cache_ttl_essentials_seconds,
-                    "FLIGHTS": settings.cache_ttl_flights_seconds,
-                    "HOTELS": settings.cache_ttl_hotels_seconds,
-                }
-            ),
-            fx=FxService(http, settings.fx_api_base_url),
+            cache=cache,
+            fx=fx,
             link_checker=LinkChecker(http, settings),
             amadeus=AmadeusClient(http, settings) if settings.amadeus_enabled else None,
             places=PlacesClient(http, settings) if settings.places_enabled else None,
             router=router,
+            fares=build_fare_service(http, settings, fx, cache),
         )
         if orchestrator_factory is not None:
             orchestrator = orchestrator_factory(svc)
