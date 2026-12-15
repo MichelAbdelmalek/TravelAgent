@@ -177,6 +177,18 @@ class Settings(BaseSettings):
     fare_timeout_s: float = Field(default=8.0, ge=1.0, le=20.0)
     fare_deadline_s: float = Field(default=20.0, ge=5.0, le=60.0)
 
+    # Duffel (milestone 2). Offers reach a traveller only with a duffel_live_ token AND duffel_env == "live".
+    duffel_token: SecretStr | None = None
+    duffel_env: Literal["test", "live"] = "test"
+    duffel_base_url: str = "https://api.duffel.com"
+    duffel_version: str = "v2"
+    duffel_supplier_timeout_ms: int = Field(default=10000, ge=2000, le=20000)
+    duffel_links_enabled: bool = False
+    duffel_links_hosts: str = "links.duffel.com"
+    web_public_base_url: str = "http://127.0.0.1:8080"
+    fare_link_max_per_job_per_hour: int = Field(default=5, ge=1, le=20)
+    fare_link_max_per_hour: int = Field(default=60, ge=1, le=300)
+
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
     passport_index_stale_months: int = Field(default=6, ge=1)
@@ -308,6 +320,7 @@ class Settings(BaseSettings):
         "stub_result_path",
         "travelpayouts_token",
         "travelpayouts_marker",
+        "duffel_token",
         mode="before",
     )
     @classmethod
@@ -376,6 +389,7 @@ class Settings(BaseSettings):
         for name, url, host in (
             ("TRAVELPAYOUTS_BASE_URL", self.travelpayouts_base_url, "api.travelpayouts.com"),
             ("AVIASALES_BOOK_BASE_URL", self.aviasales_book_base_url, "www.aviasales.com"),
+            ("DUFFEL_BASE_URL", self.duffel_base_url, "api.duffel.com"),
         ):
             parts = urlsplit(url)
             try:
@@ -389,6 +403,19 @@ class Settings(BaseSettings):
     @property
     def aviasales_enabled(self) -> bool:
         return bool(self.fare_sources_enabled and self.travelpayouts_token and self.travelpayouts_marker)
+
+    @property
+    def duffel_enabled(self) -> bool:
+        return bool(self.fare_sources_enabled and self.duffel_token)
+
+    @property
+    def duffel_live_ready(self) -> bool:
+        return bool(
+            self.duffel_enabled
+            and self.duffel_token is not None
+            and self.duffel_token.get_secret_value().startswith("duffel_live_")
+            and self.duffel_env == "live"
+        )
 
     @model_validator(mode="after")
     def _flight_weights(self) -> Settings:
