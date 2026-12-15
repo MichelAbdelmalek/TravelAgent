@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
+import respx
+from pydantic import SecretStr
 
 from app.agents.base import AgentContext
 from app.agents.flights import FlightAgent
@@ -22,9 +26,11 @@ from app.models.sections import (
     PriceBasis,
 )
 from app.orchestration.fallbacks import deterministic_brief
-from app.services.fare_service import FareOutcome
+from app.services import netguard
+from app.services.fare_service import FareOutcome, build_fare_service
 from app.services.link_policy import load_official_domains
 from app.services.usage import UsageTracker
+from app.tools.fares import base as fares_base
 from app.tools.web import WebToolkit
 
 from .conftest import load_example, orchestrator_class
@@ -137,3 +143,93 @@ async def test_both_orchestrators_carry_picks(settings, monkeypatch, orch):
     assert isinstance(fl_sec, FlightSection) and len(fl_sec.fare_picks) == 3
     assert job.fare_offers == {"fp_1": "off_123"}
     assert "off_123" not in job.result.model_dump_json()
+
+
+# ---- Task 11: end to end with the real AviasalesClient and FareService, HTTP mocked ----
+
+FIX = Path(__file__).parent / "fixtures" / "fares"
+PUBLIC_IP = "93.184.216.34"
+PATH = "/aviasales/v3/prices_for_dates"
+JSON_H = {"content-type": "application/json"}
+
+
+@pytest.fixture
+def stub_dns(monkeypatch):
+    async def fake(host):
+        return [PUBLIC_IP]
+
+    monkeypatch.setattr(netguard, "resolve_host", fake)
+    monkeypatch.setattr(fares_base, "_SHARED", None)  # fresh process-wide gate per test
+
+
+def e2e_req() -> PlanRequest:
+    d = load_example("plan-request.json")
+    d["origin"] = {"city": "Beirut", "airport_iata": "BEY"}
+    d["destination"] = {"country": "DE", "cities": ["Berlin"]}
+    d["dates"] = {"mode": "EXACT", "start_date": "2027-05-12", "end_date": "2027-05-22"}
+    adult = dict(d["travelers"][0])
+    d["travelers"] = [adult, {**adult, "ref": "t2"}]
+    return PlanRequest.model_validate(d)
+
+
+async def e2e_section(settings, monkeypatch, http, *, token: bool, flag: bool = True):
+    official = load_official_domains()
+    s = settings.model_copy(update={
+        "fare_sources_enabled": flag,
+        "travelpayouts_token": SecretStr("tp-tok-123") if token else None,
+        "travelpayouts_marker": "777" if token else None,
+    })
+    req = e2e_req()
+    brief = deterministic_brief(req, official)
+    patch_research(monkeypatch, research_result([option(1, 300, stops=1, dur=700), option(2, 500, stops=0)], observations=2))
+    fares = build_fare_service(http, s, None, None)
+    web = WebToolkit(s, http, UsageTracker(10**9), official)
+    ctx = AgentContext(settings=s, runtime=DummyRuntime(), web=web, official=official, fares=fares)
+    return (await FlightAgent(ctx).build_deterministic(req, brief)).section_model
+
+
+def fx(name: str) -> dict:
+    return json.loads((FIX / name).read_text())
+
+
+@respx.mock
+async def test_e2e_aviasales_fixture_bey_ber(settings, monkeypatch, stub_dns):
+    route = respx.route(method="GET", host=PUBLIC_IP, path=PATH)
+    route.side_effect = [
+        httpx.Response(200, json=fx("aviasales_bey_ber_any.json"), headers=JSON_H),
+        httpx.Response(200, json=fx("aviasales_bey_ber_direct.json"), headers=JSON_H),
+    ]
+    async with httpx.AsyncClient() as http:
+        s = await e2e_section(settings, monkeypatch, http, token=True)
+    assert route.call_count == 2
+    assert [p.labels[0] for p in s.fare_picks] == [
+        FarePickLabel.BEST_BALANCE, FarePickLabel.CHEAPEST, FarePickLabel.NON_STOP,
+    ]
+    assert s.fare_search is not None and s.fare_search.answered == [FareSource.AVIASALES_CACHED]
+    for p in s.fare_picks:
+        assert p.book_link is not None and p.book_link.url.startswith("https://www.aviasales.com/")
+        assert "marker=777" in p.book_link.url and "tp-tok-123" not in p.book_link.url
+
+
+async def test_e2e_tokens_removed_tab_unchanged(settings, monkeypatch, stub_dns):
+    async with httpx.AsyncClient() as http:
+        with respx.mock(assert_all_called=False) as m:
+            route = m.route()
+            on = await e2e_section(settings, monkeypatch, http, token=False, flag=True)
+            assert route.call_count == 0
+        off = await e2e_section(settings, monkeypatch, http, token=False, flag=False)
+    assert on.fare_picks == [] and on.fare_search is None
+    assert on.model_dump(exclude={"research"}) == off.model_dump(exclude={"research"})
+
+
+@respx.mock
+async def test_e2e_provider_down_tab_unchanged(settings, monkeypatch, stub_dns):
+    route = respx.route(method="GET", host=PUBLIC_IP, path=PATH).respond(503, json={}, headers=JSON_H)
+    async with httpx.AsyncClient() as http:
+        down = await e2e_section(settings, monkeypatch, http, token=True)
+        base = await e2e_section(settings, monkeypatch, http, token=False, flag=False)
+    assert route.call_count >= 1
+    assert down.fare_picks == []
+    assert down.fare_search is None  # picks-only gate (5ac36f3): an outage leaves no trace on the section
+    assert [o.model_dump() for o in down.options] == [o.model_dump() for o in base.options]
+    assert down.picks == base.picks and down.picks_summary == base.picks_summary

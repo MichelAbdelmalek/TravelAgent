@@ -226,13 +226,17 @@ async def test_no_pii_in_logs(settings, caplog):
     with caplog.at_level(logging.DEBUG):
         await svc(settings, [c]).picks_for(req, make_brief())
         await svc(settings, [FakeClient(AV, exc=RuntimeError("BEY BER 412"))]).picks_for(req, make_brief())
-    text = caplog.text + " ".join(str(r.__dict__) for r in caplog.records if r.name.startswith("app.services.fare"))
-    for bad in (MARKER_NAME, "BEY", "BER", "412", "tp-tok"):
-        assert bad not in text
-    keys = {k for r in caplog.records if r.name.startswith("app.services.fare") for k in r.__dict__} 
-    allowed = {"status", "items_kept", "items_dropped", "seconds", "requests", "cached", "reason", "source", "event"}
+    allowed = {"event", "source", "status", "reason", "items_kept", "items_dropped", "seconds", "requests", "cached"}
+    recs = [r for r in caplog.records if r.name.startswith("app.services.fare")]
+    assert recs
     std = set(logging.LogRecord("n", 1, "p", 1, "m", None, None).__dict__) | {"message", "asctime", "taskName"}
-    assert keys - std <= allowed
+    text = ""
+    for r in recs:
+        extra = {k: v for k, v in r.__dict__.items() if k not in std}
+        assert set(extra) <= allowed
+        text += r.getMessage() + " " + " ".join(f"{k}={v}" for k, v in extra.items() if k not in ("seconds", "items_kept", "items_dropped", "requests")) + " "
+    for bad in (MARKER_NAME, "BEY", "BER", "412", "tp-tok", "2027", "http", "off_"):
+        assert bad not in text
 
 
 async def test_deadline_bounds_fx_conversion_too(settings):
