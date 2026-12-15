@@ -353,6 +353,17 @@ async def test_duffel_and_aviasales_same_flight_merged(settings):
     assert out.picks[0].source == DU and out.picks[0].price_per_person.amount == 430
 
 
+async def test_offer_ref_follows_the_pick_not_a_rematch(settings):
+    """M3: two Duffel offers with the same outbound and price but a different return keep their own ids."""
+    a = off(400, 0, source=DU, ref="off_A")
+    a = FareOffer(**{**a.__dict__, "inbound": a.inbound.model_copy(update={"stops": 1})})
+    b = off(400, 0, source=DU, ref="off_B")
+    b = FareOffer(**{**b.__dict__, "inbound": b.inbound.model_copy(update={"depart_at_local": "2027-05-22T19:00"})})
+    out = await svc(settings, [FakeClient(DU, offers=[a, b])]).picks_for(make_req(), make_brief())
+    assert [p.id for p in out.picks] == ["fp_1", "fp_2"]
+    assert out.offer_refs == {"fp_1": "off_A", "fp_2": "off_B"}
+
+
 async def test_duffel_not_live_skipped(settings):
     du = FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])
     out = await svc(settings, [du, FakeClient(AV, offers=[duo(412, AV)])], live=False,

@@ -97,6 +97,11 @@ def _aware(v: datetime | None) -> datetime | None:
 
 
 def build_fare_picks(priced: list[_PRICED], currency: str) -> list[FarePick]:
+    return [p for p, _ in build_fare_picks_with_offers(priced, currency)]
+
+
+def build_fare_picks_with_offers(priced: list[_PRICED], currency: str) -> list[tuple[FarePick, FareOffer]]:
+    """Each pick with the source offer it was built from (M3: the offer id is carried, never re-matched)."""
     items = _dedupe(priced)
     if not items:
         return []
@@ -129,10 +134,10 @@ def build_fare_picks(priced: list[_PRICED], currency: str) -> list[FarePick]:
         labels[it[0]].append(label)
 
     currency = currency.upper()
-    rows: list[FarePick] = []
+    rows: list[tuple[FarePick, FareOffer]] = []
     for n, (idx, (o, converted)) in enumerate(order, start=1):
         differs = o.price_per_person.currency.upper() != currency
-        rows.append(
+        rows.append((
             FarePick(
                 id=f"fp_{n}",
                 labels=labels[idx],
@@ -150,6 +155,7 @@ def build_fare_picks(priced: list[_PRICED], currency: str) -> list[FarePick]:
                 seen_at=_aware(o.seen_at),
                 expires_at=_aware(o.expires_at),
                 book_link=Link(url=o.book_url, label="Book", kind=LinkKind.BOOKING) if o.book_url else None,
-            )
-        )
+            ),
+            o,
+        ))
     return rows

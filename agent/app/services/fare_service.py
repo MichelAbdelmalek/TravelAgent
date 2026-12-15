@@ -36,7 +36,7 @@ from app.models.sections import (
 )
 from app.orchestration.fallbacks import flight_search_params
 from app.services.cache import ResultCache
-from app.services.fare_picks import build_fare_picks, convert_offers
+from app.services.fare_picks import build_fare_picks_with_offers, convert_offers
 from app.tools.fares.aviasales import AviasalesClient
 from app.tools.fares.base import FareOffer, FareQuery, FareSourceClient, FareUnavailable, shared_fare_gate
 from app.tools.fares.duffel import DuffelClient
@@ -258,17 +258,12 @@ class FareService:
             answered.append(c.source)
             priced.extend(conv)
 
-        picks = build_fare_picks(priced, q.currency)
+        pairs = build_fare_picks_with_offers(priced, q.currency)
+        picks = [p for p, _ in pairs]
         if self._s.duffel_links_enabled:  # Duffel picks carry no link; the web app books them through the agent
             picks = [p.model_copy(update={"book_via_agent": True}) if p.source == FareSource.DUFFEL_LIVE else p
                      for p in picks]
-        refs: dict[str, str] = {}
-        for p in picks:
-            if p.source == FareSource.DUFFEL_LIVE:
-                for o, _ in priced:
-                    if o.source == p.source and o.offer_ref and o.outbound == p.outbound and o.price_per_person == p.price_per_person:
-                        refs[p.id] = o.offer_ref
-                        break
+        refs: dict[str, str] = {p.id: o.offer_ref for p, o in pairs if p.source == FareSource.DUFFEL_LIVE and o.offer_ref}
         urls = [p.book_link.url for p in picks if p.book_link]
         search = FareSearch(
             asked=[c.source for c in asked_clients],
