@@ -305,3 +305,14 @@ class DuffelClient:
         offers = [o for o in offers if o.offer_ref == offer_id]
         self._log("ok" if offers else "empty", kept=len(offers), started=started)
         return offers[0] if offers else None
+
+    async def create_links_session(self, data: dict[str, Any]) -> str | None:
+        """POST /links/sessions; the raw data.url when it is a string, else None. The caller validates the URL."""
+        if not self._s.duffel_live_ready:
+            return None
+        started = time.monotonic()
+        _, body = await self._call("POST", "/links/sessions", {"data": data})
+        inner = body.get("data")
+        url = inner.get("url") if isinstance(inner, dict) else None
+        self._log("ok" if isinstance(url, str) else "empty", started=started)
+        return url if isinstance(url, str) else None
