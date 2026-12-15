@@ -230,3 +230,74 @@ async def test_logs_have_no_url_or_ids(settings, caplog):
     assert any(r.name == "app.services.fare_links" for r in caplog.records)
     for forbidden in ("links.duffel.com", "off_", str(job.job_id), "duffel_live_x", "620", "1240"):
         assert forbidden not in text
+
+
+def _offer_body(total="1240.00", cur="EUR", expires="2027-04-01T12:30:00Z", drop_total=False, passengers=2):
+    body = json.loads((FIX / "duffel_offer.json").read_text())
+    d = body["data"]
+    d["total_amount"], d["total_currency"], d["expires_at"] = total, cur, expires
+    if expires is None:
+        del d["expires_at"]
+    d["passengers"] = d["passengers"][:passengers]
+    return body
+
+
+@respx.mock
+async def test_missing_total_on_pick_uses_recomputed_total(settings):
+    _mock()
+    job = _job()  # the pick has no price_total
+    assert (await _create(settings, job=job)).url == LINK  # 620.00 x 2 == 1240.00
+    # 1240.01 for 2 passengers quantizes to 620.00 per person: per-person equal, total differs by one cent
+    _, sess = _mock(offer_json=_offer_body(total="1240.01"))
+    sess.reset()
+    with pytest.raises(FareLinkError) as e:
+        await _create(settings, job=job)
+    assert e.value.code == "OFFER_EXPIRED" and sess.call_count == 0
+
+
+@respx.mock
+async def test_missing_total_on_offer_never_falls_through(settings):
+    job = _job()
+    job.result.flights.fare_picks[0] = job.result.flights.fare_picks[0].model_copy(
+        update={"price_total": Money(amount=Decimal("1240.01"), currency="EUR")}
+    )
+    _, sess = _mock()  # offer total 1240.00 -> differs from the pick's 1240.01
+    with pytest.raises(FareLinkError) as e:
+        await _create(settings, job=job)
+    assert e.value.code == "OFFER_EXPIRED" and sess.call_count == 0
+
+
+def test_same_price_missing_both_totals_is_not_equal():
+    from app.services.fare_links import _same_price
+    from app.tools.fares.duffel import parse_offers
+
+    offer = parse_offers(json.loads((FIX / "duffel_offer.json").read_text()) | {"data": {"offers": [json.loads((FIX / "duffel_offer.json").read_text())["data"]]}})[0]
+    pick = _job().result.flights.fare_picks[0]
+    assert _same_price(pick, offer)
+    no_total = type(offer)(**{**offer.__dict__, "price_total": None})
+    assert not _same_price(pick, no_total)  # n not derivable: expired, never "equal"
+
+
+@respx.mock
+async def test_offer_without_expiry_is_expired(settings):
+    _, sess = _mock(offer_json=_offer_body(expires=None))
+    with pytest.raises(FareLinkError) as e:
+        await _create(settings)
+    assert e.value.code == "OFFER_EXPIRED" and sess.call_count == 0
+
+
+@pytest.mark.parametrize("url", ["https://plans.example", "http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080"])
+def test_public_base_url_ok(settings, url):
+    assert _settings(settings, web_public_base_url=url) is not None
+    Settings(**{**settings.model_dump(), "duffel_links_enabled": True, "web_public_base_url": url})
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://example.com", "https://u:p@plans.example", "https://u@plans.example", "https://plans.example/?a=1",
+     "https://plans.example/#x", "ftp://plans.example", "https://", "http://127.0.0.1.evil.example"],
+)
+def test_public_base_url_bad_rejected_when_links_on(settings, url):
+    with pytest.raises(ValueError):
+        Settings(**{**settings.model_dump(), "duffel_links_enabled": True, "web_public_base_url": url})
+    Settings(**{**settings.model_dump(), "duffel_links_enabled": False, "web_public_base_url": url})  # off: not checked

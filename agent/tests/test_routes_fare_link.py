@@ -73,3 +73,14 @@ def test_unconfigured_real_path_is_503(api):
     r = api.request("POST", f"/v1/plans/{job.job_id}/fares/fp_1/book-link", {})
     assert r.status_code == 503 and r.json()["error"]["code"] == "FARE_LINK_UNAVAILABLE"
     assert json.dumps(r.json()).count("duffel") == 0
+
+
+def test_route_wrong_signature_is_401(api):
+    from .conftest import SECRET, signed_headers
+
+    job = _job()
+    _put(api, job)
+    path = f"/v1/plans/{job.job_id}/fares/fp_1/book-link"
+    h = signed_headers("POST", path, b"{}", secret=SECRET + "x")
+    h["Content-Type"] = "application/json"
+    assert api.c.post(path, content=b"{}", headers=h).status_code == 401

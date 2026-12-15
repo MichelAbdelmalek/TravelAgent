@@ -400,6 +400,29 @@ class Settings(BaseSettings):
                 raise ValueError(f"{name} must be an https URL on exactly {host}")
         return self
 
+    @model_validator(mode="after")
+    def _web_public_base(self) -> Settings:
+        if not self.duffel_links_enabled:
+            return self
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(self.web_public_base_url)
+        try:
+            parts.port  # noqa: B018 - raises on a bad port
+        except ValueError:
+            raise ValueError("WEB_PUBLIC_BASE_URL has a bad port") from None
+        local = parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1")
+        if (
+            not (parts.scheme == "https" or local)
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("WEB_PUBLIC_BASE_URL must be https (http only for 127.0.0.1, localhost or [::1]) without userinfo, query or fragment")
+        return self
+
     @property
     def aviasales_enabled(self) -> bool:
         return bool(self.fare_sources_enabled and self.travelpayouts_token and self.travelpayouts_marker)

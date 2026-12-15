@@ -21,9 +21,10 @@ import httpx
 
 from app.config import Settings
 from app.jobs.store import Job
+from app.models.common import Money
 from app.models.fares import FareBookLink
-from app.models.sections import FareSource
-from app.tools.fares.base import FareUnavailable
+from app.models.sections import FarePick, FareSource
+from app.tools.fares.base import FareOffer, FareUnavailable
 from app.tools.fares.duffel import DuffelClient
 
 log = logging.getLogger(__name__)
@@ -58,8 +59,10 @@ class LinkLimiter:
         now = self._clock()
         cutoff = now - _WINDOW_S
         self._prune(self._all, cutoff)
-        for k in [k for k, q in self._jobs.items() if (self._prune(q, cutoff), not q)[1]]:
-            del self._jobs[k]
+        for k, q in list(self._jobs.items()):
+            self._prune(q, cutoff)
+            if not q:
+                del self._jobs[k]
         mine = self._jobs.get(job_id, deque())
         if len(mine) >= self._per_job or len(self._all) >= self._overall:
             return False
@@ -94,6 +97,22 @@ def _allowed_url(value: object, hosts: frozenset[str]) -> str | None:
     return value
 
 
+def _same_price(pick: FarePick, offer: FareOffer) -> bool:
+    """Per-person AND total must match. A missing total is recomputed as per-person x passengers; never 'equal' by default."""
+    a, b = pick.price_per_person, offer.price_per_person
+    if a.currency != b.currency or Decimal(a.amount) != Decimal(b.amount):
+        return False
+    known = pick.price_total or offer.price_total
+    if known is None or Decimal(b.amount) <= 0 or Decimal(a.amount) <= 0:
+        return False
+    n = (Decimal(known.amount) / Decimal(a.amount)).to_integral_value()
+    if n < 1:
+        return False
+    pt = pick.price_total or Money(amount=Decimal(a.amount) * n, currency=a.currency)
+    ot = offer.price_total or Money(amount=Decimal(b.amount) * n, currency=b.currency)
+    return pt.currency == ot.currency == a.currency and Decimal(pt.amount) == Decimal(ot.amount)
+
+
 async def create_book_link(
     job: Job, pick_id: str, *, duffel: DuffelClient, settings: Settings, limiter: LinkLimiter, http: httpx.AsyncClient | None
 ) -> FareBookLink:
@@ -117,12 +136,9 @@ async def create_book_link(
     shown = pick.price_per_person
     if (
         offer is None
-        or (offer.expires_at is not None and offer.expires_at <= now)
-        or offer.price_per_person.currency != shown.currency
-        or Decimal(offer.price_per_person.amount) != Decimal(shown.amount)
-        or (pick.price_total is not None and offer.price_total is not None
-            and (offer.price_total.currency != pick.price_total.currency
-                 or Decimal(offer.price_total.amount) != Decimal(pick.price_total.amount)))
+        or offer.expires_at is None
+        or offer.expires_at <= now
+        or not _same_price(pick, offer)
     ):
         _log("offer_expired")
         raise FareLinkError("OFFER_EXPIRED")
