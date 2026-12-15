@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+import pytest
+
 from app.models.common import BudgetItem, Money
 from app.models.sections import (
     FareLeg,
@@ -133,13 +135,22 @@ async def test_lean_tradeoff_and_option_id_with_picks():
     assert lean.flight_option_id is None  # a pick is not in options: no dangling reference
 
 
-def test_tier_and_budget_agree_on_the_pick():
+async def test_tier_and_budget_agree_on_the_pick():
+    """M2 / ledger T8: plan in EUR, a USD web option and an unconverted EUR pick. The tier must read the same EUR pick
+    as the budget line (before 5ac36f3 it read the plan currency from the USD web option and used the web figure)."""
     from app.services.budget_tier import flight_usd_for_tier
 
-    req = req_with()
+    req = req_with(currency="EUR")
     brief = deterministic_brief(req, load_official_domains())
-    foreign = section_with([], [pick(FarePickLabel.BEST_BALANCE, 440, ccy="EUR")])
-    assert pick_flight_option(foreign, "USD") is None
-    assert flight_usd_for_tier(req, brief, foreign, 1.0) is None or flight_usd_for_tier(req, brief, foreign, 1.0) != 440 * len(req.travelers)
+    f = section_with([web_option(520)], [pick(FarePickLabel.BEST_BALANCE, 440, ccy="EUR")])
+    n = len(req.travelers)
+    per_eur = 1.1  # USD per EUR
+    assert flight_usd_for_tier(req, brief, f, per_eur) == pytest.approx(440 * n * per_eur)
+    b = await BudgetCalculator(FakeFx(1.0)).compute(req, brief, flights=f)
+    ln = next(x for x in b.lines if x.category == BudgetItem.FLIGHTS)
+    assert ln.amount.currency == "EUR" and ln.amount.amount == Decimal(440) * n
+    assert flight_usd_for_tier(req, brief, f, per_eur) == pytest.approx(float(ln.amount.amount) * per_eur)
+    # a plain USD plan with a USD pick is unchanged
     ok = section_with([], [pick(FarePickLabel.BEST_BALANCE, 480)])
-    assert flight_usd_for_tier(req, brief, ok, 1.0) == 480 * len(req.travelers)
+    usd_req = req_with()
+    assert flight_usd_for_tier(usd_req, brief, ok, 1.0) == 480 * len(usd_req.travelers)
