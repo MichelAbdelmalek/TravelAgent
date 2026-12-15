@@ -164,4 +164,67 @@ class FlightsFarePicksTemplateTest extends AbstractWebTest {
         assertEquals(List.of("fares.label.BEST_BALANCE"), rows.get(0).labelKeys());
         assertFalse(flightsTab(render(p, "10.60.0.50")).contains("MYSTERY"));
     }
+
+    private static PlanResult duffelMutated(Mutation m) throws Exception {
+        JsonNode root = AgentJson.lenient().valueToTree(fixture("plan-result-fare-picks-duffel.json"));
+        JsonNode picks = root.get("flights").get("fare_picks");
+        m.apply((ObjectNode) picks.get(0), (ObjectNode) picks.get(1));
+        return AgentJson.lenient().treeToValue(root, PlanResult.class);
+    }
+
+    @Test
+    void duffel_row_has_post_form_with_csrf_and_no_href() throws Exception {
+        String block = fareBlock(flightsTab(render(fixture("plan-result-fare-picks-duffel.json"), "10.60.0.51")));
+        assertEquals(3, count(block, "<form "));
+        assertTrue(block.contains("method=\"post\"") && block.contains("/fares/fp_1/book\""), block);
+        assertTrue(block.contains("name=\"_csrf\""), block);
+        assertTrue(block.contains("You choose and pay for the flight on Duffel"), block);
+        assertFalse(block.contains("href="), block);
+        assertFalse(block.toLowerCase().contains("duffel.com"), block);
+    }
+
+    @Test
+    void duffel_row_says_checked_live() throws Exception {
+        String block = fareBlock(flightsTab(render(fixture("plan-result-fare-picks-duffel.json"), "10.60.0.52")));
+        assertTrue(block.contains("Duffel (checked live)") && block.contains("Checked live"), block);
+        assertTrue(block.contains("1 checked bag(s) per person") && block.contains("No checked bag"), block);
+        assertEquals(1, count(block, "not stated"), "only the third row has no bag statement");
+    }
+
+    @Test
+    void duffel_row_without_links_flag_has_no_button() throws Exception {
+        PlanResult p = duffelMutated((a, b) -> a.put("book_via_agent", false));
+        String block = fareBlock(flightsTab(render(p, "10.60.0.53")));
+        assertEquals(2, count(block, "<form "));
+        assertFalse(block.contains("/fares/fp_1/book"), block);
+    }
+
+    @Test
+    void print_and_markdown_have_no_duffel_button() throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpSession owner = ownerSession(id, Map.of("t1", "Jane Traveler"));
+        when(client.result(id)).thenReturn(Optional.of(fixture("plan-result-fare-picks-duffel.json")));
+        String html = mvc.perform(get("/plans/" + id + "/print").session(owner).with(remoteAddr("10.60.0.54")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String block = fareBlock(html);
+        assertFalse(block.contains("<form ") || block.contains("/book") || block.contains("_csrf"), block);
+        assertTrue(block.contains("Duffel (checked live)"), block);
+    }
+
+    @Test
+    void fare_notice_expired_rendered() throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpSession owner = ownerSession(id, Map.of("t1", "Jane Traveler"));
+        when(client.result(id)).thenReturn(Optional.of(fixture("plan-result-fare-picks-duffel.json")));
+        when(client.fareBookLink(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("fp_1")))
+                .thenThrow(new com.travelagent.web.client.AgentServiceException.Conflict());
+        String html = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/plans/" + id + "/fares/fp_1/book").session(owner).with(remoteAddr("10.60.0.55"))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String tab = flightsTab(html);
+        int notice = tab.indexOf("The price changed or the offer is gone");
+        assertTrue(notice > 0, "notice missing");
+        assertTrue(notice < tab.indexOf("fare-picks"), "notice must be above the fare block");
+    }
 }

@@ -323,4 +323,12 @@ class MarkdownExporterTest {
         assertFalse(flights.contains("commission"));
         assertTrue(flights.contains("### Picks"));
     }
+
+    @Test
+    void markdown_duffel_picks_have_no_book_entry_or_link() throws IOException {
+        String flights = flightsSection(exporter.export(load("plan-result-fare-picks-duffel.json"), Map.of()));
+        String block = flights.substring(flights.indexOf("### Flight picks"), flights.indexOf("### Picks"));
+        assertTrue(block.contains("Duffel (checked live)") && block.contains("Checked live"), block);
+        assertFalse(block.contains("Book") || block.contains("http") || block.contains("/book"), block);
+    }
 }

@@ -139,8 +139,8 @@ public record FlightView(
     private static String bags(PlanResult.FarePick p) {
         List<String> parts = new ArrayList<>();
         if (p.checkedBagsIncluded() != null) {
-            parts.add(p.checkedBagsIncluded() == 0 ? "no checked bag"
-                    : p.checkedBagsIncluded() + " checked bag" + (p.checkedBagsIncluded() == 1 ? "" : "s"));
+            parts.add(p.checkedBagsIncluded() == 0 ? "No checked bag"
+                    : p.checkedBagsIncluded() + " checked bag(s) per person");
         }
         if (p.cabinBagIncluded() != null) {
             parts.add(p.cabinBagIncluded() ? "cabin bag included" : "no cabin bag");

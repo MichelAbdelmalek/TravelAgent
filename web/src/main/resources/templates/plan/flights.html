@@ -66,7 +66,11 @@
                   <div th:text="${r.back().stops() != null ? r.back().stops() : #messages.msg('fares.not_stated')} + (${r.back().via() != null} ? ' via ' + ${r.back().via()} : '')">Non-stop</div>
                   <div th:if="${r.back().carriers() != null}" th:text="${r.back().carriers()}">Lufthansa</div>
                 </div>
-              <div class="small mb-2" th:text="${r.bags() != null ? r.bags() : #messages.msg('fares.not_stated')}">Bags</div>
+              <div class="small mb-2 fare-bags" th:text="${r.bags() != null ? r.bags() : #messages.msg('fares.not_stated')}">Bags</div>
+              <form method="post" class="fare-book-form" th:if="${r.bookViaAgent() and !(printView == true or pdf == true)}" th:action="@{/plans/{id}/fares/{p}/book(id=${jobId},p=${r.id()})}">
+                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></button>
+                <span class="small text-body-secondary ms-2" th:text="#{fares.duffel.note}">You choose and pay for the flight on Duffel's page.</span>
+              </form>
               <a class="btn btn-sm btn-outline-primary" th:if="${r.book() != null and !(printView == true or pdf == true)}" th:href="${r.book().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></a>
             </div>
           </div>
