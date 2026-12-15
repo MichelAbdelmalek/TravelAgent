@@ -200,6 +200,9 @@ has no effect: the scan is controlled only by `FLIGHT_SCAN_ENABLED` (with `HITL_
 `FLIGHT_MONTH_HINT` (INFO, contract 1.16) compares the cheapest month-level web-seen price of the scanned months when the window crosses a month and the gap is at least `FLIGHT_SCAN_GOOD_PRICE_PCT`; no extra searches; it can appear together with `FLIGHT_SCAN_NO_PRICE`; the plan dates are not changed. Deploy the agent before web. Not rebuilt, not run live.
 Deploy order: agent first, then web. Rollback: `FLIGHT_SCAN_ENABLED=false` and `make up` (no rebuild).
 
+**Flight fare sources (`FARE_SOURCES_ENABLED`, contract 1.17, off by default).** Optional Aviasales Data API prices: up to three picks (cheapest, fastest, best balance) with Book links on the Flights tab, only for exact dates and the main pair, adults only. Needs `TRAVELPAYOUTS_TOKEN` (secret) and `TRAVELPAYOUTS_MARKER` (affiliate marker) in `.env`; hosts `api.travelpayouts.com` and `www.aviasales.com`. Limits: `FARE_MAX_REQUESTS_PER_HOUR` (default 60, 1..300), `FARE_BREAKER_TTL_S` (900), `FARE_CACHE_TTL_S` (3600), `FARE_TIMEOUT_S` (8), `FARE_DEADLINE_S` (20); a plan uses 2 requests. With the flexible-dates scan on, days are priced from Aviasales first. Print and Markdown show the picks without Book links. Deploy order: agent first, then web. Rollback: `FARE_SOURCES_ENABLED=false` and `make up` (no rebuild).
+
+
 **Deploy order: agent first, then web.** The agent request models use `extra="forbid"` and the web client must understand the
 new status; an old web with a new agent and the flag on shows the status as RUNNING and the job continues with defaults
 after the timeout. Rollback: `HITL_ENABLED=false` and `make up` (no rebuild).
@@ -271,6 +274,8 @@ real swap time with **installed models only**; it refuses to pull and exits nami
 `BENCH_ARGS="--show-samples 3"` (for the manual rubric). Results by tag: *not measured yet* (the benchmark has not been run).
 
 ## Current status
+
+Flight fare sources, milestone 1 (2026-12-15, branch `claude/flight-fare-sources`, contract 1.17, additive, server-only; plan `docs/superpowers/plans/2026-12-14-flight-fare-sources.md`): see the config paragraph above and `docs/STATUS.md`. 2623 Python tests pass, 392 Java tests run with 0 failures (4 skipped), ruff and mypy clean. Not rebuilt, not run live; the Aviasales response shape is UNVERIFIED until a real response is recorded; Duffel (milestone 2) is not started.
 
 Human-pasted official sources, visa phases 1 and 2 (2026-12-07, contract 1.13, `docs/superpowers/specs/2026-12-07-human-pasted-sources-design.md`): `make curate-visa` prints a draft centre row from pasted official page text (nothing is written; a person confirms it), and the visa tab has a "Paste what the page says" form that shows an unverified result for the traveller's own plan only (stateless, never stored, no link built from the text). Flights (phase 3) are not done. Deploy the agent before web; no rebuild or manual run. Counts: `docs/STATUS.md`.
 
