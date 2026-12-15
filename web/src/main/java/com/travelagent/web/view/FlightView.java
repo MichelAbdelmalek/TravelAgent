@@ -71,7 +71,7 @@ public record FlightView(
 
     /** 1.17: one direction of a fare pick. A value is a formatted string, or null for "not stated". */
     public record FareLegView(String route, String depart, String arrive, String stops, String via,
-                              String carriers) {
+                              String carriers, String departIso, String arriveIso) {
     }
 
     /** 1.17: one fare pick card. Keys are message keys, resolved in the template. */
@@ -160,7 +160,22 @@ public record FlightView(
         String carriers = names == null || names.isEmpty() ? null : String.join(", ", names);
         String dep = l.departAtLocal() == null || l.departAtLocal().isBlank() ? null : fmt.dateTime(l.departAtLocal());
         String arr = l.arriveAtLocal() == null || l.arriveAtLocal().isBlank() ? null : fmt.dateTime(l.arriveAtLocal());
-        return new FareLegView(route, dep, arr, stops, via, carriers);
+        return new FareLegView(route, dep, arr, stops, via, carriers, isoMinutes(l.departAtLocal()),
+                isoMinutes(l.arriveAtLocal()));
+    }
+
+    /** "2027-05-12T08:35:00" becomes "2027-05-12 08:35"; anything else that is not a date-time is dropped. */
+    private static String isoMinutes(String iso) {
+        if (iso == null || iso.isBlank()) {
+            return null;
+        }
+        try {
+            String t = java.time.LocalDateTime.parse(iso.length() > 19 ? iso.substring(0, 19) : iso)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            return t;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     public static final String NONE_PRICE = "No price found";
