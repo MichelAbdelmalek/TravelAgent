@@ -15,11 +15,19 @@ import com.travelagent.web.contract.PlanResult;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
 
 /** Fare picks block (contract 1.17) on the Flights tab, through the real Thymeleaf pipeline. */
 class FlightsFarePicksTemplateTest extends AbstractWebTest {
+
+    @Autowired
+    private LinkHelper links;
+    @Autowired
+    private Fmt fmt;
 
     private String render(PlanResult plan, String ip) throws Exception {
         UUID id = UUID.randomUUID();
@@ -114,5 +122,46 @@ class FlightsFarePicksTemplateTest extends AbstractWebTest {
         PlanResult p = mutated((a, b) -> a.put("source", "DUFFEL_LIVE"));
         String tab = flightsTab(render(p, "10.60.0.48"));
         assertTrue(tab.contains("Duffel (checked live)") && tab.contains("Checked live"));
+    }
+
+    @Test
+    void book_via_agent_row_has_no_aviasales_href() throws Exception {
+        PlanResult p = mutated((a, b) -> a.put("book_via_agent", true));
+        String tab = flightsTab(render(p, "10.60.0.49"));
+        assertEquals(2, count(tab, "href=\"https://www.aviasales.com/"));
+        List<FlightView.FareRow> rows = FlightView.fareRows(p.flights(), links, fmt, Instant.now());
+        assertEquals(3, rows.size());
+        assertTrue(rows.get(0).bookViaAgent());
+        assertEquals(null, rows.get(0).book());
+    }
+
+    @Test
+    void freshness_hours_and_future_seen_at() throws Exception {
+        PlanResult p = mutated((a, b) -> b.put("seen_at", "2027-04-01T09:00:00Z"));
+        List<FlightView.FareRow> rows = FlightView.fareRows(p.flights(), links, fmt,
+                Instant.parse("2027-04-01T12:30:00Z"));
+        assertEquals("fares.fresh.hours", rows.get(1).freshnessKey());
+        assertEquals(3L, rows.get(1).freshnessHours());
+        List<FlightView.FareRow> future = FlightView.fareRows(p.flights(), links, fmt,
+                Instant.parse("2027-03-01T00:00:00Z"));
+        assertEquals("fares.fresh.unknown", future.get(1).freshnessKey());
+        assertEquals(null, future.get(1).freshnessHours());
+    }
+
+    @Test
+    void unknown_source_keeps_row_without_source_key() throws Exception {
+        PlanResult p = mutated((a, b) -> a.put("source", "SOMETHING_NEW"));
+        List<FlightView.FareRow> rows = FlightView.fareRows(p.flights(), links, fmt, Instant.now());
+        assertEquals(3, rows.size());
+        assertEquals(null, rows.get(0).sourceKey());
+        assertEquals("fares.source.AVIASALES_CACHED", rows.get(1).sourceKey());
+    }
+
+    @Test
+    void unknown_label_is_dropped_from_the_row() throws Exception {
+        PlanResult p = mutated((a, b) -> a.putArray("labels").add("BEST_BALANCE").add("MYSTERY"));
+        List<FlightView.FareRow> rows = FlightView.fareRows(p.flights(), links, fmt, Instant.now());
+        assertEquals(List.of("fares.label.BEST_BALANCE"), rows.get(0).labelKeys());
+        assertFalse(flightsTab(render(p, "10.60.0.50")).contains("MYSTERY"));
     }
 }
