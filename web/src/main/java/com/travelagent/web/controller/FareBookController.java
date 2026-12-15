@@ -56,12 +56,12 @@ public class FareBookController {
     @PostMapping("/plans/{id}/fares/{pickId}/book")
     public ModelAndView book(@PathVariable String id, @PathVariable String pickId, HttpSession session,
                              HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
         OwnedJob job = access.require(id, session);
         if (pickId == null || !PICK_ID.matcher(pickId).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Referrer-Policy", "no-referrer");
         FareBookLink link;
         try {
             link = client.fareBookLink(job.jobId(), pickId);
@@ -70,8 +70,8 @@ public class FareBookController {
         } catch (AgentServiceException.RateLimited e) {
             return tooMany();
         } catch (AgentServiceException.NotFound e) {
-            registry.remove(job.jobId());
-            throw new ResourceNotFoundException();
+            // The agent also answers 404 for a live job when the pick is not in the plan: keep the job, show the notice.
+            return planWithNotice(job, "unavailable");
         } catch (AgentServiceException e) {
             return planWithNotice(job, "unavailable");
         }
@@ -102,7 +102,7 @@ public class FareBookController {
         URI uri = valid.get();
         String host = uri.getHost();
         if (!"https".equals(uri.getScheme()) || uri.getPort() != -1 || uri.getUserInfo() != null || host == null
-                || !bookHosts.contains(host.toLowerCase(Locale.ROOT))) {
+                || !host.equalsIgnoreCase(uri.getRawAuthority()) || !bookHosts.contains(host.toLowerCase(Locale.ROOT))) {
             return Optional.empty();
         }
         return Optional.of(uri);

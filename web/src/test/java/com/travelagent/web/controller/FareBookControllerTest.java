@@ -31,7 +31,7 @@ class FareBookControllerTest extends AbstractWebTest {
 
     private UUID id;
     private MockHttpSession owner;
-    private int ipCounter = 1;
+    private static int ipCounter = 1;
 
     private void setUpPlan() {
         id = UUID.randomUUID();
@@ -40,7 +40,7 @@ class FareBookControllerTest extends AbstractWebTest {
     }
 
     private MockHttpServletRequestBuilder book(String pickId) {
-        return post("/plans/" + id + "/fares/" + pickId + "/book").session(owner).with(remoteAddr("10.80.0." + ipCounter++)).with(csrf());
+        return post("/plans/" + id + "/fares/" + pickId + "/book").session(owner).with(remoteAddr("10.80." + (ipCounter / 250) + "." + (ipCounter++ % 250 + 1))).with(csrf());
     }
 
     @Test
@@ -135,9 +135,52 @@ class FareBookControllerTest extends AbstractWebTest {
     }
 
     @Test
-    void agent_not_found_is_404() throws Exception {
+    void agent_not_found_keeps_the_job_and_shows_unavailable() throws Exception {
         setUpPlan();
-        when(client.fareBookLink(eq(id), eq("fp_1"))).thenThrow(new AgentServiceException.NotFound());
-        mvc.perform(book("fp_1")).andExpect(status().isNotFound());
+        when(client.fareBookLink(eq(id), eq("fp_3"))).thenThrow(new AgentServiceException.NotFound());
+        MockHttpServletResponse res = mvc.perform(book("fp_3")).andExpect(status().isOk()).andReturn().getResponse();
+        assertTrue(res.getContentAsString().contains("Booking through Duffel is not available right now"));
+        assertTrue(registry.findFor(owner, id).isPresent(), "the user's plan must survive");
+    }
+
+    @Test
+    void get_is_405() throws Exception {
+        setUpPlan();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/plans/" + id + "/fares/fp_1/book")
+                .session(owner).with(remoteAddr("10.80.2.1"))).andExpect(status().isMethodNotAllowed());
+        verify(client, never()).fareBookLink(any(), anyString());
+    }
+
+    @Test
+    void pick_id_with_newline_or_encoded_slash_never_reaches_the_agent() throws Exception {
+        setUpPlan();
+        int a = mvc.perform(post("/plans/" + id + "/fares/fp_1%0A/book").session(owner).with(remoteAddr("10.80.2.2")).with(csrf()))
+                .andReturn().getResponse().getStatus();
+        int b = mvc.perform(post("/plans/" + id + "/fares/fp_1%2F..%2Fx/book").session(owner).with(remoteAddr("10.80.2.3")).with(csrf()))
+                .andReturn().getResponse().getStatus();
+        assertTrue(a >= 400 && a < 500 && b >= 400 && b < 500, a + " " + b);
+        verify(client, never()).fareBookLink(any(), anyString());
+    }
+
+    @Test
+    void uppercase_scheme_and_empty_port_are_refused() throws Exception {
+        setUpPlan();
+        // Decision: only the exact lowercase "https" scheme is accepted (the agent sends lowercase); anything else fails closed.
+        for (String u : List.of("HTTPS://links.duffel.com/s", "https://links.duffel.com:/s")) {
+            when(client.fareBookLink(eq(id), eq("fp_1"))).thenReturn(new FareBookLink(u, null));
+            MockHttpServletResponse res = mvc.perform(book("fp_1")).andExpect(status().isOk()).andReturn().getResponse();
+            assertNull(res.getHeader("Location"), u);
+        }
+    }
+
+    @Test
+    void early_exits_carry_no_referrer_policy() throws Exception {
+        setUpPlan();
+        mvc.perform(book("fp_9")).andExpect(status().isBadRequest())
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        mvc.perform(post("/plans/" + id + "/fares/fp_1/book").session(strangerSession()).with(remoteAddr("10.81.2.4")).with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
     }
 }

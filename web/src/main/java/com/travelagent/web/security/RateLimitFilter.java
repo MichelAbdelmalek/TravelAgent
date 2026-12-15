@@ -78,6 +78,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             ConsumptionProbe fare = bucket("fare-ip:" + ip, limits.fareLinksPerHour(), Duration.ofHours(1))
                     .tryConsumeAndReturnRemaining(1);
             if (!fare.isConsumed()) {
+                response.setHeader("Referrer-Policy", "no-referrer");
                 reject(request, response, fare);
                 return;
             }

@@ -125,7 +125,10 @@ class RateLimitFilterTest {
         for (int i = 0; i < 10; i++) {
             assertEquals(200, status(f, request("POST", "/plans/abc/fares/fp_1/book", "10.9.0.1")));
         }
-        assertEquals(429, status(f, request("POST", "/plans/abc/fares/fp_2/book", "10.9.0.1")));
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        f.doFilter(request("POST", "/plans/abc/fares/fp_2/book", "10.9.0.1"), limited, new MockFilterChain());
+        assertEquals(429, limited.getStatus());
+        assertEquals("no-referrer", limited.getHeader("Referrer-Policy"));
         assertEquals(200, status(f, request("POST", "/plans/abc/fares/fp_1/book", "10.9.0.2")));
         assertEquals(200, status(f, request("GET", "/plans/abc", "10.9.0.1")));
     }

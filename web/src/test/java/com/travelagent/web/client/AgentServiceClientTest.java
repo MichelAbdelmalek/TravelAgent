@@ -221,4 +221,43 @@ class AgentServiceClientTest {
                 () -> client.pasteVisa(new com.travelagent.web.contract.PasteVisaRequest("EG", "NL", "https://x.nl/a", "hello")));
         assertEquals(1, wm.findAll(postRequestedFor(urlEqualTo("/v1/paste/visa"))).size());
     }
+
+    private String bookPath(UUID id) {
+        return "/v1/plans/" + id + "/fares/fp_2/book-link";
+    }
+
+    @Test
+    void fareBookLinkPostsSignedEmptyBodyAndParses() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo(bookPath(id))).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"url\":\"https://links.duffel.com/s/abc\",\"expires_at\":\"2026-12-15T10:00:00Z\"}")));
+        com.travelagent.web.contract.FareBookLink link = client.fareBookLink(id, "fp_2");
+        assertEquals("https://links.duffel.com/s/abc", link.url());
+        assertEquals("2026-12-15T10:00:00Z", link.expiresAt());
+        LoggedRequest r = wm.findAll(postRequestedFor(urlEqualTo(bookPath(id)))).get(0);
+        assertEquals("{}", new String(r.getBody(), StandardCharsets.UTF_8));
+        String expected = signer.signature(HmacSigner.canonical("POST", bookPath(id), r.getHeader("X-TA-Timestamp"),
+                r.getHeader("X-TA-Nonce"), r.getBody()));
+        assertEquals(expected, r.getHeader("X-TA-Signature"));
+    }
+
+    @Test
+    void fareBookLink409IsConflictAnd429IsRateLimitedAndNeverRetried() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo(bookPath(id))).willReturn(aResponse().withStatus(409)));
+        assertThrows(AgentServiceException.Conflict.class, () -> client.fareBookLink(id, "fp_2"));
+        wm.stubFor(post(urlEqualTo(bookPath(id))).willReturn(aResponse().withStatus(429)));
+        assertThrows(AgentServiceException.RateLimited.class, () -> client.fareBookLink(id, "fp_2"));
+        assertEquals(2, wm.findAll(postRequestedFor(urlEqualTo(bookPath(id)))).size());
+    }
+
+    @Test
+    void fareBookLink503And404UseTheSharedErrorMapping() {
+        UUID id = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo(bookPath(id))).willReturn(aResponse().withStatus(503)));
+        assertThrows(AgentServiceException.Unavailable.class, () -> client.fareBookLink(id, "fp_2"));
+        wm.stubFor(post(urlEqualTo(bookPath(id))).willReturn(aResponse().withStatus(404)));
+        assertThrows(AgentServiceException.NotFound.class, () -> client.fareBookLink(id, "fp_2"));
+    }
 }
