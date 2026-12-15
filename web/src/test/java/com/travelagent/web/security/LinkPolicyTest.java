@@ -197,4 +197,10 @@ class LinkPolicyTest {
         Link vfsNone = new Link("https://visa.vfsglobal.com/lbn/en/deu", "VFS Global", "APPOINTMENT", null, "AUTHORIZED_PROVIDER", true, false, "NOT_CHECKED");
         assertNull(policy.toView(vfsNone, true).orElseThrow().checkLabel());
     }
+
+    @Test
+    void aviasales_is_commercial() {
+        assertEquals(Trust.COMMERCIAL, policy.classify("www.aviasales.com"));
+        assertEquals(Trust.UNKNOWN, policy.classify("aviasales.com.evil.example"));
+    }
 }

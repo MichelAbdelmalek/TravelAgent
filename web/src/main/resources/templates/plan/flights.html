@@ -32,6 +32,46 @@
     <!--/* 8. Disclaimer (fixed text) */-->
     <p class="small text-body-secondary flight-disclaimer"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${v.disclaimer()}">Disclaimer</span></p>
 
+    <!--/* 1.17 Fare picks (cached or live prices from partner sources; ranking never uses commission) */-->
+    <div class="mb-3 fare-picks" th:if="${v.showFares()}">
+      <h3 class="h5 mb-1" th:text="#{fares.title}">Flight picks</h3>
+      <p class="small text-body-secondary mb-2" th:text="#{fares.explain}">Explanation</p>
+      <div class="row g-3 mb-2">
+        <div class="col-12 col-md-4" th:each="r : ${v.fareRows()}">
+          <div class="card section-card fare-pick h-100" th:attr="data-fare-id=${r.id()}">
+            <div class="card-body">
+              <div class="mb-2">
+                <span class="badge text-bg-primary me-1" th:each="k : ${r.labelKeys()}" th:text="#{${k}}">Best balance</span>
+              </div>
+              <div class="fs-4 fw-semibold" th:text="#{fares.per_person(${r.price()})}">USD 410 per person</div>
+              <div class="small text-body-secondary" th:if="${r.priceConverted() != null}" th:text="${r.priceConverted()}">EUR 380</div>
+              <div class="small text-body-secondary mb-2" th:if="${r.sourceKey() != null}" th:text="#{${r.sourceKey()}}">Aviasales (cached price)</div>
+              <div class="small mb-2">
+                <span class="badge text-bg-warning" th:if="${r.freshnessKey() == 'fares.fresh.hours'}" th:text="#{fares.fresh.hours(${r.freshnessHours()})}">Seen 3 hours ago, may have changed</span>
+                <span class="badge text-bg-warning" th:if="${r.freshnessKey() == 'fares.fresh.unknown'}" th:text="#{fares.fresh.unknown}">Cached price, may have changed</span>
+                <span class="badge text-bg-success" th:if="${r.freshnessKey() == 'fares.fresh.live'}" th:text="#{fares.fresh.live}">Checked live</span>
+              </div>
+                <div class="small mb-2" th:if="${r.out() != null}">
+                  <div class="fw-semibold" th:text="${r.out().route() != null ? r.out().route() : #messages.msg('fares.not_stated')}">BEY to BER</div>
+                  <div th:text="${r.out().depart() != null ? r.out().depart() : #messages.msg('fares.not_stated')} + ' - ' + ${r.out().arrive() != null ? r.out().arrive() : #messages.msg('fares.not_stated')}">12 May, 07:30 - 12 May, 10:55</div>
+                  <div th:text="${r.out().stops() != null ? r.out().stops() : #messages.msg('fares.not_stated')} + (${r.out().via() != null} ? ' via ' + ${r.out().via()} : '')">Non-stop</div>
+                  <div th:if="${r.out().carriers() != null}" th:text="${r.out().carriers()}">Lufthansa</div>
+                </div>
+                <div class="small mb-2" th:if="${r.back() != null}">
+                  <div class="fw-semibold" th:text="${r.back().route() != null ? r.back().route() : #messages.msg('fares.not_stated')}">BEY to BER</div>
+                  <div th:text="${r.back().depart() != null ? r.back().depart() : #messages.msg('fares.not_stated')} + ' - ' + ${r.back().arrive() != null ? r.back().arrive() : #messages.msg('fares.not_stated')}">12 May, 07:30 - 12 May, 10:55</div>
+                  <div th:text="${r.back().stops() != null ? r.back().stops() : #messages.msg('fares.not_stated')} + (${r.back().via() != null} ? ' via ' + ${r.back().via()} : '')">Non-stop</div>
+                  <div th:if="${r.back().carriers() != null}" th:text="${r.back().carriers()}">Lufthansa</div>
+                </div>
+              <div class="small mb-2" th:text="${r.bags() != null ? r.bags() : #messages.msg('fares.not_stated')}">Bags</div>
+              <a class="btn btn-sm btn-outline-primary" th:if="${r.book() != null}" th:href="${r.book().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="small text-body-secondary fare-commission" th:text="#{fares.commission}">Commission disclosure</p>
+    </div>
+
     <!--/* 2. Picks row */-->
     <div class="row g-3 mb-3 flight-picks" th:if="${v.showPicks()}">
       <div class="col-12 col-md-4" th:each="p : ${v.picks()}">
