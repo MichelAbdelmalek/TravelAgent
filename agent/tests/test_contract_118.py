@@ -25,3 +25,14 @@ def test_example_book_link_parses() -> None:
     link = FareBookLink.model_validate(raw)
     assert link.url.startswith("https://links.duffel.com/")
     assert link.expires_at is not None
+
+
+def test_book_route_lists_422_and_skip_reason_enum_matches() -> None:
+    import yaml
+
+    from app.models.sections import FareSkipReason
+
+    doc = yaml.safe_load(SPEC)
+    post = doc["paths"]["/v1/plans/{job_id}/fares/{pick_id}/book-link"]["post"]
+    assert "422" in post["responses"]  # the route answers VALIDATION_ERROR with 422 (final review M5)
+    assert set(doc["components"]["schemas"]["FareSkipReason"]["enum"]) == {r.value for r in FareSkipReason}

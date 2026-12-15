@@ -108,6 +108,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FareBookLink" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "404": { description: "NOT_FOUND: no such plan or pick", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "422": { description: "VALIDATION_ERROR: the body or the pick id is invalid", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "409": { description: "OFFER_EXPIRED: the fare offer has expired", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "429": { description: "FARE_LINK_RATE_LIMITED", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "503": { description: "FARE_LINK_UNAVAILABLE", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }

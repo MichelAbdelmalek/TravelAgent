@@ -47,6 +47,15 @@ def test_example_117_parses_with_picks():
     assert r.flights.fare_search.answered == [FareSource.AVIASALES_CACHED]
 
 
+def test_example_117_search_params_match_the_picks():
+    """M9: picks are never produced for an open-jaw search, so the example must not describe one."""
+    r = PlanResult.model_validate(load_example("plan_result_1_17.json"))
+    sp = r.flights.search_params
+    assert sp.trip_type.value == "ROUND_TRIP" and not sp.return_origin_iata
+    assert all((p.outbound.from_iata, p.outbound.to_iata) == (sp.origin_iata, sp.destination_iata) for p in r.flights.fare_picks)
+    assert sp.children == 0 and sp.infants == 0  # Aviasales cached fares are not used for a party with minors
+
+
 def test_fare_picks_capped_at_three():
     s = FlightSection.model_validate({"fare_picks": [_pick(i) for i in range(5)]})
     assert [p.id for p in s.fare_picks] == ["fp_0", "fp_1", "fp_2"]
