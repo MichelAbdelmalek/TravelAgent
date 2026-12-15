@@ -272,7 +272,7 @@ class Orchestrator:
         n_candidates = len(candidate_starts(req, st.flight_scan_max_dates))
         try:
             outcome: ScanOutcome = await asyncio.wait_for(
-                scan_dates(base, req, web=ctx.web, settings=st, fx=self.svc.fx, cache=self.svc.cache),
+                scan_dates(base, req, web=ctx.web, settings=st, fx=self.svc.fx, cache=self.svc.cache, fares=self.svc.fares),
                 st.flight_scan_deadline_s + _SCAN_OUTER_MARGIN_S,
             )
         except Exception as exc:  # noqa: BLE001 - TimeoutError or any failure: no price, never a stuck or failed job

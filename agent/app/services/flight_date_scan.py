@@ -23,8 +23,12 @@ from app.config import Settings
 from app.models.common import DatesMode, Money
 from app.models.request import PlanRequest
 from app.models.sections import DateEvidence, ObservedTripKind, PriceObservation, PriceScope
+from app.orchestration.fallbacks import party_from_request
 from app.orchestration.gaps import slack_days
 from app.services.cache import ResultCache
+from app.services.fare_picks import convert_offers
+from app.services.fare_service import FareService, RequestCap
+from app.tools.fares.base import FareOffer
 from app.tools.flight_research import FlightResearchResult, ResearchRequest, carriers_named, research_flights
 from app.tools.web import WebToolkit
 
@@ -203,6 +207,51 @@ def pick_options(prices: list[DatePrice], *, max_stops: int | None, good_pct: fl
     return chosen
 
 
+def _leg_stops(o: FareOffer) -> int | None:
+    """The larger stop count of both legs; None when the outbound states none."""
+    if o.outbound.stops is None:
+        return None
+    return max(o.outbound.stops, o.inbound.stops or 0) if o.inbound is not None else o.outbound.stops
+
+
+async def _fare_day_prices(
+    base: ResearchRequest, req: PlanRequest, starts: list[date], length: int, *, fares: FareService,
+    fx: Any, deadline_s: float, clock: Callable[[], float],
+) -> dict[date, DatePrice]:
+    """Aviasales per-day prices for the candidate starts: one cached `day_prices` call per distinct month, adults
+    only. Any refusal or failure leaves those days to the web path. Never raises (except cancellation)."""
+    party = party_from_request(req)
+    if party.children or party.infants or not starts:
+        return {}
+    months = sorted({s.strftime("%Y-%m") for s in starts})
+    cap = RequestCap(len(months))
+    began = clock()
+    out: dict[date, DatePrice] = {}
+    for month in months:
+        remaining = deadline_s - (clock() - began)
+        if remaining < _MIN_REMAINING_S:
+            break
+        try:
+            res = await asyncio.wait_for(
+                fares.day_prices(base.origin_iata, base.dest_iata, month, length, base.target_currency, cap),
+                timeout=remaining)
+            month_prices = res.prices
+        except Exception:  # noqa: BLE001 - a failed month is left to the web path
+            month_prices = {}
+        for start in (s for s in starts if s.strftime("%Y-%m") == month):
+            o = month_prices.get(start)
+            if o is None:
+                continue
+            conv, _dropped = await convert_offers([o], base.target_currency, fx)
+            if not conv:
+                continue  # unconvertible: never compared raw
+            code = o.outbound.carriers[:1]
+            out[start] = DatePrice(start, start + timedelta(days=length),
+                                   Money(amount=conv[0][1], currency=base.target_currency.upper()),
+                                   _leg_stops(o), tuple(code))
+    return out
+
+
 @dataclass(frozen=True)
 class ScanOutcome:
     checked: int
@@ -220,6 +269,7 @@ async def scan_dates(
     fx: Any,
     cache: ResultCache | None,
     clock: Callable[[], float] = time.monotonic,
+    fares: FareService | None = None,
 ) -> ScanOutcome:
     """Research each candidate start date one after another within a total deadline. Never raises for one date."""
     starts = candidate_starts(req, settings.flight_scan_max_dates)
@@ -228,7 +278,15 @@ async def scan_dates(
     priced: list[DatePrice] = []
     checked = searches = 0
     lows: dict[str, Money] = {}
+    fare_prices: dict[date, DatePrice] = {}
+    if fares is not None:
+        fare_prices = await _fare_day_prices(base, req, starts, length, fares=fares, fx=fx,
+                                             deadline_s=settings.flight_scan_deadline_s, clock=clock)
     for start in starts:
+        if start in fare_prices:
+            checked += 1
+            priced.append(fare_prices[start])
+            continue
         remaining = settings.flight_scan_deadline_s - (clock() - began)
         if remaining < _MIN_REMAINING_S:
             break
@@ -261,6 +319,6 @@ async def scan_dates(
     logger.info("flight_scan", extra={
         "event": "flight_scan", "status": status, "items_kept": len(priced), "items_dropped": checked - len(priced),
         "seconds": round(clock() - began, 1), "web_searches": searches,
-        "months_priced": len(month_lows),
+        "months_priced": len(month_lows), "fare_dates": len(fare_prices),
     })
     return ScanOutcome(checked, tuple(priced), tuple(options), month_lows)

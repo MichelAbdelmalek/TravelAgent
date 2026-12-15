@@ -9,6 +9,7 @@ IATA codes, dates, party, cabin, currency): never a token or marker. Duffel offe
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import time
@@ -294,6 +295,11 @@ class FareService:
         client = next((c for c in self._clients if hasattr(c, "day_prices")), None)
         if client is None:
             return DayPrices({}, FareSkipReason.NOT_CONFIGURED)
+        key = hashlib.sha256("|".join(["DAYS", client.source.value, origin, dest, month, str(length_days),
+                                       currency.upper()]).encode()).hexdigest()
+        cached = self._day_cache_get(key)
+        if cached:
+            return DayPrices(cached)  # a cache hit spends no request and no cap unit
         if not cap.take():
             return DayPrices({}, FareSkipReason.BUDGET_SPENT)
         try:
@@ -307,7 +313,21 @@ class FareService:
             return DayPrices({}, FareSkipReason.TIMEOUT)
         except Exception:  # noqa: BLE001 - never raise out; CancelledError is not an Exception
             return DayPrices({}, FareSkipReason.ERROR)
+        if prices and self._cache is not None:
+            self._cache.put(FARES_CACHE, key, CachedOffers(
+                offers=[{**_to_dict(o), "day": d.isoformat()} for d, o in prices.items()]))
         return DayPrices(prices)
+
+    def _day_cache_get(self, key: str) -> dict[date, FareOffer] | None:
+        if self._cache is None:
+            return None
+        hit = self._cache.get(FARES_CACHE, key)
+        if not isinstance(hit, CachedOffers):
+            return None
+        try:
+            return {date.fromisoformat(d["day"]): _from_dict(d) for d in hit.offers}
+        except (ValueError, KeyError, TypeError):
+            return None
 
 
 def build_fare_service(
