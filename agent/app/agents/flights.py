@@ -32,8 +32,8 @@ from app.models.sections import (
 from app.orchestration.fallbacks import flight_links, flight_search_params, is_iata
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
-from app.services.flight_figure import best_balance_pick_text
 from app.services.cache import ResultCache
+from app.services.flight_figure import best_balance_pick_text
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
 from app.tools.flight_research import FlightResearchResult, ResearchRequest, research_flights

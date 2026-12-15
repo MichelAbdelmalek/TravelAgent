@@ -55,8 +55,8 @@ from app.models.sections import (
 )
 from app.services import country_facts
 from app.services.budget import flight_figure
-from app.services.flight_figure import best_balance_pick_text
 from app.services.day_plan import SKIP_DAY_TITLE, DayInfo, day_infos
+from app.services.flight_figure import best_balance_pick_text
 from app.services.link_policy import OfficialDomains, make_link
 from app.services.text_util import a_an
 from app.tools import deeplinks as dl

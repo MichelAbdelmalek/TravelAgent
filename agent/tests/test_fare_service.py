@@ -9,8 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.models.brief import CityStop, Party, ResolvedDates, TripBrief
-from app.models.common import Money
-from app.models.common import CabinClass
+from app.models.common import CabinClass, Money
 from app.models.request import PlanRequest
 from app.models.sections import FareLeg, FareSkip, FareSkipReason, FareSource, FxRate
 from app.services.cache import ResultCache

@@ -7,8 +7,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 
-from app.models.common import JobStatus, Money
-from app.models.common import CabinClass
+from app.models.common import CabinClass, JobStatus, Money
 from app.models.request import PlanRequest
 from app.models.sections import FareLeg, FareSkipReason, FareSource, FxRate
 from app.services import flight_date_scan as fds
