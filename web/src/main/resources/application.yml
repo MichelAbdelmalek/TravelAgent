@@ -54,6 +54,9 @@ app:
   rate-limit:
     submits-per-hour: ${RATE_LIMIT_SUBMITS_PER_HOUR:5}
     requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:120}
+    fare-links-per-hour: ${RATE_LIMIT_FARE_LINKS_PER_HOUR:10}
+  fares:
+    book-hosts: ${FARE_BOOK_HOSTS:links.duffel.com}
   trust-proxy: ${APP_TRUST_PROXY:false}
   job-ownership-ttl: ${JOB_OWNERSHIP_TTL_MINUTES:180}m
   auth:

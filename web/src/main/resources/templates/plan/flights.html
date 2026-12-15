@@ -32,6 +32,9 @@
     <!--/* 8. Disclaimer (fixed text) */-->
     <p class="small text-body-secondary flight-disclaimer"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${v.disclaimer()}">Disclaimer</span></p>
 
+    <div class="alert alert-warning py-2 small fare-notice" role="alert" th:if="${fareNotice == 'expired'}" th:text="#{fares.notice.expired}">Expired</div>
+    <div class="alert alert-warning py-2 small fare-notice" role="alert" th:if="${fareNotice == 'unavailable'}" th:text="#{fares.notice.unavailable}">Unavailable</div>
+
     <!--/* 1.17 Fare picks (cached or live prices from partner sources; ranking never uses commission) */-->
     <div class="mb-3 fare-picks" th:if="${v.showFares()}">
       <h3 class="h5 mb-1" th:text="#{fares.title}">Flight picks</h3>

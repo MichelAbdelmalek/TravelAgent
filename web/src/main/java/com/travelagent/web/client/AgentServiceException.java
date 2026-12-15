@@ -60,4 +60,11 @@ public class AgentServiceException extends RuntimeException {
             super("No question is waiting", 409);
         }
     }
+
+    /** 429 from a rate-limited agent route (fare links): the caller shows a "too many requests" page. */
+    public static class RateLimited extends AgentServiceException {
+        public RateLimited() {
+            super("Agent rate limit reached", 429);
+        }
+    }
 }

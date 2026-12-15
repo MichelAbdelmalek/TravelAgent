@@ -59,9 +59,10 @@ class AgentServiceClientTest {
     private AgentServiceClient clientWithReadTimeout(Duration read) {
         AppProperties props = new AppProperties(
                 new AppProperties.Agent("http://localhost:" + wm.port(), "k1", SECRET, Duration.ofSeconds(1), read),
-                new AppProperties.RateLimit(5, 120), false, Duration.ofMinutes(5),
+                new AppProperties.RateLimit(5, 120, 10), false, Duration.ofMinutes(5),
                 new AppProperties.Auth(false, "", ""),
-                new AppProperties.Links(List.of(), List.of(), List.of()));
+                new AppProperties.Links(List.of(), List.of(), List.of()),
+                new AppProperties.Fares(List.of("links.duffel.com")));
         AgentClientConfig cfg = new AgentClientConfig();
         signer = cfg.hmacSigner(props, Clock.systemUTC());
         return cfg.agentServiceClient(cfg.agentRestClient(props, signer));

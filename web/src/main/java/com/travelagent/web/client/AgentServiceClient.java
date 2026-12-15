@@ -3,6 +3,7 @@ package com.travelagent.web.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travelagent.web.contract.ApiError;
 import com.travelagent.web.contract.Capabilities;
+import com.travelagent.web.contract.FareBookLink;
 import com.travelagent.web.contract.PasteEntryRequest;
 import com.travelagent.web.contract.PasteEntryResult;
 import com.travelagent.web.contract.PasteVisaRequest;
@@ -96,6 +97,25 @@ public class AgentServiceClient {
             throw mapError(raw);
         }
         return parse(raw, PasteEntryResult.class);
+    }
+
+    /**
+     * POST /v1/plans/{id}/fares/{pickId}/book-link (contract 1.18). Empty JSON body, never retried. 409 (offer expired or
+     * changed) maps to Conflict, 429 to RateLimited. The returned URL is never logged here.
+     */
+    public FareBookLink fareBookLink(UUID jobId, String pickId) {
+        Raw raw = call(HttpMethod.POST, "/v1/plans/" + jobId + "/fares/" + pickId + "/book-link",
+                "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8), false);
+        if (raw.status() == 409) {
+            throw new AgentServiceException.Conflict();
+        }
+        if (raw.status() == 429) {
+            throw new AgentServiceException.RateLimited();
+        }
+        if (raw.status() != 200) {
+            throw mapError(raw);
+        }
+        return parse(raw, FareBookLink.class);
     }
 
     /** GET /v1/plans/{id} */
