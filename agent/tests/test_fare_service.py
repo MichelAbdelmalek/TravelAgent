@@ -90,8 +90,11 @@ class SlowFx(FakeFx):
         await asyncio.sleep(30)
 
 
-def svc(settings, clients, cache=True, **upd):
-    s = settings.model_copy(update=upd)
+LIVE = {"fare_sources_enabled": True, "duffel_token": SecretStr("duffel_live_x"), "duffel_env": "live"}
+
+
+def svc(settings, clients, cache=True, live=True, **upd):
+    s = settings.model_copy(update={**(LIVE if live else {}), **upd})
     return FareService(clients, settings=s, fx=FakeFx(), cache=ResultCache({}) if cache else None)
 
 
@@ -314,3 +317,62 @@ def test_build_service_wires_aviasales(settings):
     cache = ResultCache({})
     s = build_fare_service(None, on, None, cache)
     assert isinstance(s, FareService) and FARES_CACHE in cache._caches
+
+
+# -- Duffel in the picks (Task 16) --------------------------------------------------------------------------------
+def duo(amount, source, *, ref=None, out_t="2027-05-12T08:35", in_t="2027-05-22T18:10"):
+    o = off(amount, 0, source=source, out_t=out_t, ref=ref)
+    inb = o.inbound.model_copy(update={"depart_at_local": in_t, "carriers": ["TK"]})
+    return FareOffer(**{**o.__dict__, "outbound": o.outbound.model_copy(update={"carriers": ["TK"]}), "inbound": inb})
+
+
+async def test_duffel_and_aviasales_same_flight_merged(settings):
+    d = duo(430, DU, ref="off_0000AbCdEf")
+    a = duo(412, AV)
+    out = await svc(settings, [FakeClient(AV, offers=[a]), FakeClient(DU, offers=[d])]).picks_for(make_req(), make_brief())
+    assert len(out.picks) == 1
+    assert out.picks[0].source == DU and out.picks[0].price_per_person.amount == 430
+
+
+async def test_duffel_not_live_skipped(settings):
+    du = FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])
+    out = await svc(settings, [du, FakeClient(AV, offers=[duo(412, AV)])], live=False,
+                    fare_sources_enabled=True, duffel_token=SecretStr("duffel_test_x")).picks_for(make_req(), make_brief())
+    assert FareSkip(source=DU, reason=FareSkipReason.NOT_LIVE) in out.search.skipped
+    assert du.calls == 0 and out.search.answered == [AV] and out.picks
+
+
+async def test_duffel_picks_get_offer_refs_not_links(settings):
+    out = await svc(settings, [FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])]).picks_for(make_req(), make_brief())
+    assert out.offer_refs == {"fp_1": "off_0000AbCdEf"}
+    assert out.picks[0].book_link is None and out.urls == []
+    assert "off_0000AbCdEf" not in out.picks[0].model_dump_json() + out.search.model_dump_json()
+
+
+async def test_book_via_agent_follows_links_flag(settings):
+    c = lambda: FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])  # noqa: E731
+    off_ = await svc(settings, [c()], duffel_links_enabled=False).picks_for(make_req(), make_brief())
+    on = await svc(settings, [c()], duffel_links_enabled=True).picks_for(make_req(), make_brief())
+    assert off_.picks[0].book_via_agent is False and on.picks[0].book_via_agent is True
+
+
+async def test_duffel_child_party_allowed(settings):
+    av = FakeClient(AV, offers=[duo(412, AV)])
+    du = FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])
+    out = await svc(settings, [av, du]).picks_for(make_req(minors=True), make_brief(ages=(8,)))
+    assert FareSkip(source=AV, reason=FareSkipReason.PARTY_HAS_MINORS) in out.search.skipped
+    assert out.search.answered == [DU] and av.calls == 0 and du.calls == 1
+
+
+async def test_duffel_results_not_cached(settings):
+    du = FakeClient(DU, offers=[duo(430, DU, ref="off_0000AbCdEf")])
+    s = svc(settings, [du])
+    await s.picks_for(make_req(), make_brief())
+    await s.picks_for(make_req(), make_brief())
+    assert du.calls == 2
+
+
+def test_build_service_wires_duffel(settings):
+    on = settings.model_copy(update={"fare_sources_enabled": True, "duffel_token": SecretStr("duffel_test_x")})
+    s = build_fare_service(None, on, None, None)
+    assert isinstance(s, FareService) and [c.source for c in s._clients] == [DU]

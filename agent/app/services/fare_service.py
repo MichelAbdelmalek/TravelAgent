@@ -39,6 +39,7 @@ from app.services.cache import ResultCache
 from app.services.fare_picks import build_fare_picks, convert_offers
 from app.tools.fares.aviasales import AviasalesClient
 from app.tools.fares.base import FareOffer, FareQuery, FareSourceClient, FareUnavailable, shared_fare_gate
+from app.tools.fares.duffel import DuffelClient
 
 if TYPE_CHECKING:
     from app.services.fx import FxService
@@ -230,6 +231,8 @@ class FareService:
         for c in self._clients:
             if c.source == FareSource.AVIASALES_CACHED and _has_minors(q, brief):
                 skipped.append(FareSkip(source=c.source, reason=FareSkipReason.PARTY_HAS_MINORS))
+            elif c.source == FareSource.DUFFEL_LIVE and not self._s.duffel_live_ready:
+                skipped.append(FareSkip(source=c.source, reason=FareSkipReason.NOT_LIVE))
             else:
                 asked_clients.append(c)
         results = await asyncio.gather(*(self._ask_and_convert(c, q) for c in asked_clients))
@@ -254,6 +257,9 @@ class FareService:
             priced.extend(conv)
 
         picks = build_fare_picks(priced, q.currency)
+        if self._s.duffel_links_enabled:  # Duffel picks carry no link; the web app books them through the agent
+            picks = [p.model_copy(update={"book_via_agent": True}) if p.source == FareSource.DUFFEL_LIVE else p
+                     for p in picks]
         refs: dict[str, str] = {}
         for p in picks:
             if p.source == FareSource.DUFFEL_LIVE:
@@ -338,6 +344,8 @@ def build_fare_service(
     clients: list[FareSourceClient] = []
     if settings.aviasales_enabled:
         clients.append(AviasalesClient(http, settings, shared_fare_gate(settings)))
+    if settings.duffel_enabled:  # not live-ready: picks_for records NOT_LIVE and never calls it
+        clients.append(DuffelClient(http, settings, shared_fare_gate(settings)))
     if not clients:
         return None
     return FareService(clients, settings=settings, fx=fx, cache=cache)
