@@ -27,6 +27,7 @@ from app.models.sections import (
 from app.orchestration.deadline import estimate_tokens
 from app.orchestration.fallbacks import country_name, is_search_row
 from app.services.budget import flight_figure
+from app.services.flight_figure import best_balance_pick_text
 
 FLIGHTS_SUMMARY_MAX_CHARS = 600
 OVERVIEW_SUMMARY_MAX_CHARS = 900
@@ -99,7 +100,8 @@ def _safe(text: Any, limit: int = 160) -> str:
 
 
 def _figure_money(o: Any) -> Money | None:
-    """The one flight figure (A7.3f): what the summary, the card and the budget all show."""
+    """The flight figure of a web option (A7.3f). With fare picks the Best balance pick is the one figure (I1), and
+    `flights_summary_payload` then carries no web price."""
     fig = flight_figure(o)
     return Money(amount=fig[0], currency=fig[1]) if fig else None
 
@@ -112,6 +114,7 @@ def flights_summary_payload(req: PlanRequest, flights: FlightSection) -> dict[st
     """Facts only (numbers, IATA/airline codes, enum values, server reason strings). No URLs, no page text."""
     by_id = {o.id: o for o in flights.options}
     picks = flights.picks
+    lead = best_balance_pick_text(flights, req.budget.currency)  # I1: with fare picks, THE flight figure
 
     def facts(pid: str | None) -> dict[str, Any] | None:
         o = by_id.get(pid) if pid else None
@@ -119,8 +122,8 @@ def flights_summary_payload(req: PlanRequest, flights: FlightSection) -> dict[st
             return None
         return {
             "carriers": list(o.carriers)[:4],
-            "price": _money(_figure_money(o)),
-            "price_low": _money(o.figure_low) if o.figure_basis == FigureBasis.FLOOR else None,  # A11.5c
+            "price": _money(_figure_money(o)) if lead is None else None,
+            "price_low": _money(o.figure_low) if o.figure_basis == FigureBasis.FLOOR and lead is None else None,  # A11.5c
             "price_scope": o.price_scope.value,
             "figure_basis": o.figure_basis.value if o.figure_basis else None,
             "outbound_stops": o.stops,
@@ -144,6 +147,7 @@ def flights_summary_payload(req: PlanRequest, flights: FlightSection) -> dict[st
         "currency": req.budget.currency,
         "route": {"from": sp.origin_iata if sp else None, "to": sp.destination_iata if sp else None},
         "price_status": "unverified research estimates, not quotes",
+        **({"fare_pick": lead} if lead else {}),
         **({"no_airport": True} if sp is not None and sp.destination_iata is None else {}),
         "picks": {
             "cheapest": facts(picks.cheapest_id if picks else None),

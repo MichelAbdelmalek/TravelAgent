@@ -106,6 +106,19 @@ def fare_pick_option(
     )
 
 
+def best_balance_pick_text(flights: FlightSection, currency: str | None = None) -> str | None:
+    """I1. The one sentence that names THE flight figure when fare picks exist (the Best balance pick), or None.
+    Every plan text (summary, LLM facts, highlights) and the budget line read this same pick."""
+    opt = fare_pick_option(flights, FarePickLabel.BEST_BALANCE, currency)
+    fig = flight_figure(opt) if opt is not None else None
+    if opt is None or fig is None:
+        return None
+    pick = next((p for p in flights.fare_picks if p.id == opt.id), None)
+    when = "live offer" if pick is not None and pick.source == FareSource.DUFFEL_LIVE else "cached price, may have changed"
+    who = ", ".join(opt.carriers) or "carrier not stated"
+    return f"Best balance fare pick: {who} around {fig[0]} {fig[1]} per person ({when})."
+
+
 def pick_flight_option(
     flights: FlightSection, currency: str | None = None, use_fare_picks: bool = True
 ) -> FlightOption | None:

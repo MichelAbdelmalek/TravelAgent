@@ -30,6 +30,7 @@ from app.models.sections import (
     DiningSection,
     EssentialsSection,
     EstimateKind,
+    FarePickLabel,
     FigureBasis,
     FlightOption,
     FlightSection,
@@ -57,6 +58,7 @@ from app.services.flight_figure import (  # noqa: F401  (re-exported: older impo
     FLIGHT_MIN_USD,
     FLIGHT_USD_PER_KM,
     distance_floor_usd,
+    fare_pick_option,
     flight_figure,
     lean_flight_figure,
     only_route_minimum,
@@ -496,7 +498,7 @@ class BudgetCalculator:
                 if lean:
                     desc = f"Cheapest option found: {_flight_desc_tail(opt)}"
                 else:
-                    desc = f"Flights: {_flight_desc_tail(opt)}"
+                    desc = f"Flights: {'Best balance fare pick, ' if opt.id and opt.id.startswith('fp_') else ''}{_flight_desc_tail(opt)}"
                 if opt.figure_basis == FigureBasis.FLOOR:
                     desc += " (lowest round-trip teaser seen × season factor; not a dated fare)" if low_end else " (distance estimate; no dated fare found)"
                 elif only_route_minimum(opt):
@@ -762,10 +764,19 @@ class BudgetCalculator:
         if status == BudgetStatus.OVER and not lean:
             usd_rate = usd_unit
             gap: Decimal | None = None
-            if flights and flights.options and flights.picks and flights.picks.cheapest_id:
+            cur: FlightOption | None
+            cheap: FlightOption | None
+            if flights and flights.fare_picks and (cur := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, req.budget.currency)):
+                # I1: with a Best balance pick the budget line is the pick; compare only with the Cheapest fare pick,
+                # never with a web figure that is not in the budget
+                cheap = fare_pick_option(flights, FarePickLabel.CHEAPEST, req.budget.currency)
+            elif flights and flights.options and flights.picks and flights.picks.cheapest_id:
                 cur, cheap = pick_flight_option(flights, use_fare_picks=False), next((o for o in flights.options if o.id == flights.picks.cheapest_id), None)
-                cf, kf = (flight_figure(cur) if cur else None), (flight_figure(cheap) if cheap else None)
-                if cur and cheap and cf and kf and cf[1] == kf[1] and cur.id != cheap.id:
+            else:
+                cur = cheap = None
+            if cur and cheap:
+                cf, kf = flight_figure(cur), flight_figure(cheap)
+                if cf and kf and cf[1] == kf[1] and cur.id != cheap.id:
                     scale = Decimal(n) if cur.price_scope == PriceScope.PER_PERSON else Decimal(1)
                     flight_delta = (cf[0] - kf[0]) * scale  # the saving from the cheapest flight; never the budget difference
                     if cf[1] == target:

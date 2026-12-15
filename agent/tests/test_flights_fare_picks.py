@@ -91,7 +91,10 @@ async def test_picks_added_above_unchanged_options(settings, monkeypatch):
     withp = res.section_model
     assert len(withp.fare_picks) == 3 and withp.fare_search is not None
     assert [o.model_dump() for o in withp.options] == [o.model_dump() for o in base.options]
-    assert withp.picks == base.picks and withp.picks_summary == base.picks_summary
+    assert withp.picks == base.picks
+    # I1: the Best balance pick leads the summary; the web sentences stay, without a second price
+    assert withp.picks_summary.startswith("Best balance fare pick:") and "around 301 USD" in withp.picks_summary
+    assert "300 USD" not in withp.picks_summary
     assert res.fare_offer_refs == {"fp_1": "off_123"}
 
 

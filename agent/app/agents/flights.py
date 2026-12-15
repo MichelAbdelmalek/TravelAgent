@@ -32,6 +32,7 @@ from app.models.sections import (
 from app.orchestration.fallbacks import flight_links, flight_search_params, is_iata
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
+from app.services.flight_figure import best_balance_pick_text
 from app.services.cache import ResultCache
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
@@ -265,6 +266,10 @@ class FlightAgent(BaseSpecialist):
             picks.append(p.model_copy(update={"book_link": link}))
         section.fare_picks = picks
         section.fare_search = outcome.search
+        # I1: with picks the Best balance pick is the one flight figure; the web sentences keep carriers, no price.
+        if (lead := best_balance_pick_text(section, req.budget.currency)) is not None:
+            web = _deterministic_summary(section, with_prices=False)
+            section.picks_summary = f"{lead} {web}"[:600] if web else lead
         return {k: v for k, v in outcome.offer_refs.items() if any(p.id == k for p in picks)}
 
     @staticmethod
@@ -462,7 +467,7 @@ _BASE_TIPS = [
 ]
 
 
-def _deterministic_summary(draft: FlightSection) -> str | None:
+def _deterministic_summary(draft: FlightSection, with_prices: bool = True) -> str | None:
     picks = draft.picks or FlightPicks()
     by_id = {o.id: o for o in draft.options}
     parts: list[str] = []
@@ -471,7 +476,9 @@ def _deterministic_summary(draft: FlightSection) -> str | None:
         if o is None:
             continue
         who = ", ".join(o.carriers) or "carrier not stated"
-        fig = flight_figure(o)  # the same figure the card and the budget show
+        # without fare picks this is the figure the card and the budget show; with picks the Best balance pick
+        # leads the summary (I1) and these sentences carry no price
+        fig = flight_figure(o) if with_prices else None
         price = f" around {fig[0]} {fig[1]} (unverified)" if fig else ""
         parts.append(f"{label}: {who}{price}.")
     if not parts:
