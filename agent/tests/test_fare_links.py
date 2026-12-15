@@ -1,5 +1,6 @@
 """Click-time Duffel Links session: checks, allowlist, limiter, privacy (Task 18). Fixtures are hand-written."""
 
+import datetime as dt
 import json
 import logging
 from decimal import Decimal
@@ -69,7 +70,7 @@ def _limiter():
 
 def _mock(url=LINK, offer_json=None):
     offer = respx.route(method="GET", host=PUBLIC_IP, path=f"/air/offers/{OFFER}").respond(
-        200, json=offer_json or json.loads((FIX / "duffel_offer.json").read_text()), headers=JSON_H
+        200, json=offer_json or _fixture_offer(), headers=JSON_H
     )
     sess = respx.route(method="POST", host=PUBLIC_IP, path="/links/sessions").respond(
         201, json={"data": {"url": url}}, headers=JSON_H
@@ -98,7 +99,7 @@ async def test_expired_or_changed_offer_is_409(settings):
     with pytest.raises(FareLinkError) as e:
         await _create(settings)
     assert e.value.code == "OFFER_EXPIRED"
-    body = json.loads((FIX / "duffel_offer.json").read_text())
+    body = _fixture_offer()
     body["data"]["expires_at"] = "2020-01-01T00:00:00Z"
     _mock(offer_json=body)
     with pytest.raises(FareLinkError) as e:
@@ -232,10 +233,21 @@ async def test_logs_have_no_url_or_ids(settings, caplog):
         assert forbidden not in text
 
 
-def _offer_body(total="1240.00", cur="EUR", expires="2027-04-01T12:30:00Z", drop_total=False, passengers=2):
+def _future() -> str:
+    """An expiry one day ahead of the real clock (M1: a fixed date would start failing once it has passed)."""
+    return (dt.datetime.now(dt.UTC) + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _fixture_offer() -> dict:
     body = json.loads((FIX / "duffel_offer.json").read_text())
+    body["data"]["expires_at"] = _future()
+    return body
+
+
+def _offer_body(total="1240.00", cur="EUR", expires="", drop_total=False, passengers=2):
+    body = _fixture_offer()
     d = body["data"]
-    d["total_amount"], d["total_currency"], d["expires_at"] = total, cur, expires
+    d["total_amount"], d["total_currency"], d["expires_at"] = total, cur, expires or _future()
     if expires is None:
         del d["expires_at"]
     d["passengers"] = d["passengers"][:passengers]
@@ -271,7 +283,7 @@ def test_same_price_missing_both_totals_is_not_equal():
     from app.services.fare_links import _same_price
     from app.tools.fares.duffel import parse_offers
 
-    offer = parse_offers(json.loads((FIX / "duffel_offer.json").read_text()) | {"data": {"offers": [json.loads((FIX / "duffel_offer.json").read_text())["data"]]}})[0]
+    offer = parse_offers(_fixture_offer() | {"data": {"offers": [_fixture_offer()["data"]]}})[0]
     pick = _job().result.flights.fare_picks[0]
     assert _same_price(pick, offer)
     no_total = type(offer)(**{**offer.__dict__, "price_total": None})
