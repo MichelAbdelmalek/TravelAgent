@@ -305,6 +305,15 @@ class ContractExamplesTest {
     }
 
     @Test
+    void fare_book_link_example_parses() throws IOException {
+        Path file = Path.of("..", "contracts", "examples", "fare-book-link.json");
+        assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
+        FareBookLink l = strict.readValue(file.toFile(), FareBookLink.class);
+        assertTrue(l.url().startsWith("https://links.duffel.com/"));
+        assertTrue(l.expiresAt() != null);
+    }
+
+    @Test
     void pasteEntryResultExampleParsesStrictly() throws IOException {
         Path file = Path.of("..", "contracts", "examples", "paste-entry-result.json");
         assumeTrue(Files.isRegularFile(file), "contracts/examples not available");
