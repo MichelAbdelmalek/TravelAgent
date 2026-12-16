@@ -173,7 +173,7 @@ async def test_picks_for_none_gives_no_fares_with_reason(ctx):
     fares = FakeFares({})  # every call returns None
     res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")])
     assert res.choices == [] and res.notice.code == FlightNoticeCode.NO_FARES
-    assert "NOT_EXACT_DATES" in res.notice.text
+    assert "exact dates" in res.notice.text
     assert len(fares.calls) == 1  # same reason for every hub: no point asking again
 
 
@@ -182,7 +182,7 @@ async def test_hub_with_no_result_is_skipped_then_no_fares(ctx):
     none = outcome([], skipped=[FareSkip(source=FareSource.AVIASALES_CACHED, reason=FareSkipReason.NO_RESULT)])
     fares = FakeFares({"FRA": none, "MUC": none})
     res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")])
-    assert res.notice.code == FlightNoticeCode.NO_FARES and "NO_RESULT" in res.notice.text and len(fares.calls) == 2
+    assert res.notice.code == FlightNoticeCode.NO_FARES and "No fares were found" in res.notice.text and len(fares.calls) == 2
 
 
 async def test_offer_refs_follow_renumbered_ids_and_exception_is_survived(ctx):
@@ -226,3 +226,48 @@ def test_rank_reasons_and_cap():
     assert ranked["CCC"].rank_reasons == ["BEST_PER_HOUR"]
     many = [_row("AAB", 300 + i, 1, n=i % 9 + 1) for i in range(9)]
     assert len(rank_choices(many)) == 6
+
+
+async def test_hung_source_is_cut_at_the_deadline(ctx):
+    import asyncio
+    req, brief = ctx
+
+    class Hung(FakeFares):
+        async def picks_for(self, req, brief):
+            if brief.arrival_airport_iata == "MUC":
+                await asyncio.sleep(30)
+            return await super().picks_for(req, brief)
+
+    fares = Hung({"FRA": outcome([make_pick(1, 500)]), "MUC": outcome([make_pick(1, 400, out_t="x")]),
+                  "BER": outcome([make_pick(1, 100, out_t="y")])})
+    res = await asyncio.wait_for(
+        build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC"), hub("BER")], deadline_s=0.2, call_cap_s=5.0), 5)
+    assert {c.airport_iata for c in res.choices} == {"FRA"}
+    assert res.notice.code == FlightNoticeCode.BUDGET_CUT_SHORT and res.asked == ["FRA", "MUC"]
+
+
+def test_every_skip_reason_has_a_plain_sentence():
+    import re
+
+    from app.services.flight_choices import no_fares_text
+
+    for r in FareSkipReason:
+        t = no_fares_text(r)
+        assert t and not re.search(r"\b[A-Z]+_[A-Z_]+\b", t), r
+    assert no_fares_text(None)
+    assert "exact dates" in no_fares_text(FareSkipReason.NOT_EXACT_DATES)
+
+
+async def test_notice_text_has_no_enum_names(ctx):
+    import re
+    req, brief = ctx
+    none = outcome([], skipped=[FareSkip(source=FareSource.AVIASALES_CACHED, reason=FareSkipReason.NO_RESULT)])
+    res = await build_flight_choices(req, brief, FakeFares({"FRA": none}), [hub("FRA")])
+    assert not re.search(r"[A-Z]+_[A-Z_]+", res.notice.text)
+
+
+async def test_skip_iata_is_not_asked_again(ctx):
+    req, brief = ctx
+    fares = FakeFares({"FRA": outcome([make_pick(1, 500)]), "MUC": outcome([make_pick(1, 400, out_t="x")])})
+    res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")], skip_iata="FRA")
+    assert [c[0] for c in fares.calls] == ["MUC"] and res.asked == ["MUC"]

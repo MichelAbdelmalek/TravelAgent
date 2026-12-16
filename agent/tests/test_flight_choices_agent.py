@@ -67,7 +67,7 @@ async def test_flag_off_no_choices(settings, monkeypatch):
 
 async def test_flag_on_searches_hubs_and_ids_are_unique(settings, monkeypatch):
     fares = HubFares()
-    hubs = fd.country_hubs("GR")
+    hubs = fd.country_hubs("GR")[:4]  # FLIGHT_HUB_MAX defaults to 4
     assert hubs
     res = await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True)
     s = res.section_model
@@ -162,3 +162,37 @@ async def test_hub_deadline_setting_is_used(settings, monkeypatch):
     res = await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True, flight_hub_deadline_s=45.0)
     assert len(fares.arrivals) == 2  # main pair, then one hub; the deadline stops the rest
     assert res.section_model.flight_notice.code == FlightNoticeCode.BUDGET_CUT_SHORT
+
+
+async def test_summary_lists_only_hubs_asked(settings, monkeypatch):
+    class SlowFares(HubFares):
+        t = 0.0
+
+        def now(self):
+            return self.t
+
+        async def picks_for(self, req, brief):
+            self.t += 100.0
+            return await super().picks_for(req, brief)
+
+    fares = SlowFares()
+    res = await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True, flight_hub_deadline_s=45.0)
+    hubs = fd.country_hubs("GR")
+    asked = fares.arrivals[1:]
+    summary = res.section_model.picks_summary
+    assert asked and all(a in summary for a in asked)
+    assert all(h.iata not in summary for h in hubs if h.iata not in asked)
+
+
+async def test_hub_equal_to_main_pair_is_skipped_when_picks_exist(settings, monkeypatch):
+    fares = HubFares()
+    req = _req()
+    req = req.model_copy(update={"destination": req.destination.model_copy(update={"country": "LU", "cities": []})})
+    res = await _run(settings, monkeypatch, req, fares, flight_hubs_enabled=True)
+    assert fares.arrivals == ["LUX"]  # the only hub is the main pair: not asked a second time
+    assert res.section_model.fare_picks and res.section_model.flight_choices == []
+
+
+def test_notice_texts_are_neutral():
+    from app.agents.flights import NO_ORIGIN_TEXT
+    assert "compared" in NO_ORIGIN_TEXT and "other airports" not in NO_ORIGIN_TEXT

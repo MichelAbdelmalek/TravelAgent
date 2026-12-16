@@ -8,6 +8,7 @@ Pick ids are renumbered `fp_4` onward, so they never clash with the main fare pi
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -42,6 +43,7 @@ class _Fares(Protocol):
 @dataclass
 class ChoicesOutcome:
     choices: list[FlightChoice] = field(default_factory=list)
+    asked: list[str] = field(default_factory=list)  # hub IATA codes a fare search was actually started for
     notice: FlightNotice | None = None
     offer_refs: dict[str, str] = field(default_factory=dict)  # choice pick id -> Duffel offer id (never leaves the agent)
     urls: list[str] = field(default_factory=list)  # Book URLs for the provenance check
@@ -117,6 +119,34 @@ def _notice(code: FlightNoticeCode, text: str) -> FlightNotice:
     return FlightNotice(code=code, text=text)
 
 
+NO_ORIGIN_TEXT = (
+    "No departure airport could be found for your origin city, so fares were not compared. "
+    "Choose an airport or compare fares on the search links."
+)
+_SEARCH_LINKS = "Compare fares on the search links."
+_NO_FARES_BY_REASON = {
+    FareSkipReason.NOT_CONFIGURED: "Fare prices are not switched on, so airports were not compared. " + _SEARCH_LINKS,
+    FareSkipReason.NOT_LIVE: "Live fares are not available right now. " + _SEARCH_LINKS,
+    FareSkipReason.NOT_EXACT_DATES: "Fares from several airports are compared only for exact dates; choose exact dates to compare them.",
+    FareSkipReason.OPEN_JAW: "Fares from several airports are compared only for round trips that start and end at one airport. " + _SEARCH_LINKS,
+    FareSkipReason.NO_AIRPORT: "An airport could not be found for this trip, so fares were not compared. " + _SEARCH_LINKS,
+    FareSkipReason.PARTY_HAS_MINORS: "Cached fares do not cover children or infants. " + _SEARCH_LINKS,
+    FareSkipReason.BUDGET_SPENT: "The hourly limit for fare searches was reached. Try again later or " + _SEARCH_LINKS[0].lower() + _SEARCH_LINKS[1:],
+    FareSkipReason.BREAKER_OPEN: "The fare service is paused after errors. Try again later or " + _SEARCH_LINKS[0].lower() + _SEARCH_LINKS[1:],
+    FareSkipReason.TIMEOUT: "The fare service did not answer in time. " + _SEARCH_LINKS,
+    FareSkipReason.ERROR: "The fare service had a problem. " + _SEARCH_LINKS,
+    FareSkipReason.NO_RESULT: "No fares were found for these airports and dates. " + _SEARCH_LINKS,
+    FareSkipReason.NOT_CONVERTIBLE: "Fares were found but could not be converted to your currency. " + _SEARCH_LINKS,
+    FareSkipReason.CABIN_NOT_SUPPORTED: "Cached fares cover economy only. " + _SEARCH_LINKS,
+}
+
+
+def no_fares_text(reason: FareSkipReason | None) -> str:
+    """Plain sentence (no enum names) for why no fares are shown, with what to do."""
+    return _NO_FARES_BY_REASON.get(reason, "No fares were found at the destination airports. " + _SEARCH_LINKS) if reason else (
+        "No fares were found at the destination airports. " + _SEARCH_LINKS)
+
+
 def _first_reason(outcome: FareOutcome) -> FareSkipReason | None:
     reasons = [s.reason for s in outcome.search.skipped]
     return next((r for r in reasons if r != FareSkipReason.BUDGET_SPENT), reasons[0] if reasons else None)
@@ -130,14 +160,15 @@ async def build_flight_choices(
     max_choices: int = MAX_CHOICES,
     *,
     deadline_s: float | None = None,
+    call_cap_s: float = 20.0,
+    skip_iata: str | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> ChoicesOutcome:
     origin = (brief.origin_iata or origin_iata_for(req) or "").upper()
     if not origin:
         return ChoicesOutcome(notice=_notice(
             FlightNoticeCode.NO_ORIGIN_AIRPORT,
-            "No airport is known for the departure city, so airports at the destination were not compared. "
-            "Enter the departure airport code to compare them."))
+            NO_ORIGIN_TEXT))
     if not hubs:
         return ChoicesOutcome(notice=_notice(
             FlightNoticeCode.NO_DEST_AIRPORT,
@@ -148,10 +179,11 @@ async def build_flight_choices(
     refs_by_local: dict[tuple[str, str], str] = {}  # (hub IATA, the id picks_for gave) -> Duffel offer id
     seen_keys: set[tuple] = set()
     asked = 0
+    asked_codes: list[str] = []
     budget_cut = False
     last_reason: FareSkipReason | None = None
     for i, hub in enumerate(hubs):
-        if hub.iata.upper() == origin:
+        if hub.iata.upper() == origin or (skip_iata and hub.iata.upper() == skip_iata.upper()):
             continue
         if asked and deadline_s is not None and clock() - started >= deadline_s:
             budget_cut = True  # overall time spent: keep what was found, do not ask the remaining hubs
@@ -159,8 +191,14 @@ async def build_flight_choices(
             break
         hub_brief = brief.model_copy(update={"arrival_airport_iata": hub.iata, "departure_airport_iata": hub.iata})
         asked += 1
+        asked_codes.append(hub.iata)
+        remaining = call_cap_s if deadline_s is None else min(call_cap_s, max(0.0, deadline_s - (clock() - started)))
         try:
-            outcome = await fares.picks_for(req, hub_brief)
+            outcome = await asyncio.wait_for(fares.picks_for(req, hub_brief), timeout=remaining)
+        except TimeoutError:  # the overall deadline (or the per-call cap) ran out: keep what was found
+            budget_cut = True
+            last_reason = FareSkipReason.TIMEOUT
+            break
         except Exception:  # noqa: BLE001 - fares must never fail the plan; CancelledError is not an Exception
             logger.warning("flight_choices_failed", extra={"event": "flight_choices_failed", "reason": "service_error", "airport": hub.iata})
             last_reason = FareSkipReason.ERROR
@@ -205,10 +243,9 @@ async def build_flight_choices(
             "The time or hourly limit for fare searches was reached, so not every airport was compared."
             if choices else "The time or hourly limit for fare searches was reached, so airports were not compared.")
     elif not choices:
-        why = last_reason.value if last_reason else FareSkipReason.NO_RESULT.value
-        notice = _notice(FlightNoticeCode.NO_FARES, f"No fares were found at the destination airports (reason: {why}).")
+        notice = _notice(FlightNoticeCode.NO_FARES, no_fares_text(last_reason or FareSkipReason.NO_RESULT))
     logger.info("flight_choices", extra={
         "event": "flight_choices", "hubs_asked": asked, "items_kept": len(choices),
         "reason": notice.code.value if notice else "OK",
     })
-    return ChoicesOutcome(choices=choices, notice=notice, offer_refs=refs, urls=urls)
+    return ChoicesOutcome(choices=choices, asked=asked_codes, notice=notice, offer_refs=refs, urls=urls)

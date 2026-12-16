@@ -37,7 +37,7 @@ from app.orchestration.fallbacks import flight_links, flight_search_params, is_i
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
 from app.services.cache import ResultCache
-from app.services.flight_choices import build_flight_choices
+from app.services.flight_choices import NO_ORIGIN_TEXT, build_flight_choices
 from app.services.flight_figure import best_balance_pick_text
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
@@ -274,7 +274,8 @@ class FlightAgent(BaseSpecialist):
         try:
             now = getattr(fares, "now", None)
             res = await build_flight_choices(
-                req, brief, fares, hubs, deadline_s=s.flight_hub_deadline_s, clock=now if callable(now) else time.monotonic
+                req, brief, fares, hubs, deadline_s=s.flight_hub_deadline_s, call_cap_s=s.fare_deadline_s,
+                skip_iata=brief.arrival_airport_iata if section.fare_picks else None, clock=now if callable(now) else time.monotonic
             )
         except Exception:  # noqa: BLE001 - fares must never fail the plan; CancelledError is not an Exception
             logger.warning("flight_choices_failed", extra={"event": "flight_choices_failed", "reason": "service_error"})
@@ -284,7 +285,7 @@ class FlightAgent(BaseSpecialist):
         if section.flight_choices:  # the "no airport" text would now contradict the choices
             self._pref_warnings = [w for w in self._pref_warnings if w.code != WARN_FLIGHT_NO_AIRPORT]
             if section.picks_summary is not None and section.picks_summary.startswith("No airport is known for"):
-                codes = ", ".join(h.iata for h in hubs)
+                codes = ", ".join(res.asked)
                 section.picks_summary = (
                     f"Compared fares to the main airports of the destination country ({codes}); "
                     f"{len(section.flight_choices)} options are listed. Prices are unverified."
@@ -491,7 +492,7 @@ class FlightAgent(BaseSpecialist):
         if draft.search_params is not None and draft.search_params.destination_iata is None:  # A14.3: fail loud
             self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NO_AIRPORT, message=no_airport_text(first_stop.city)))
             draft.picks_summary = no_airport_text(first_stop.city)
-            draft.flight_notice = FlightNotice(code=FlightNoticeCode.NO_DEST_AIRPORT, text=no_airport_text(first_stop.city))
+            draft.flight_notice = FlightNotice(code=FlightNoticeCode.NO_DEST_AIRPORT, text=NO_DEST_TEXT)
         if draft.search_params is not None and draft.search_params.origin_iata is None:  # contract 1.19, always on
             draft.flight_notice = FlightNotice(code=FlightNoticeCode.NO_ORIGIN_AIRPORT, text=NO_ORIGIN_TEXT)
         for other in fd.other_nearby_airports(first_stop.city, first_stop.country)[:2]:
@@ -508,12 +509,7 @@ class FlightAgent(BaseSpecialist):
 
 
 WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
-
-
-NO_ORIGIN_TEXT = (
-    "No airport is known for the departure city; fares from other airports were not compared. "
-    "Enter the departure airport code to compare them."
-)
+NO_DEST_TEXT = "No airport could be found for the first stop, so fares were not compared. Compare fares on the search links."
 
 
 def no_airport_text(city: str) -> str:
