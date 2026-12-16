@@ -42,3 +42,11 @@ def test_explicit_airport_wins():
 
 def test_unknown_city_stays_none():
     assert origin_iata_for(_req("Atlantis", None)) is None
+
+
+def test_city_name_shared_by_two_countries_stays_unknown():
+    # San Jose exists in US and CR: the request has no origin country, so never guess from the residence country
+    assert fd.resolve_origin_airport("San Jose", "US") is None
+    assert fd.resolve_origin_airport("San Jose", "CR") is None
+    assert origin_iata_for(_req("San Jose", None, country="US")) is None
+    assert origin_iata_for(_req("San Jose", "SJO", country="US")) == "SJO"  # explicit code still wins

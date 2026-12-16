@@ -169,7 +169,12 @@ def airport_for_stay(city: str | None, country: str | None) -> Airport | None:
 
 def resolve_origin_airport(city: str | None, country: str | None) -> Airport | None:
     """The airport of the trip's origin city (same rule as a stay city: exact city, else the first nearest airport).
-    None when unknown (never a guess)."""
+    None when unknown (never a guess). The request has no origin country (the residence country stands in), so a city
+    name that airports.csv lists in more than one country is ambiguous and resolves to None."""
+    if city:
+        want = _fold(city)
+        if len({ap.country.upper() for ap in load_airports().values() if _fold(ap.city) == want}) > 1:
+            return None
     return airport_for_stay(city, country)
 
 
