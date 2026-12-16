@@ -9,6 +9,8 @@ Pick ids are renumbered `fp_4` onward, so they never clash with the main fare pi
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Protocol
@@ -121,7 +123,14 @@ def _first_reason(outcome: FareOutcome) -> FareSkipReason | None:
 
 
 async def build_flight_choices(
-    req: PlanRequest, brief: TripBrief, fares: _Fares, hubs: list[fd.Airport], max_choices: int = MAX_CHOICES
+    req: PlanRequest,
+    brief: TripBrief,
+    fares: _Fares,
+    hubs: list[fd.Airport],
+    max_choices: int = MAX_CHOICES,
+    *,
+    deadline_s: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> ChoicesOutcome:
     origin = (brief.origin_iata or origin_iata_for(req) or "").upper()
     if not origin:
@@ -134,7 +143,9 @@ async def build_flight_choices(
             FlightNoticeCode.NO_DEST_AIRPORT,
             "No main airports are known for the destination country, so airports were not compared."))
 
-    rows: list[tuple[FlightChoice, str | None]] = []  # (choice with a local id, Duffel offer ref)
+    started = clock()
+    rows: list[FlightChoice] = []  # choices still carrying the local id picks_for gave
+    refs_by_local: dict[tuple[str, str], str] = {}  # (hub IATA, the id picks_for gave) -> Duffel offer id
     seen_keys: set[tuple] = set()
     asked = 0
     budget_cut = False
@@ -142,6 +153,10 @@ async def build_flight_choices(
     for i, hub in enumerate(hubs):
         if hub.iata.upper() == origin:
             continue
+        if asked and deadline_s is not None and clock() - started >= deadline_s:
+            budget_cut = True  # overall time spent: keep what was found, do not ask the remaining hubs
+            last_reason = FareSkipReason.TIMEOUT
+            break
         hub_brief = brief.model_copy(update={"arrival_airport_iata": hub.iata, "departure_airport_iata": hub.iata})
         asked += 1
         try:
@@ -160,7 +175,9 @@ async def build_flight_choices(
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
-            rows.append((FlightChoice(airport_iata=hub.iata, airport_city=hub.city or None, pick=p), outcome.offer_refs.get(p.id)))
+            rows.append(FlightChoice(airport_iata=hub.iata, airport_city=hub.city or None, pick=p))
+            if p.id in outcome.offer_refs:
+                refs_by_local[(hub.iata, p.id)] = outcome.offer_refs[p.id]
         if any(s.reason == FareSkipReason.BUDGET_SPENT for s in outcome.search.skipped):
             budget_cut = bool(not outcome.picks or i < len(hubs) - 1)
             last_reason = FareSkipReason.BUDGET_SPENT
@@ -168,14 +185,13 @@ async def build_flight_choices(
         if not outcome.picks:
             last_reason = _first_reason(outcome) or FareSkipReason.NO_RESULT
 
-    ref_by_pick = {id(c.pick): ref for c, ref in rows}
-    ranked = rank_choices([c for c, _ in rows])[: max(0, min(max_choices, MAX_CHOICES))]
+    ranked = rank_choices(rows)[: max(0, min(max_choices, MAX_CHOICES))]
     choices: list[FlightChoice] = []
     refs: dict[str, str] = {}
     urls: list[str] = []
     for n, c in enumerate(ranked, start=FIRST_CHOICE_ID):
         new_id = f"fp_{n}"
-        ref = ref_by_pick.get(id(c.pick))
+        ref = refs_by_local.get((c.airport_iata, c.pick.id))
         if ref:
             refs[new_id] = ref
         if c.pick.book_link is not None:
@@ -186,8 +202,8 @@ async def build_flight_choices(
     if budget_cut:
         notice = _notice(
             FlightNoticeCode.BUDGET_CUT_SHORT,
-            "The hourly limit for fare searches was reached, so not every airport was compared."
-            if choices else "The hourly limit for fare searches was reached, so airports were not compared.")
+            "The time or hourly limit for fare searches was reached, so not every airport was compared."
+            if choices else "The time or hourly limit for fare searches was reached, so airports were not compared.")
     elif not choices:
         why = last_reason.value if last_reason else FareSkipReason.NO_RESULT.value
         notice = _notice(FlightNoticeCode.NO_FARES, f"No fares were found at the destination airports (reason: {why}).")

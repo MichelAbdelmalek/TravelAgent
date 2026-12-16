@@ -32,6 +32,8 @@ def test_route_accepts_choice_id_and_wide_pattern(api, monkeypatch):
     assert api.request("POST", f"/v1/plans/{job.job_id}/fares/fp_12/book-link", {}).status_code == 200
     assert api.request("POST", f"/v1/plans/{job.job_id}/fares/fp_123/book-link", {}).status_code == 404
     assert api.request("POST", f"/v1/plans/{job.job_id}/fares/fp_0x/book-link", {}).status_code == 404
+    for bad in ("fp_0", "fp_00", "fp_07"):
+        assert api.request("POST", f"/v1/plans/{job.job_id}/fares/{bad}/book-link", {}).status_code == 404, bad
 
 
 async def test_create_book_link_finds_pick_in_flight_choices(settings, monkeypatch):

@@ -76,6 +76,10 @@ async def test_flag_on_searches_hubs_and_ids_are_unique(settings, monkeypatch):
     ids = [p.id for p in s.fare_picks] + [c.pick.id for c in s.flight_choices]
     assert len(ids) == len(set(ids)) and all(i not in ("fp_1", "fp_2", "fp_3") for i in ids[3:])
     assert ids[3:] == [f"fp_{n}" for n in range(4, 4 + len(s.flight_choices))]
+    # no contradictory "no airport" text once choices exist; the summary names the count and the airports searched
+    assert not any(w.code == "FLIGHT_NO_AIRPORT" for w in res.warnings)
+    assert "No airport is known" not in (s.picks_summary or "")
+    assert str(len(s.flight_choices)) in s.picks_summary and all(h.iata in s.picks_summary for h in hubs)
 
 
 async def test_hub_max_limits_hubs(settings, monkeypatch):
@@ -125,3 +129,36 @@ async def test_hub_notice_when_no_fares(settings, monkeypatch):
     res = await _run(settings, monkeypatch, _req(), NoFares(), flight_hubs_enabled=True)
     s = res.section_model
     assert s.flight_choices == [] and s.flight_notice.code == FlightNoticeCode.NO_FARES
+
+
+async def test_choice_book_links_follow_the_fare_pick_safety_path(settings, monkeypatch):
+    good = "https://www.aviasales.com/search/CAIATH1?marker=1"
+
+    class Linked(HubFares):
+        async def picks_for(self, req, brief):
+            out = await super().picks_for(req, brief)
+            from app.models.common import Link, LinkKind
+            url = good if len(self.arrivals) == 2 else "https://evil.example/x"
+            out.picks = [p.model_copy(update={"book_link": Link(url=url, label="Book", kind=LinkKind.BOOKING)}) for p in out.picks]
+            return out
+
+    res = await _run(settings, monkeypatch, _req(), Linked(), flight_hubs_enabled=True)
+    links = [c.pick.book_link for c in res.section_model.flight_choices]
+    assert [ln.url for ln in links if ln] == [good]  # off-site links dropped, the fare host kept through process_links
+
+
+async def test_hub_deadline_setting_is_used(settings, monkeypatch):
+    class SlowFares(HubFares):
+        t = 0.0
+
+        def now(self):
+            return self.t
+
+        async def picks_for(self, req, brief):
+            self.t += 100.0
+            return await super().picks_for(req, brief)
+
+    fares = SlowFares()
+    res = await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True, flight_hub_deadline_s=45.0)
+    assert len(fares.arrivals) == 2  # main pair, then one hub; the deadline stops the rest
+    assert res.section_model.flight_notice.code == FlightNoticeCode.BUDGET_CUT_SHORT

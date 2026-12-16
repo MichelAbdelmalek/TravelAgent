@@ -192,6 +192,7 @@ class Settings(BaseSettings):
     # Multi-airport search (contract 1.19): with fare sources on and no destination cities, ask the country's main airports.
     flight_hubs_enabled: bool = False
     flight_hub_max: int = Field(default=6, ge=1, le=6)
+    flight_hub_deadline_s: float = Field(default=45.0, ge=10.0, le=120.0)  # overall time for the hub loop
 
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)

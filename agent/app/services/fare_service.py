@@ -167,6 +167,10 @@ class FareService:
         if self._cache is not None:
             self._cache.register(FARES_CACHE, settings.fare_cache_ttl_s)
 
+    def now(self) -> float:
+        """The injected monotonic clock (used for the hub loop's overall deadline)."""
+        return self._clock()
+
     # -- one source ------------------------------------------------------------------------------------------
     def _cache_get(self, key: str) -> list[FareOffer] | None:
         if self._cache is None:

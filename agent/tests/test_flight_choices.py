@@ -121,6 +121,35 @@ async def test_budget_cut_short_after_two_hubs(ctx):
     assert [c[0] for c in fares.calls] == ["FRA", "MUC", "BER"]  # HAM was never asked
 
 
+async def test_deadline_stops_further_hubs(ctx):
+    req, brief = ctx
+    now = {"t": 0.0}
+
+    class Slow(FakeFares):
+        async def picks_for(self, req, brief):
+            now["t"] += 30.0
+            return await super().picks_for(req, brief)
+
+    fares = Slow({"FRA": outcome([make_pick(1, 500)]), "MUC": outcome([make_pick(1, 400, out_t="x")]),
+                  "BER": outcome([make_pick(1, 100, out_t="y")])})
+    res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC"), hub("BER")],
+                                     deadline_s=45.0, clock=lambda: now["t"])
+    assert {c.airport_iata for c in res.choices} == {"FRA", "MUC"}
+    assert res.notice.code == FlightNoticeCode.BUDGET_CUT_SHORT
+    assert [c[0] for c in fares.calls] == ["FRA", "MUC"]
+
+
+async def test_refs_keyed_per_hub_when_local_ids_collide(ctx):
+    req, brief = ctx
+    fares = FakeFares({
+        "FRA": outcome([make_pick(1, 500, src=FareSource.DUFFEL_LIVE)], refs={"fp_1": "off_A"}),
+        "MUC": outcome([make_pick(1, 400, src=FareSource.DUFFEL_LIVE)], refs={"fp_1": "off_B"}),
+    })
+    res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")])
+    by_hub = {c.airport_iata: res.offer_refs[c.pick.id] for c in res.choices}
+    assert by_hub == {"FRA": "off_A", "MUC": "off_B"}
+
+
 async def test_no_hubs_notice_no_calls(ctx):
     req, brief = ctx
     fares = FakeFares({})

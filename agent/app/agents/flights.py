@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
@@ -271,12 +272,23 @@ class FlightAgent(BaseSpecialist):
             return {}
         hubs = fd.country_hubs(req.destination.country)[: s.flight_hub_max]
         try:
-            res = await build_flight_choices(req, brief, fares, hubs)
+            now = getattr(fares, "now", None)
+            res = await build_flight_choices(
+                req, brief, fares, hubs, deadline_s=s.flight_hub_deadline_s, clock=now if callable(now) else time.monotonic
+            )
         except Exception:  # noqa: BLE001 - fares must never fail the plan; CancelledError is not an Exception
             logger.warning("flight_choices_failed", extra={"event": "flight_choices_failed", "reason": "service_error"})
             return {}
         safe = self._safe_book_links([c.pick for c in res.choices], trace)
         section.flight_choices = [c.model_copy(update={"pick": p}) for c, p in zip(res.choices, safe, strict=True)]
+        if section.flight_choices:  # the "no airport" text would now contradict the choices
+            self._pref_warnings = [w for w in self._pref_warnings if w.code != WARN_FLIGHT_NO_AIRPORT]
+            if section.picks_summary is not None and section.picks_summary.startswith("No airport is known for"):
+                codes = ", ".join(h.iata for h in hubs)
+                section.picks_summary = (
+                    f"Compared fares to the main airports of the destination country ({codes}); "
+                    f"{len(section.flight_choices)} options are listed. Prices are unverified."
+                )
         cur = section.flight_notice
         if res.notice is not None:
             if cur is None or cur.code != FlightNoticeCode.NO_ORIGIN_AIRPORT:
