@@ -6,6 +6,9 @@
   <div th:if="${f == null or v == null}" class="alert alert-secondary">No flight information is available for this plan.</div>
 
   <th:block th:if="${f != null and v != null}">
+    <!--/* 1.19 Notice about the airport search (plain text from the agent, th:text only) */-->
+    <div class="alert alert-info py-2 small flight-notice-box" role="note" th:if="${v.showNotice()}" th:text="${v.notice()}">Notice</div>
+
     <!--/* 1. Header: params line, data badge, research line */-->
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
       <span class="badge" th:classappend="${v.dataBadgeClass()}" th:text="${v.dataBadgeText()}">Prices seen on the web, unverified</span>
@@ -77,6 +80,72 @@
         </div>
       </div>
       <p class="small text-body-secondary fare-commission" th:text="#{fares.commission}">Commission disclosure</p>
+    </div>
+
+    <!--/* 1.19 Airport choices: one row per airport of the destination country, same price rules as the picks */-->
+    <div class="mb-3 flight-choices" th:if="${v.showChoices()}">
+      <h3 class="h5 mb-1" th:text="${v.choicesCountry() != null} ? #{fares.choices.title(${v.choicesCountry()})} : #{fares.choices.title.generic}">Flights to airports in France</h3>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-1">
+          <thead>
+            <tr>
+              <th scope="col">Airport</th>
+              <th scope="col">Price per person</th>
+              <th scope="col">Stops</th>
+              <th scope="col">Duration</th>
+              <th scope="col">Outbound</th>
+              <th scope="col">Return</th>
+              <th scope="col">Airline</th>
+              <th scope="col">Baggage</th>
+              <th scope="col"><span th:text="#{fares.book}">Book</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="flight-choice-row" th:each="c : ${v.choiceRows()}" th:with="r=${c.row()}" th:attr="data-choice-id=${r.id()}">
+              <td>
+                <div class="fw-semibold"><span class="ta-code" th:text="${c.airport()}">BER</span><span th:if="${c.city() != null}" th:text="' ' + ${c.city()}"> Berlin</span></div>
+                <div>
+                  <span class="badge text-bg-light border me-1" th:each="k : ${c.reasonKeys()}" th:text="#{${k}}">Cheapest</span>
+                </div>
+              </td>
+              <td>
+                <div class="fw-semibold" th:text="#{fares.per_person(${r.price()})}">USD 410 per person</div>
+                <div class="text-body-secondary" th:if="${r.priceConverted() != null}" th:text="${r.priceConverted()}">EUR 380</div>
+                <div class="text-body-secondary" th:if="${r.sourceKey() != null}" th:text="#{${r.sourceKey()}}">Aviasales (cached price)</div>
+                <div class="text-body-secondary">
+                  <span th:if="${r.freshnessKey() == 'fares.fresh.hours'}" th:text="#{fares.fresh.hours(${r.freshnessHours()})}">Seen 3 hours ago</span>
+                  <span th:if="${r.freshnessKey() == 'fares.fresh.unknown'}" th:text="#{fares.fresh.unknown}">Cached price</span>
+                  <span th:if="${r.freshnessKey() == 'fares.fresh.live'}" th:text="#{fares.fresh.live}">Checked live</span>
+                </div>
+              </td>
+              <td>
+                <div th:text="${r.out() != null and r.out().stops() != null ? r.out().stops() : #messages.msg('fares.not_stated')} + (${r.out() != null and r.out().via() != null} ? ' via ' + ${r.out().via()} : '')">Non-stop</div>
+                <div th:if="${r.back() != null}" th:text="${r.back().stops() != null ? r.back().stops() : #messages.msg('fares.not_stated')} + (${r.back().via() != null} ? ' via ' + ${r.back().via()} : '')">Non-stop</div>
+              </td>
+              <td>
+                <div th:text="${c.durationOut() != null ? c.durationOut() : #messages.msg('fares.not_stated')}">3h 25m</div>
+                <div th:if="${r.back() != null}" th:text="${c.durationBack() != null ? c.durationBack() : #messages.msg('fares.not_stated')}">3h 20m</div>
+              </td>
+              <td th:text="${r.out() != null and r.out().depart() != null ? r.out().depart() : #messages.msg('fares.not_stated')} + ' - ' + ${r.out() != null and r.out().arrive() != null ? r.out().arrive() : #messages.msg('fares.not_stated')}">12 May, 07:30 - 12 May, 10:55</td>
+              <td>
+                <span th:if="${r.back() != null}" th:text="${r.back().depart() != null ? r.back().depart() : #messages.msg('fares.not_stated')} + ' - ' + ${r.back().arrive() != null ? r.back().arrive() : #messages.msg('fares.not_stated')}">19 May, 12:00 - 19 May, 17:20</span>
+                <span th:if="${r.back() == null}" th:text="#{fares.not_stated}">not stated</span>
+              </td>
+              <td>
+                <div th:text="${r.out() != null and r.out().carriers() != null ? r.out().carriers() : #messages.msg('fares.not_stated')}">Lufthansa</div>
+                <div th:if="${r.back() != null and r.back().carriers() != null and r.back().carriers() != (r.out() != null ? r.out().carriers() : null)}" th:text="${r.back().carriers()}">Lufthansa</div>
+              </td>
+              <td th:text="${r.bags() != null ? r.bags() : #messages.msg('fares.not_stated')}">Bags</td>
+              <td>
+                <form method="post" class="fare-book-form" th:if="${r.bookViaAgent() and !(printView == true or pdf == true)}" th:action="@{/plans/{id}/fares/{p}/book(id=${jobId},p=${r.id()})}">
+                  <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></button>
+                </form>
+                <a class="btn btn-sm btn-outline-primary" th:if="${r.book() != null and !(printView == true or pdf == true)}" th:href="${r.book().url()}" target="_blank" rel="noopener noreferrer nofollow"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!--/* 2. Picks row */-->

@@ -62,10 +62,20 @@ class FareBookControllerTest extends AbstractWebTest {
     @Test
     void bad_pick_id_is_400() throws Exception {
         setUpPlan();
-        for (String bad : List.of("fp_9", "fp_0", "x", "FP_1", "fp_12")) {
+        for (String bad : List.of("fp_0", "fp_100", "fp_01", "x", "FP_1")) {
             mvc.perform(book(bad)).andExpect(status().isBadRequest());
         }
         verify(client, never()).fareBookLink(any(), anyString());
+    }
+
+    @Test
+    void choice_pick_ids_are_accepted_and_forwarded() throws Exception {
+        setUpPlan();
+        when(client.fareBookLink(eq(id), eq("fp_4"))).thenReturn(new FareBookLink("https://links.duffel.com/s/abc", null));
+        when(client.fareBookLink(eq(id), eq("fp_18"))).thenReturn(new FareBookLink("https://links.duffel.com/s/abc", null));
+        mvc.perform(book("fp_4")).andExpect(status().isSeeOther());
+        mvc.perform(book("fp_18")).andExpect(status().isSeeOther());
+        verify(client).fareBookLink(id, "fp_4");
     }
 
     @Test
@@ -176,7 +186,7 @@ class FareBookControllerTest extends AbstractWebTest {
     @Test
     void early_exits_carry_no_referrer_policy() throws Exception {
         setUpPlan();
-        mvc.perform(book("fp_9")).andExpect(status().isBadRequest())
+        mvc.perform(book("fp_0")).andExpect(status().isBadRequest())
                 .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
         mvc.perform(post("/plans/" + id + "/fares/fp_1/book").session(strangerSession()).with(remoteAddr("10.81.2.4")).with(csrf()))

@@ -513,6 +513,70 @@ public class MarkdownExporter {
         sb.append("\n").append(esc(msg("fares.commission"))).append("\n\n");
     }
 
+    /** Airport choices (1.19) as a table. Never a link and never a Book entry, like the fare picks. */
+    private void flightChoices(StringBuilder sb, FlightView v) {
+        sb.append("### ").append(esc(choicesTitle(v))).append("\n\n");
+        sb.append("| Airport | Price per person | Stops | Duration | Outbound | Return | Airline | Baggage | Why |\n");
+        sb.append("|---|---|---|---|---|---|---|---|---|\n");
+        String ns = msg("fares.not_stated");
+        for (FlightView.ChoiceRow c : v.choiceRows()) {
+            FlightView.FareRow r = c.row();
+            String price = msg("fares.per_person", r.price()) + (r.priceConverted() == null ? "" : " (" + r.priceConverted() + ")");
+            String fresh = switch (r.freshnessKey()) {
+                case "fares.fresh.hours" -> msg("fares.fresh.hours", r.freshnessHours());
+                case "fares.fresh.live" -> msg("fares.fresh.live");
+                default -> msg("fares.fresh.unknown");
+            };
+            String source = r.sourceKey() == null ? "" : msg(r.sourceKey()) + ", ";
+            String airport = c.airport() + (c.city() == null ? "" : ", " + c.city());
+            String why = String.join(", ", c.reasonKeys().stream().map(k -> msg(k)).toList());
+            sb.append("| ").append(cell(airport)).append(" | ").append(cell(price + " (" + source + fresh + ")"))
+                    .append(" | ").append(cell(choiceStops(r))).append(" | ").append(cell(choiceDuration(c)))
+                    .append(" | ").append(cell(choiceTimes(r.out(), ns))).append(" | ")
+                    .append(cell(choiceTimes(r.back(), ns))).append(" | ").append(cell(choiceCarriers(r, ns)))
+                    .append(" | ").append(cell(r.bags() == null ? ns : r.bags())).append(" | ").append(cell(why))
+                    .append(" |\n");
+        }
+        sb.append("\n");
+    }
+
+    private static String choicesTitle(FlightView v) {
+        return v.choicesCountry() == null ? msg("fares.choices.title.generic")
+                : msg("fares.choices.title", v.choicesCountry());
+    }
+
+    private static String choiceStops(FlightView.FareRow r) {
+        String ns = msg("fares.not_stated");
+        String out = r.out() == null || r.out().stops() == null ? ns : r.out().stops()
+                + (r.out().via() == null ? "" : " via " + r.out().via());
+        if (r.back() == null) {
+            return out;
+        }
+        return out + " / " + (r.back().stops() == null ? ns : r.back().stops()
+                + (r.back().via() == null ? "" : " via " + r.back().via()));
+    }
+
+    private static String choiceDuration(FlightView.ChoiceRow c) {
+        String ns = msg("fares.not_stated");
+        String out = c.durationOut() == null ? ns : c.durationOut();
+        return c.durationBack() == null ? out : out + " / " + c.durationBack();
+    }
+
+    private static String choiceTimes(FlightView.FareLegView l, String ns) {
+        if (l == null) {
+            return ns;
+        }
+        return (l.departIso() == null ? ns : l.departIso()) + " - " + (l.arriveIso() == null ? ns : l.arriveIso());
+    }
+
+    private static String choiceCarriers(FlightView.FareRow r, String ns) {
+        String o = r.out() == null || r.out().carriers() == null ? ns : r.out().carriers();
+        if (r.back() == null || r.back().carriers() == null || r.back().carriers().equals(o)) {
+            return o;
+        }
+        return o + " / " + r.back().carriers();
+    }
+
     private static String fareLeg(FlightView.FareLegView l) {
         String ns = msg("fares.not_stated");
         List<String> parts = new java.util.ArrayList<>();
@@ -531,7 +595,7 @@ public class MarkdownExporter {
         if (f == null) {
             return;
         }
-        FlightView v = FlightView.of(f, new LinkHelper(policy), fmt, FlightView.isRuleBased(r));
+        FlightView v = FlightView.of(f, new LinkHelper(policy), fmt, FlightView.isRuleBased(r), FlightView.destinationCountry(r));
         sb.append("## Flights\n\n");
         sb.append("_").append(esc(v.dataBadgeText())).append(". ").append(esc(v.disclaimer())).append("_\n\n");
         if (v.researchLine() != null) {
@@ -540,8 +604,14 @@ public class MarkdownExporter {
         if (v.openJawSuggestion() != null) {
             sb.append("> ").append(esc(v.openJawSuggestion())).append("\n\n");
         }
+        if (v.showNotice()) {
+            sb.append("> ").append(esc(v.notice())).append("\n\n");
+        }
         if (v.showFares()) {
             farePicks(sb, v);
+        }
+        if (v.showChoices()) {
+            flightChoices(sb, v);
         }
         if (v.showPicks()) {
             sb.append("### Picks\n\n");
