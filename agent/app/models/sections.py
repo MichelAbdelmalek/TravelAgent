@@ -944,6 +944,31 @@ class FareSearch(_Lenient):
     generated_at: dt.datetime | None = None
 
 
+class FlightNoticeCode(StrEnum):
+    """Contract 1.19. Why the multi-airport fare search shows less than expected. Server-set."""
+
+    NO_ORIGIN_AIRPORT = "NO_ORIGIN_AIRPORT"
+    NO_DEST_AIRPORT = "NO_DEST_AIRPORT"
+    NO_FARES = "NO_FARES"
+    BUDGET_CUT_SHORT = "BUDGET_CUT_SHORT"
+
+
+class FlightNotice(_Lenient):
+    """Contract 1.19, server-only. One notice about the airport search."""
+
+    code: FlightNoticeCode
+    text: Txt
+
+
+class FlightChoice(_Lenient):
+    """Contract 1.19, server-only. One fare pick tied to the airport it departs from."""
+
+    airport_iata: str
+    airport_city: Short | None = None
+    pick: FarePick
+    rank_reasons: Annotated[list[Short], BeforeValidator(_cap(3))] = Field(default_factory=list)  # CHEAPEST, FEWEST_STOPS, BEST_PER_HOUR
+
+
 class FlightSection(_Lenient):
     data_source: DataSource = DataSource.WEB_SEARCH
     search_params: FlightSearchParams | None = None
@@ -970,6 +995,11 @@ class FlightSection(_Lenient):
         default_factory=list, json_schema_extra=SERVER_ONLY
     )
     fare_search: FareSearch | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.19 additive, server-only
+    flight_choices: Annotated[list[FlightChoice], BeforeValidator(_cap(6))] = Field(
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
+    flight_notice: FlightNotice | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 # ----------------------------------------------------------------------------- HOTELS

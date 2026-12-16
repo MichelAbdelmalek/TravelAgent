@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.18"
+  version: "1.19"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -97,7 +97,7 @@ paths:
   /v1/plans/{job_id}/fares/{pick_id}/book-link:
     parameters:
       - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: pick_id, in: path, required: true, schema: { type: string, pattern: "^fp_[1-3]$" } }
+      - { name: pick_id, in: path, required: true, schema: { type: string, pattern: "^fp_[1-9][0-9]?$" } }
     post:
       operationId: createFareBookLink
       summary: "1.18. Create a hosted checkout link for one fare pick. The body is empty: no traveller data is sent."
@@ -1002,6 +1002,8 @@ components:
         airport_comparison: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/AirportComparisonRow" }, description: "1.12, server-only." }
         fare_picks: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/FarePick" }, description: "1.17, server-only. Up to three fare picks with a Book link." }
         fare_search: { allOf: [{ $ref: "#/components/schemas/FareSearch" }], nullable: true, description: "1.17, server-only." }
+        flight_choices: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/FlightChoice" }, description: "1.19, server-only. Fare picks tied to the airport they depart from." }
+        flight_notice: { allOf: [{ $ref: "#/components/schemas/FlightNotice" }], nullable: true, description: "1.19, server-only." }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         tips: { type: array, items: { type: string } }
         # ---- 1.1 additive, server-computed
@@ -1065,6 +1067,23 @@ components:
         answered: { type: array, items: { $ref: "#/components/schemas/FareSource" } }
         skipped: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/FareSkip" } }
         generated_at: { type: string, format: date-time, nullable: true }
+    FlightNoticeCode: { type: string, enum: [NO_ORIGIN_AIRPORT, NO_DEST_AIRPORT, NO_FARES, BUDGET_CUT_SHORT], description: "1.19." }
+    FlightNotice:
+      type: object
+      required: [code, text]
+      description: "1.19, server-only. One notice about the airport search."
+      properties:
+        code: { $ref: "#/components/schemas/FlightNoticeCode" }
+        text: { type: string, maxLength: 1500 }
+    FlightChoice:
+      type: object
+      required: [airport_iata, pick]
+      description: "1.19, server-only. One fare pick tied to the airport it departs from."
+      properties:
+        airport_iata: { type: string }
+        airport_city: { type: string, nullable: true, maxLength: 200 }
+        pick: { $ref: "#/components/schemas/FarePick" }
+        rank_reasons: { type: array, maxItems: 3, items: { type: string, maxLength: 200 }, description: "CHEAPEST, FEWEST_STOPS or BEST_PER_HOUR." }
     FareBookLinkRequest:
       type: object
       additionalProperties: false
@@ -1419,7 +1438,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.12", description: "1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
+        contract_version: { type: string, example: "1.12", description: "1.19 adds the flight choices (FlightSection.flight_choices, at most 6) and flight_notice with their schemas (additive and server-only; the request is unchanged). 1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }

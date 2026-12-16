@@ -331,4 +331,30 @@ class MarkdownExporterTest {
         assertTrue(block.contains("Duffel (checked live)") && block.contains("Checked live"), block);
         assertFalse(block.contains("Book") || block.contains("http") || block.contains("/book"), block);
     }
+
+    @Test
+    void flightChoicesAreExportedAsTableRowsWithoutBookLinks() throws IOException {
+        String flights = flightsSection(exporter.export(load("plan-result-flight-choices.json"), Map.of()));
+        assertTrue(flights.contains("We could not tell which airport you leave from"), flights);
+        assertTrue(flights.contains("| Airport | Price per person |"), flights);
+        assertTrue(flights.contains("| BER, Berlin |") && flights.contains("| MUC, Munich |")
+                && flights.contains("| FRA, Frankfurt |"), flights);
+        assertTrue(flights.contains("Cheapest") && flights.contains("Fewest stops"), flights);
+        assertTrue(flights.contains("USD 410 per person"), flights);
+        assertTrue(flights.indexOf("We could not tell") < flights.indexOf("### Flight picks"), "notice first");
+        assertTrue(flights.indexOf("### Flight picks") < flights.indexOf("| Airport |"));
+        String table = flights.substring(flights.indexOf("| Airport |"));
+        table = table.substring(0, table.indexOf("\n\n"));
+        assertFalse(table.contains("http"), table);
+    }
+
+    @Test
+    void flightChoicesNoticeIsEscapedInMarkdown() throws IOException {
+        JsonNode root = AgentJson.lenient().valueToTree(load("plan-result-flight-choices.json"));
+        ((ObjectNode) root.get("flights").get("flight_notice")).put("text", "a | b <script>x</script> [l](http://e.example)");
+        PlanResult p = AgentJson.lenient().treeToValue(root, PlanResult.class);
+        String flights = flightsSection(exporter.export(p, Map.of()));
+        assertFalse(flights.contains("<script>"), flights);
+        assertFalse(flights.contains("[l](http://e.example)"), flights);
+    }
 }

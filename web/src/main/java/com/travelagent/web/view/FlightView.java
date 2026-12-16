@@ -44,7 +44,10 @@ public record FlightView(
         List<RouteLine> routeInfo,
         List<CompRow> airportComparison,
         String researchNote,
-        List<FareRow> fareRows) {
+        List<FareRow> fareRows,
+        String notice,
+        List<ChoiceRow> choiceRows,
+        String choicesCountry) {
 
     public static final String DISCLAIMER = "Prices come from public web pages and search snippets. They are not "
             + "live quotes and may be outdated or wrong. Confirm on the airline or booking site.";
@@ -69,6 +72,24 @@ public record FlightView(
         return fareRows != null && !fareRows.isEmpty();
     }
 
+    /** 1.19: true when the agent sent a notice about the airport search (plain text, never markup). */
+    public boolean showNotice() {
+        return notice != null && !notice.isBlank();
+    }
+
+    /** 1.19: true when there is at least one airport choice to list. */
+    public boolean showChoices() {
+        return choiceRows != null && !choiceRows.isEmpty();
+    }
+
+    /**
+     * 1.19: one airport choice. {@code row} is a normal fare row, so the price, source, age, stops, carriers, bags and
+     * the Book decision (provenance check, or agent-side link) are the same code as for the three picks.
+     */
+    public record ChoiceRow(String airport, String city, FareRow row, List<String> reasonKeys, String durationOut,
+                            String durationBack) {
+    }
+
     /** 1.17: one direction of a fare pick. A value is a formatted string, or null for "not stated". */
     public record FareLegView(String route, String depart, String arrive, String stops, String via,
                               String carriers, String departIso, String arriveIso) {
@@ -91,8 +112,51 @@ public record FlightView(
         }
         List<FareRow> out = new ArrayList<>();
         for (PlanResult.FarePick p : f.farePicks()) {
-            if (p == null || p.pricePerPerson() == null || p.pricePerPerson().amount() == null) {
+            FareRow r = fareRow(p, links, fmt, now);
+            if (r != null) {
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    private static final List<String> RANK_REASONS = List.of("CHEAPEST", "FEWEST_STOPS", "BEST_PER_HOUR");
+    private static final int MAX_CHOICES = 6;
+
+    /** 1.19: the airport choices as table rows. Unknown rank reasons are dropped; a choice without a price is skipped. */
+    static List<ChoiceRow> choiceRows(FlightSection f, LinkHelper links, Fmt fmt, Instant now) {
+        if (f == null || f.flightChoices() == null) {
+            return List.of();
+        }
+        List<ChoiceRow> out = new ArrayList<>();
+        for (PlanResult.FlightChoice c : f.flightChoices()) {
+            if (c == null || out.size() >= MAX_CHOICES) {
                 continue;
+            }
+            FareRow r = fareRow(c.pick(), links, fmt, now);
+            if (r == null) {
+                continue;
+            }
+            List<String> reasons = c.rankReasons() == null ? List.<String>of() : c.rankReasons().stream()
+                    .filter(RANK_REASONS::contains).distinct().map(k -> "fares.reason." + k).toList();
+            String back = c.pick().inbound() == null ? null : minutes(c.pick().inbound().durationMinutes(), fmt);
+            out.add(new ChoiceRow(c.airportIata(), c.airportCity() == null || c.airportCity().isBlank() ? null
+                    : c.airportCity(), r, reasons,
+                    c.pick().outbound() == null ? null : minutes(c.pick().outbound().durationMinutes(), fmt), back));
+        }
+        return out;
+    }
+
+    private static String minutes(Integer m, Fmt fmt) {
+        String t = fmt.duration(m);
+        return t.isEmpty() ? null : t;
+    }
+
+    /** One fare row from a pick, or null when the pick has no usable price. */
+    private static FareRow fareRow(PlanResult.FarePick p, LinkHelper links, Fmt fmt, Instant now) {
+        {
+            if (p == null || p.pricePerPerson() == null || p.pricePerPerson().amount() == null) {
+                return null;
             }
             List<String> labelKeys = p.labels() == null ? List.<String>of() : p.labels().stream()
                     .filter(FARE_LABELS::contains).map(l -> "fares.label." + l).toList();
@@ -118,10 +182,9 @@ public record FlightView(
                     book = lv;
                 }
             }
-            out.add(new FareRow(p.id(), labelKeys, sourceKey, price, converted, leg(p.outbound(), fmt),
-                    leg(p.inbound(), fmt), bags(p), freshKey, hours, book, Boolean.TRUE.equals(p.bookViaAgent())));
+            return new FareRow(p.id(), labelKeys, sourceKey, price, converted, leg(p.outbound(), fmt),
+                    leg(p.inbound(), fmt), bags(p), freshKey, hours, book, Boolean.TRUE.equals(p.bookViaAgent()));
         }
-        return out;
     }
 
     private static Long hoursSince(String iso, Instant now) {
@@ -238,8 +301,22 @@ public record FlightView(
 
     private static final DateTimeFormatter SEEN = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
 
-    /** @param ruleBased true when the plan carries a SUMMARY_RULE_BASED warning (no LLM wrote the summary) */
+    /** Name of the destination country (first city of the plan) for the choices heading, or null. */
+    public static String destinationCountry(PlanResult plan) {
+        if (plan == null || plan.overview() == null || plan.overview().cityPlan() == null) {
+            return null;
+        }
+        return plan.overview().cityPlan().stream().filter(Objects::nonNull)
+                .map(PlanResult.CityPlan::country).filter(c -> c != null && !c.isBlank()).findFirst()
+                .map(VisaView::countryName).filter(n -> !n.isBlank()).orElse(null);
+    }
+
     public static FlightView of(FlightSection f, LinkHelper links, Fmt fmt, boolean ruleBased) {
+        return of(f, links, fmt, ruleBased, null);
+    }
+
+    /** @param ruleBased true when the plan carries a SUMMARY_RULE_BASED warning (no LLM wrote the summary) */
+    public static FlightView of(FlightSection f, LinkHelper links, Fmt fmt, boolean ruleBased, String country) {
         if (f == null) {
             return null;
         }
@@ -309,7 +386,10 @@ public record FlightView(
                 sorted, engines, airlines, routeText, attribution,
                 f.openJawSuggestion() == null || f.openJawSuggestion().isBlank() ? null : f.openJawSuggestion(),
                 routeInfo(f, links), comparison(f, fmt), researchNote(f.research()),
-                fareRows(f, links, fmt, Instant.now()));
+                fareRows(f, links, fmt, Instant.now()),
+                f.flightNotice() == null || f.flightNotice().text() == null || f.flightNotice().text().isBlank()
+                        ? null : f.flightNotice().text().strip(),
+                choiceRows(f, links, fmt, Instant.now()), country);
     }
 
     private static List<RouteLine> routeInfo(FlightSection f, LinkHelper links) {

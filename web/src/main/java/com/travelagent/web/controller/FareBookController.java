@@ -32,7 +32,7 @@ import org.springframework.web.servlet.view.RedirectView;
 @Controller
 public class FareBookController {
 
-    private static final Pattern PICK_ID = Pattern.compile("^fp_[1-3]$");
+    private static final Pattern PICK_ID = Pattern.compile("^fp_[1-9][0-9]?$");
 
     private final PlanAccess access;
     private final PlanLoader loader;

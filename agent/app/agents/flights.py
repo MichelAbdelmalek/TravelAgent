@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
@@ -23,6 +24,9 @@ from app.models.common import AgentName, DataSource, LinkKind, Section, Severity
 from app.models.request import PlanRequest
 from app.models.sections import (
     AirportComparisonRow,
+    FarePick,
+    FlightNotice,
+    FlightNoticeCode,
     FlightOption,
     FlightPicks,
     FlightResearch,
@@ -33,6 +37,7 @@ from app.orchestration.fallbacks import flight_links, flight_search_params, is_i
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
 from app.services.cache import ResultCache
+from app.services.flight_choices import NO_ORIGIN_TEXT, build_flight_choices
 from app.services.flight_figure import best_balance_pick_text
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
@@ -236,6 +241,64 @@ class FlightAgent(BaseSpecialist):
         return SpecialistResult(section_model=section, trace=trace, warnings=warnings, fare_offer_refs=refs)
 
     async def _add_fare_picks(self, section: FlightSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> dict[str, str]:
+        """Main-pair fare picks (`fp_1` to `fp_3`), then the optional multi-airport choices (`fp_4` and up)."""
+        refs = await self._add_main_fare_picks(section, trace, req, brief)
+        refs.update(await self._add_hub_choices(section, trace, req, brief))
+        return refs
+
+    def _safe_book_links(self, picks: list[FarePick], trace: RunTrace) -> list[FarePick]:
+        """Book links are rebuilt as server-trusted booking links and kept only on the fare host; every other URL
+        is dropped (and logged), so `process_links` can never keep an off-site Book link."""
+        allowed = urlsplit(self.ctx.settings.aviasales_book_base_url).hostname
+        out = []
+        for p in picks:
+            link = None
+            if p.book_link is not None:
+                host = urlsplit(p.book_link.url).hostname
+                if host and host == allowed:
+                    link = make_link(p.book_link.url, "Book", LinkKind.BOOKING, self.ctx.official)
+                if link is None:
+                    logger.info("link_dropped", extra={"event": "link_dropped", "reason": "fare_book_host"})
+            if link is not None:
+                trace.add_url(link.url)
+            out.append(p.model_copy(update={"book_link": link}))
+        return out
+
+    async def _add_hub_choices(self, section: FlightSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> dict[str, str]:
+        """Contract 1.19: with `FLIGHT_HUBS_ENABLED` and no destination cities, one fare search per main airport of the
+        country. Any failure leaves the section as it was."""
+        fares, s = self.ctx.fares, self.ctx.settings
+        if fares is None or not s.flight_hubs_enabled or req.destination.cities:
+            return {}
+        hubs = fd.country_hubs(req.destination.country)[: s.flight_hub_max]
+        try:
+            now = getattr(fares, "now", None)
+            res = await build_flight_choices(
+                req, brief, fares, hubs, deadline_s=s.flight_hub_deadline_s, call_cap_s=s.fare_deadline_s,
+                skip_iata=brief.arrival_airport_iata if section.fare_picks else None, clock=now if callable(now) else time.monotonic
+            )
+        except Exception:  # noqa: BLE001 - fares must never fail the plan; CancelledError is not an Exception
+            logger.warning("flight_choices_failed", extra={"event": "flight_choices_failed", "reason": "service_error"})
+            return {}
+        safe = self._safe_book_links([c.pick for c in res.choices], trace)
+        section.flight_choices = [c.model_copy(update={"pick": p}) for c, p in zip(res.choices, safe, strict=True)]
+        if section.flight_choices:  # the "no airport" text would now contradict the choices
+            self._pref_warnings = [w for w in self._pref_warnings if w.code != WARN_FLIGHT_NO_AIRPORT]
+            if section.picks_summary is not None and section.picks_summary.startswith("No airport is known for"):
+                codes = ", ".join(res.asked)
+                section.picks_summary = (
+                    f"Compared fares to the main airports of the destination country ({codes}); "
+                    f"{len(section.flight_choices)} options are listed. Prices are unverified."
+                )
+        cur = section.flight_notice
+        if res.notice is not None:
+            if cur is None or cur.code != FlightNoticeCode.NO_ORIGIN_AIRPORT:
+                section.flight_notice = res.notice
+        elif cur is not None and cur.code == FlightNoticeCode.NO_DEST_AIRPORT and section.flight_choices:
+            section.flight_notice = None
+        return {k: v for k, v in res.offer_refs.items() if any(p.id == k for p in safe)}
+
+    async def _add_main_fare_picks(self, section: FlightSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> dict[str, str]:
         """Write `fare_picks`/`fare_search` from the fare service; any failure leaves the section exactly as it was.
 
         Book links are rebuilt as server-trusted booking links and kept only on the fare host; every other URL
@@ -251,19 +314,7 @@ class FlightAgent(BaseSpecialist):
             return {}
         if outcome is None or not outcome.picks:
             return {}
-        allowed = urlsplit(self.ctx.settings.aviasales_book_base_url).hostname
-        picks = []
-        for p in outcome.picks:
-            link = None
-            if p.book_link is not None:
-                host = urlsplit(p.book_link.url).hostname
-                if host and host == allowed:
-                    link = make_link(p.book_link.url, "Book", LinkKind.BOOKING, self.ctx.official)
-                if link is None:
-                    logger.info("link_dropped", extra={"event": "link_dropped", "reason": "fare_book_host"})
-            if link is not None:
-                trace.add_url(link.url)
-            picks.append(p.model_copy(update={"book_link": link}))
+        picks = self._safe_book_links(outcome.picks, trace)
         section.fare_picks = picks
         section.fare_search = outcome.search
         # I1: with picks the Best balance pick is the one flight figure; the web sentences keep carriers, no price.
@@ -441,6 +492,9 @@ class FlightAgent(BaseSpecialist):
         if draft.search_params is not None and draft.search_params.destination_iata is None:  # A14.3: fail loud
             self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NO_AIRPORT, message=no_airport_text(first_stop.city)))
             draft.picks_summary = no_airport_text(first_stop.city)
+            draft.flight_notice = FlightNotice(code=FlightNoticeCode.NO_DEST_AIRPORT, text=NO_DEST_TEXT)
+        if draft.search_params is not None and draft.search_params.origin_iata is None:  # contract 1.19, always on
+            draft.flight_notice = FlightNotice(code=FlightNoticeCode.NO_ORIGIN_AIRPORT, text=NO_ORIGIN_TEXT)
         for other in fd.other_nearby_airports(first_stop.city, first_stop.country)[:2]:
             tips.append(f"Also compare flights to {other.name}.")
         if has_price and not quoted:
@@ -455,6 +509,7 @@ class FlightAgent(BaseSpecialist):
 
 
 WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
+NO_DEST_TEXT = "No airport could be found for the first stop, so fares were not compared. Compare fares on the search links."
 
 
 def no_airport_text(city: str) -> str:

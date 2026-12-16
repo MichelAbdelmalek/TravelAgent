@@ -56,6 +56,7 @@ from app.models.sections import (
 from app.services import country_facts
 from app.services.budget import flight_figure
 from app.services.day_plan import SKIP_DAY_TITLE, DayInfo, day_infos
+from app.services.flight_data import resolve_origin_airport
 from app.services.flight_figure import best_balance_pick_text
 from app.services.link_policy import OfficialDomains, make_link
 from app.services.text_util import a_an
@@ -121,7 +122,7 @@ def deterministic_brief(req: PlanRequest, official: OfficialDomains) -> TripBrie
     return TripBrief(
         resolved_dates=ResolvedDates(start_date=start, end_date=cursor, nights=nights, rationale=None),
         city_plan=stops,
-        origin_iata=req.origin.airport_iata,
+        origin_iata=origin_iata_for(req),
         schengen_main_destination=schengen,
         party=party_from_request(req),
         skip_dates=list(req.dates.skip_dates),
@@ -141,9 +142,18 @@ def _compact(links: list[Link | None]) -> list[Link]:
     return [x for x in links if x is not None]
 
 
+def origin_iata_for(req: PlanRequest) -> str | None:
+    """The origin airport: the user's explicit code wins, else resolved from the origin city in the country of
+    residence (the request has no separate origin country)."""
+    if req.origin.airport_iata:
+        return req.origin.airport_iata
+    ap = resolve_origin_airport(req.origin.city, req.residence.country)
+    return ap.iata if ap else None
+
+
 def flight_links(req: PlanRequest, brief: TripBrief, official: OfficialDomains) -> list[Link]:
     rd = brief.resolved_dates
-    origin = brief.origin_iata or req.origin.airport_iata or req.origin.city or ""
+    origin = brief.origin_iata or origin_iata_for(req) or req.origin.city or ""
     dest = brief.arrival_airport_iata or brief.city_plan[0].airport_iata or brief.city_plan[0].city
     ret_origin = brief.departure_airport_iata or brief.city_plan[-1].airport_iata
     cur = req.budget.currency

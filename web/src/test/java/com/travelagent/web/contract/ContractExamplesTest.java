@@ -2,6 +2,7 @@ package com.travelagent.web.contract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -294,6 +295,28 @@ class ContractExamplesTest {
         assertEquals(List.of("BEST_BALANCE", "NON_STOP"), p.flights().farePicks().get(0).labels());
         assertEquals("BEY", p.flights().farePicks().get(0).outbound().fromIata());
         check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_19_parses_flight_choices() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_19.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.19", p.contractVersion());
+        assertEquals(2, p.flights().flightChoices().size());
+        assertEquals("BEY", p.flights().flightChoices().get(0).airportIata());
+        assertEquals(List.of("CHEAPEST", "FEWEST_STOPS"), p.flights().flightChoices().get(0).rankReasons());
+        assertEquals("BUDGET_CUT_SHORT", p.flights().flightNotice().code());
+        check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_17_has_no_flight_choices() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_17.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertTrue(p.flights().flightChoices() == null || p.flights().flightChoices().isEmpty());
+        assertNull(p.flights().flightNotice());
     }
 
     @Test

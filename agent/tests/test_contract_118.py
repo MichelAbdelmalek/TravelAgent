@@ -12,9 +12,9 @@ SPEC = (ROOT / "contracts" / "openapi.yaml").read_text()
 
 
 def test_openapi_version_118_route_and_codes() -> None:
-    assert 'version: "1.18"' in SPEC
+    assert 'version: "1.19"' in SPEC
     for needle in ("/v1/plans/{job_id}/fares/{pick_id}/book-link:", "operationId: createFareBookLink",
-                   "FareBookLinkRequest:", "FareBookLink:", 'pattern: "^fp_[1-3]$"'):
+                   "FareBookLinkRequest:", "FareBookLink:", 'pattern: "^fp_[1-9][0-9]?$"'):
         assert needle in SPEC, needle
     for code in ("OFFER_EXPIRED", "FARE_LINK_RATE_LIMITED", "FARE_LINK_UNAVAILABLE", "NOT_FOUND"):
         assert code in SPEC, code

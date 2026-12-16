@@ -38,7 +38,7 @@ public class PlanViewSupport {
         vars.put("diningView", DiningView.of(plan, links, fmt));
         vars.put("itineraryView", ItineraryView.of(plan, links));
         vars.put("warningGroups", warningGroups(plan));
-        vars.put("flightView", plan == null ? null : FlightView.of(plan.flights(), links, fmt, FlightView.isRuleBased(plan)));
+        vars.put("flightView", plan == null ? null : FlightView.of(plan.flights(), links, fmt, FlightView.isRuleBased(plan), FlightView.destinationCountry(plan)));
         return vars;
     }
 

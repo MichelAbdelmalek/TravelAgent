@@ -189,6 +189,11 @@ class Settings(BaseSettings):
     fare_link_max_per_job_per_hour: int = Field(default=5, ge=1, le=20)
     fare_link_max_per_hour: int = Field(default=60, ge=1, le=300)
 
+    # Multi-airport search (contract 1.19): with fare sources on and no destination cities, ask the country's main airports.
+    flight_hubs_enabled: bool = False
+    flight_hub_max: int = Field(default=4, ge=1, le=6)
+    flight_hub_deadline_s: float = Field(default=45.0, ge=10.0, le=60.0)  # overall time for the hub loop
+
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
     passport_index_stale_months: int = Field(default=6, ge=1)
@@ -380,6 +385,14 @@ class Settings(BaseSettings):
             raise ValueError("FLIGHT_SCAN_DEADLINE_S must be below JOB_TIMEOUT_SECONDS when the scan is on")
         if not 0 <= self.flight_scan_good_price_pct <= 100:
             raise ValueError("FLIGHT_SCAN_GOOD_PRICE_PCT must be between 0 and 100")
+        return self
+
+    @model_validator(mode="after")
+    def _hub_deadline_fits(self) -> Settings:
+        # the hub loop (its deadline plus one last call up to FARE_DEADLINE_S) must leave 20 s of the stage timeout
+        # for research and the main fare picks, or the whole flights section would fall back
+        if self.flight_hub_deadline_s + self.fare_deadline_s >= self.deterministic_stage_timeout_s - 20:
+            raise ValueError("FLIGHT_HUB_DEADLINE_S + FARE_DEADLINE_S must be below DETERMINISTIC_STAGE_TIMEOUT_S minus 20")
         return self
 
     @model_validator(mode="after")

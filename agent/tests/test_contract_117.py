@@ -30,7 +30,7 @@ def _pick(i: int) -> dict:
 
 
 def test_openapi_version_117_and_schemas():
-    assert 'version: "1.18"' in SPEC
+    assert 'version: "1.19"' in SPEC
     for name in ("FarePick", "FareLeg", "FareSearch", "FareSkip"):
         assert "1.17, server-only" in _schema_block(name)
     fs = _schema_block("FlightSection")

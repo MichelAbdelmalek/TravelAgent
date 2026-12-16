@@ -60,7 +60,7 @@ def test_route_rejects_body_pick_id_and_job(api, monkeypatch):
     assert api.request("POST", p, {"offer_id": "off_1"}).status_code == 422
     assert api.request("POST", p, raw=b"[]").status_code == 422
     assert api.request("POST", p, raw=b"not json").status_code == 422
-    for bad in ("fp_0", "fp_4", "fp_10", "fp_1x", "../x", "FP_1"):
+    for bad in ("fp_0", "fp_00", "fp_05", "fp_100", "fp_1x", "../x", "FP_1"):  # fp_4..fp_99 match the pattern; the plan lookup rejects unknown ids
         r = api.request("POST", f"/v1/plans/{job.job_id}/fares/{bad}/book-link", {})
         assert r.status_code == 404, bad
     r = api.request("POST", "/v1/plans/00000000-0000-4000-8000-000000000000/fares/fp_1/book-link", {})

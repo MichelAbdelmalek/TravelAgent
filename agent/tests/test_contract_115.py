@@ -34,7 +34,7 @@ def test_example_awaiting_dates_validates_against_model_and_schema_text():
 
 
 def test_openapi_version_current():
-    assert 'version: "1.18"' in SPEC
+    assert 'version: "1.19"' in SPEC
 
 
 def test_question_choice_rejects_bad_carrier_and_tag():
