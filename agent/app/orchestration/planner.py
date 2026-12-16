@@ -11,7 +11,7 @@ from app.agents.trace import RunTrace
 from app.models.brief import TripBrief
 from app.models.common import AgentName, DatesMode, Severity, Warning_
 from app.models.request import PlanRequest
-from app.orchestration.fallbacks import deterministic_brief, is_iata, party_from_request
+from app.orchestration.fallbacks import deterministic_brief, is_iata, origin_iata_for, party_from_request
 from app.tools.amadeus import amadeus_tools
 from app.tools.registry import ToolSpec
 
@@ -137,5 +137,5 @@ class PlannerAgent:
         if brief.schengen_main_destination is None and req.destination.country in official.schengen_members:
             brief.schengen_main_destination = req.destination.country
         if brief.origin_iata is None:
-            brief.origin_iata = req.origin.airport_iata
+            brief.origin_iata = origin_iata_for(req)
         return brief, warnings, trace

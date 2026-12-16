@@ -167,6 +167,12 @@ def airport_for_stay(city: str | None, country: str | None) -> Airport | None:
     return get_airport(codes[0]) if codes else None
 
 
+def resolve_origin_airport(city: str | None, country: str | None) -> Airport | None:
+    """The airport of the trip's origin city (same rule as a stay city: exact city, else the first nearest airport).
+    None when unknown (never a guess)."""
+    return airport_for_stay(city, country)
+
+
 def other_nearby_airports(city: str | None, country: str | None) -> list[Airport]:
     """Further airports listed for a stay city that has none of its own (excludes the one the resolver picks)."""
     if not city or not country or city_airport(city.strip(), country) is not None:
