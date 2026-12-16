@@ -1,0 +1,37 @@
+# Main airports per country, in rough order of well-known traffic. AI draft: every entry is unverified (checked_by: draft).
+# Keys are quoted because NO is a YAML boolean. Codes must exist in airports.csv with the same country. Max 6 per country. Pinned in CHECKSUMS.
+"AT": {checked_by: draft, airports: [VIE]}
+"BE": {checked_by: draft, airports: [BRU]}
+"BG": {checked_by: draft, airports: [SOF]}
+"HR": {checked_by: draft, airports: [ZAG, SPU, DBV]}
+"CY": {checked_by: draft, airports: [LCA, PFO]}
+"CZ": {checked_by: draft, airports: [PRG]}
+"DK": {checked_by: draft, airports: [CPH]}
+"EE": {checked_by: draft, airports: [TLL]}
+"FI": {checked_by: draft, airports: [HEL]}
+"FR": {checked_by: draft, airports: [CDG, NCE, LYS, MRS, ORY, TLS]}
+"DE": {checked_by: draft, airports: [FRA, MUC, BER, DUS, HAM, STR]}
+"GR": {checked_by: draft, airports: [ATH, SKG, HER, JTR, CHQ]}
+"HU": {checked_by: draft, airports: [BUD]}
+"IS": {checked_by: draft, airports: [KEF]}
+"IE": {checked_by: draft, airports: [DUB]}
+"IT": {checked_by: draft, airports: [FCO, MXP, VCE, NAP, BLQ, LIN]}
+"LV": {checked_by: draft, airports: [RIX]}
+"LT": {checked_by: draft, airports: [VNO]}
+"LU": {checked_by: draft, airports: [LUX]}
+"MT": {checked_by: draft, airports: [MLA]}
+"NL": {checked_by: draft, airports: [AMS]}
+"NO": {checked_by: draft, airports: [OSL]}
+"PL": {checked_by: draft, airports: [WAW, KRK]}
+"PT": {checked_by: draft, airports: [LIS, OPO]}
+"RO": {checked_by: draft, airports: [OTP]}
+"SI": {checked_by: draft, airports: [LJU]}
+"ES": {checked_by: draft, airports: [MAD, BCN, AGP, PMI, VLC, SVQ]}
+"SE": {checked_by: draft, airports: [ARN]}
+"CH": {checked_by: draft, airports: [ZRH, GVA, BSL]}
+"GB": {checked_by: draft, airports: [LHR, LGW, MAN, STN, EDI, BHX]}
+"US": {checked_by: draft, airports: [JFK, LAX, ORD, ATL, MIA, SFO]}
+"TR": {checked_by: draft, airports: [IST, SAW, AYT, ESB, ADB]}
+"EG": {checked_by: draft, airports: [CAI, HRG, SSH]}
+"LB": {checked_by: draft, airports: [BEY]}
+"AE": {checked_by: draft, airports: [DXB, AUH, SHJ, DWC]}

@@ -96,6 +96,47 @@ def load_airports() -> dict[str, Airport]:
     return out
 
 
+_HUBS_FILE = "country_hubs.yaml"
+_MAX_HUBS = 6
+
+
+@lru_cache
+def _load_hubs() -> dict[str, tuple[str, ...]]:
+    """country -> hub IATA codes from the pinned `country_hubs.yaml`. Fail closed: any problem gives {}."""
+    try:
+        verify_checksums()
+        raw = (_DATA_DIR / _HUBS_FILE).read_bytes()
+        pinned = ""
+        for line in (_DATA_DIR / "CHECKSUMS").read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) == 2 and not line.startswith("#") and parts[1].lstrip("*") == _HUBS_FILE:
+                pinned = parts[0].lower()
+        if not pinned or hashlib.sha256(raw).hexdigest() != pinned:
+            return {}
+        doc = yaml.safe_load(raw.decode("utf-8"))
+    except (FlightDataError, OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    out: dict[str, tuple[str, ...]] = {}
+    for country, entry in doc.items():
+        codes = entry.get("airports") if isinstance(entry, dict) else None
+        if isinstance(country, str) and isinstance(codes, list):
+            out[country.upper()] = tuple(str(c).upper() for c in codes)
+    return out
+
+
+def country_hubs(country: str | None) -> list[Airport]:
+    """Main airports of a country, ordered by traffic, at most 6. Only codes known in airports.csv with the
+    same country are returned; unknown country gives []."""
+    if not country:
+        return []
+    cc = country.strip().upper()
+    airports = load_airports()
+    hubs = [airports[c] for c in _load_hubs().get(cc, ()) if c in airports and airports[c].country == cc]
+    return hubs[:_MAX_HUBS]
+
+
 @lru_cache
 def load_airlines() -> dict[str, Airline]:
     verify_checksums()
