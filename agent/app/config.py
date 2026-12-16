@@ -189,6 +189,10 @@ class Settings(BaseSettings):
     fare_link_max_per_job_per_hour: int = Field(default=5, ge=1, le=20)
     fare_link_max_per_hour: int = Field(default=60, ge=1, le=300)
 
+    # Multi-airport search (contract 1.19): with fare sources on and no destination cities, ask the country's main airports.
+    flight_hubs_enabled: bool = False
+    flight_hub_max: int = Field(default=6, ge=1, le=6)
+
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
     passport_index_stale_months: int = Field(default=6, ge=1)

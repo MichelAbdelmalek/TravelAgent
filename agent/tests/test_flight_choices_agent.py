@@ -1,0 +1,127 @@
+"""Flight multi-airport, task 4: wiring in the flights agent (flag, always-on notices, ids, refs)."""
+
+from __future__ import annotations
+
+import httpx
+
+from app.agents.base import AgentContext
+from app.agents.flights import FlightAgent
+from app.models.sections import FlightNoticeCode
+from app.orchestration.fallbacks import deterministic_brief
+from app.services import flight_data as fd
+from app.services.link_policy import load_official_domains
+from app.services.usage import UsageTracker
+from app.tools.flight_research import FlightResearchResult
+from app.tools.web import WebToolkit
+
+from .crete_c8 import crete_request
+from .test_flight_choices import make_pick, outcome
+from .test_flights_agent_hybrid import DummyRuntime, patch_research
+
+
+class HubFares:
+    """Main pair gets fp_1..fp_3; each hub gets one distinct pick. Records the arrival airports asked."""
+
+    def __init__(self) -> None:
+        self.arrivals: list[str] = []
+
+    async def picks_for(self, req, brief):
+        self.arrivals.append(brief.arrival_airport_iata)
+        n = len(self.arrivals)
+        if n == 1:
+            return outcome([make_pick(1, 300), make_pick(2, 310, out_t="m2"), make_pick(3, 320, out_t="m3")])
+        return outcome([make_pick(1, 200 + n, out_t=f"t{n}", in_t=f"r{n}")])
+
+
+def _req(cities=(), origin_city=None, origin_iata="CAI"):
+    req = crete_request()
+    upd = {"destination": req.destination.model_copy(update={"cities": list(cities)})}
+    if origin_city is not None or origin_iata is None:
+        upd["origin"] = req.origin.model_copy(update={"city": origin_city or "Atlantis", "airport_iata": origin_iata})
+    return req.model_copy(update=upd)
+
+
+async def _run(settings, monkeypatch, req, fares=None, **flags):
+    settings = settings.model_copy(update=flags)
+    official = load_official_domains()
+    brief = deterministic_brief(req, official)
+    patch_research(monkeypatch, FlightResearchResult(missing=["no_data"]))
+    async with httpx.AsyncClient() as http:
+        web = WebToolkit(settings, http, UsageTracker(10**9), official)
+        ctx = AgentContext(settings=settings, runtime=DummyRuntime(), web=web, official=official, fares=fares)
+        return await FlightAgent(ctx).build_deterministic(req, brief)
+
+
+async def test_flag_off_no_choices(settings, monkeypatch):
+    fares = HubFares()
+    res = await _run(settings, monkeypatch, _req(cities=("Chania",)), fares)
+    s = res.section_model
+    assert len(fares.arrivals) == 1 and s.flight_choices == [] and s.flight_notice is None
+    assert [p.id for p in s.fare_picks] == ["fp_1", "fp_2", "fp_3"]
+    # no cities and the flag off: still one call and no hub search (only the always-on destination notice)
+    fares2 = HubFares()
+    s2 = (await _run(settings, monkeypatch, _req(), fares2)).section_model
+    assert len(fares2.arrivals) == 1 and s2.flight_choices == []
+    assert s2.flight_notice.code == FlightNoticeCode.NO_DEST_AIRPORT
+
+
+async def test_flag_on_searches_hubs_and_ids_are_unique(settings, monkeypatch):
+    fares = HubFares()
+    hubs = fd.country_hubs("GR")
+    assert hubs
+    res = await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True)
+    s = res.section_model
+    assert len(fares.arrivals) == 1 + len(hubs)
+    assert s.flight_choices and s.flight_notice is None
+    ids = [p.id for p in s.fare_picks] + [c.pick.id for c in s.flight_choices]
+    assert len(ids) == len(set(ids)) and all(i not in ("fp_1", "fp_2", "fp_3") for i in ids[3:])
+    assert ids[3:] == [f"fp_{n}" for n in range(4, 4 + len(s.flight_choices))]
+
+
+async def test_hub_max_limits_hubs(settings, monkeypatch):
+    fares = HubFares()
+    await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True, flight_hub_max=2)
+    assert len(fares.arrivals) == 3
+
+
+async def test_destination_with_cities_keeps_single_airport(settings, monkeypatch):
+    fares = HubFares()
+    res = await _run(settings, monkeypatch, _req(cities=("Chania",)), fares, flight_hubs_enabled=True)
+    assert len(fares.arrivals) == 1 and res.section_model.flight_choices == []
+
+
+async def test_choice_offer_refs_reach_the_result(settings, monkeypatch):
+    class DuffelHubs(HubFares):
+        async def picks_for(self, req, brief):
+            out = await super().picks_for(req, brief)
+            if len(self.arrivals) == 2:
+                out.offer_refs = {"fp_1": "off_HUB"}
+            return out
+
+    res = await _run(settings, monkeypatch, _req(), DuffelHubs(), flight_hubs_enabled=True)
+    s = res.section_model
+    ref_ids = [k for k, v in res.fare_offer_refs.items() if v == "off_HUB"]
+    assert len(ref_ids) == 1 and any(c.pick.id == ref_ids[0] for c in s.flight_choices)
+
+
+async def test_unknown_origin_notice_is_always_on(settings, monkeypatch):
+    fares = HubFares()
+    res = await _run(settings, monkeypatch, _req(origin_city="Atlantis", origin_iata=None), fares)
+    assert res.section_model.flight_notice.code == FlightNoticeCode.NO_ORIGIN_AIRPORT
+
+
+async def test_unknown_destination_sets_notice_and_keeps_warning(settings, monkeypatch):
+    req = _req(cities=("Zzyzx Village",))
+    res = await _run(settings, monkeypatch, req)
+    assert res.section_model.flight_notice.code == FlightNoticeCode.NO_DEST_AIRPORT
+    assert any(w.code == "FLIGHT_NO_AIRPORT" for w in res.warnings)
+
+
+async def test_hub_notice_when_no_fares(settings, monkeypatch):
+    class NoFares:
+        async def picks_for(self, req, brief):
+            return None
+
+    res = await _run(settings, monkeypatch, _req(), NoFares(), flight_hubs_enabled=True)
+    s = res.section_model
+    assert s.flight_choices == [] and s.flight_notice.code == FlightNoticeCode.NO_FARES

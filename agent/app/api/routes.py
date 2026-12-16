@@ -30,7 +30,7 @@ from app.tools.fares.duffel import DuffelClient
 v1 = APIRouter(prefix="/v1", dependencies=[Depends(verify_hmac)])
 health = APIRouter()
 
-_PICK_ID = re.compile(r"fp_[1-3]")
+_PICK_ID = re.compile(r"fp_[0-9]{1,2}")  # fp_1..fp_3 main picks, fp_4 and up airport choices (contract 1.19)
 _LINK_STATUS = {"OFFER_EXPIRED": 409, "FARE_LINK_RATE_LIMITED": 429, "FARE_LINK_UNAVAILABLE": 503, "NOT_FOUND": 404}
 
 

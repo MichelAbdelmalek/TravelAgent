@@ -122,7 +122,8 @@ async def create_book_link(
         raise FareLinkError("FARE_LINK_UNAVAILABLE")
     offer_id = job.fare_offers.get(pick_id)
     flights = job.result.flights if job.result is not None else None
-    pick = next((p for p in (flights.fare_picks if flights else []) if p.id == pick_id), None)
+    candidates = [*flights.fare_picks, *(c.pick for c in flights.flight_choices)] if flights else []  # contract 1.19
+    pick = next((p for p in candidates if p.id == pick_id), None)
     if offer_id is None or pick is None:
         raise FareLinkError("NOT_FOUND")
     if not limiter.allow(job.job_id):
