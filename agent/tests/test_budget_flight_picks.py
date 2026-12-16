@@ -102,3 +102,63 @@ async def test_deterministic():
     r1 = (await flight_line(fs))[1].amount
     r2 = (await flight_line(fs))[1].amount
     assert r1 == r2
+
+
+# ---- flight multi-airport, task 5: flight_choices never change the single flight figure (pins; no red run possible,
+# no reader of the figure looks at flight_choices)
+def _with_choices(fs: FlightSection) -> FlightSection:
+    from app.models.sections import FarePickLabel, FlightChoice
+
+    from .test_budget_fare_picks import pick
+
+    choices = [
+        FlightChoice(airport_iata="BER", pick=pick(FarePickLabel.CHEAPEST, 90, i=4)),
+        FlightChoice(airport_iata="MUC", pick=pick(FarePickLabel.BEST_BALANCE, 95, i=5)),
+    ]
+    return fs.model_copy(update={"flight_choices": choices})
+
+
+def _flight_texts(req, brief, fs):
+    import json
+
+    from app.orchestration.fallbacks import deterministic_highlights
+    from app.orchestration.synthesizer import flights_summary_payload
+
+    return (
+        json.dumps(flights_summary_payload(req, fs), default=str),
+        " | ".join(deterministic_highlights(req, brief, flights=fs)),
+    )
+
+
+@pytest.mark.asyncio
+async def test_choices_do_not_change_figure_when_picks_exist():
+    from app.models.sections import FarePickLabel
+
+    from .test_budget_fare_picks import pick, web_option
+
+    base = FlightSection(options=[web_option(520)], fare_picks=[pick(FarePickLabel.BEST_BALANCE, 480)])
+    with_c = _with_choices(base)
+    b0, l0, req = await flight_line(base)
+    b1, l1, _ = await flight_line(with_c)
+    assert l1.amount == l0.amount
+    assert b1.model_dump() == b0.model_dump()
+    assert pick_flight_option(with_c).id == "fp_1"
+    brief = deterministic_brief(req, load_official_domains())
+    t0, h0 = _flight_texts(req, brief, base)
+    t1, h1 = _flight_texts(req, brief, with_c)
+    assert (t1, h1) == (t0, h0)
+    assert "480" in t1 and "90" not in t1.replace("1900", "")
+
+
+@pytest.mark.asyncio
+async def test_choices_without_picks_leave_budget_identical():
+    base = FlightSection(options=[opt("a", 300), opt("b", 500)], picks=FlightPicks(cheapest_id="a", best_value_id="b"))
+    b0, _, req = await flight_line(base)
+    b1, _, _ = await flight_line(_with_choices(base))
+    assert b1.model_dump() == b0.model_dump()
+    # country-only hub mode: no options, no picks, only choices -> same budget as an empty section
+    empty = FlightSection()
+    e0, _, _ = await flight_line(empty)
+    e1, el, _ = await flight_line(_with_choices(empty))
+    assert e1.model_dump() == e0.model_dump()
+    assert el is None or "90" not in str(el.amount)
