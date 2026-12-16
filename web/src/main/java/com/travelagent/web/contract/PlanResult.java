@@ -358,7 +358,18 @@ public record PlanResult(
             List<AirportComparisonRow> airportComparison,
             // ---- 1.17 ----
             List<FarePick> farePicks,
-            FareSearch fareSearch) {
+            FareSearch fareSearch,
+            // ---- 1.19 ----
+            List<FlightChoice> flightChoices,
+            FlightNotice flightNotice) {
+    }
+
+    /** 1.19: one fare pick tied to the airport it departs from. */
+    public record FlightChoice(String airportIata, String airportCity, FarePick pick, List<String> rankReasons) {
+    }
+
+    /** 1.19: one notice about the airport search. */
+    public record FlightNotice(String code, String text) {
     }
 
     /** 1.17: one direction of a fare pick. A field the source does not state is null or empty. */
