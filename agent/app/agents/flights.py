@@ -268,6 +268,8 @@ class FlightAgent(BaseSpecialist):
         """Contract 1.19: with `FLIGHT_HUBS_ENABLED` and no destination cities, one fare search per main airport of the
         country. Any failure leaves the section as it was."""
         fares, s = self.ctx.fares, self.ctx.settings
+        if fares is None and s.flight_hubs_enabled and not req.destination.cities:
+            self._name_fare_sources_off(section)  # the hubs flag needs fare sources; say so instead of "no airport"
         if fares is None or not s.flight_hubs_enabled or req.destination.cities:
             return {}
         hubs = fd.country_hubs(req.destination.country)[: s.flight_hub_max]
@@ -297,6 +299,18 @@ class FlightAgent(BaseSpecialist):
         elif cur is not None and cur.code == FlightNoticeCode.NO_DEST_AIRPORT and section.flight_choices:
             section.flight_notice = None
         return {k: v for k, v in res.offer_refs.items() if any(p.id == k for p in safe)}
+
+    def _name_fare_sources_off(self, section: FlightSection) -> None:
+        """Hubs flag on, country-only destination, no fare service: the "no airport" texts would blame the
+        destination, so they are replaced with the real cause. Codes are unchanged."""
+        if section.flight_notice is None or section.flight_notice.code != FlightNoticeCode.NO_DEST_AIRPORT:
+            return
+        section.flight_notice = FlightNotice(code=FlightNoticeCode.NO_DEST_AIRPORT, text=NO_FARE_SOURCES_TEXT)
+        section.picks_summary = NO_FARE_SOURCES_TEXT
+        self._pref_warnings = [
+            w.model_copy(update={"message": NO_FARE_SOURCES_TEXT}) if w.code == WARN_FLIGHT_NO_AIRPORT else w
+            for w in self._pref_warnings
+        ]
 
     async def _add_main_fare_picks(self, section: FlightSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> dict[str, str]:
         """Write `fare_picks`/`fare_search` from the fare service; any failure leaves the section exactly as it was.
@@ -509,6 +523,10 @@ class FlightAgent(BaseSpecialist):
 
 
 WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
+NO_FARE_SOURCES_TEXT = (
+    "The airports of the destination country were not compared because fare sources are switched off. "
+    "Compare fares on the search links."
+)
 NO_DEST_TEXT = "No airport could be found for the first stop, so fares were not compared. Compare fares on the search links."
 
 

@@ -196,3 +196,22 @@ async def test_hub_equal_to_main_pair_is_skipped_when_picks_exist(settings, monk
 def test_notice_texts_are_neutral():
     from app.agents.flights import NO_ORIGIN_TEXT
     assert "compared" in NO_ORIGIN_TEXT and "other airports" not in NO_ORIGIN_TEXT
+
+
+async def test_hubs_flag_without_fare_sources_says_so(settings, monkeypatch):
+    """Hubs on, country-only destination, but no fare service: the notice, summary and warning name the real
+    cause (fare sources off) instead of claiming that no airport is known."""
+    res = await _run(settings, monkeypatch, _req(), None, flight_hubs_enabled=True)
+    s = res.section_model
+    assert s.flight_choices == []
+    assert s.flight_notice.code == FlightNoticeCode.NO_DEST_AIRPORT
+    for text in (s.flight_notice.text, s.picks_summary):
+        assert "fare sources" in text and "No airport" not in text
+    warn = [w for w in res.warnings if w.code == "FLIGHT_NO_AIRPORT"]
+    assert warn and all("fare sources" in w.message and "No airport" not in w.message for w in warn)
+
+
+async def test_hubs_flag_off_keeps_the_airport_wording(settings, monkeypatch):
+    res = await _run(settings, monkeypatch, _req(), None)
+    assert "fare sources" not in res.section_model.flight_notice.text
+    assert res.section_model.picks_summary.startswith("No airport is known for")
