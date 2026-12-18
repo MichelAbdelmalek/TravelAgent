@@ -38,7 +38,7 @@ def test_capabilities_default_off():
 def test_job_status_enum_parity_with_openapi():
     m = re.search(r"JobStatus: \{ type: string, enum: \[([^\]]+)\]", SPEC)
     assert {x.strip() for x in m.group(1).split(",")} == {s.value for s in JobStatus}
-    assert "NOT_AWAITING_INPUT" in SPEC and "/v1/plans/{job_id}/answer:" in SPEC and 'version: "1.19"' in SPEC
+    assert "NOT_AWAITING_INPUT" in SPEC and "/v1/plans/{job_id}/answer:" in SPEC and 'version: "1.20"' in SPEC
 
 
 @pytest.mark.parametrize(

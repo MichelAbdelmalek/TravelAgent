@@ -1759,6 +1759,78 @@
         "rank_reasons": [
           "BEST_PER_HOUR"
         ]
+      },
+      {
+        "airport_iata": "HAM",
+        "airport_city": "Hamburg",
+        "pick": {
+          "id": "fp_7",
+          "labels": [],
+          "source": "AVIASALES_CACHED",
+          "price_basis": "OBSERVED_UNVERIFIED",
+          "price_per_person": {
+            "amount": 340,
+            "currency": "USD"
+          },
+          "price_total": {
+            "amount": 680,
+            "currency": "USD"
+          },
+          "price_converted": {
+            "amount": 340,
+            "currency": "USD"
+          },
+          "outbound": {
+            "from_iata": "BEY",
+            "to_iata": "HAM",
+            "depart_at_local": "2027-03-10T06:00",
+            "arrive_at_local": "2027-03-10T13:10",
+            "stops": 1,
+            "via_iata": [
+              "IST"
+            ],
+            "carriers": [
+              "TK"
+            ],
+            "carrier_names": [
+              "Turkish Airlines"
+            ],
+            "flight_numbers": [
+              "TK833",
+              "TK1723"
+            ],
+            "duration_minutes": 330
+          },
+          "inbound": {
+            "from_iata": "HAM",
+            "to_iata": "BEY",
+            "depart_at_local": "2027-03-18T09:15",
+            "arrive_at_local": "2027-03-18T17:05",
+            "stops": 1,
+            "via_iata": [
+              "IST"
+            ],
+            "carriers": [
+              "TK"
+            ],
+            "carrier_names": [
+              "Turkish Airlines"
+            ],
+            "flight_numbers": [
+              "TK1724",
+              "TK832"
+            ],
+            "duration_minutes": 350
+          },
+          "checked_bags_included": null,
+          "cabin_bag_included": null,
+          "seen_at": "2027-04-01T08:00:00Z",
+          "expires_at": null,
+          "book_link": null,
+          "book_via_agent": false
+        },
+        "rank_reasons": [],
+        "dates_differ": true
       }
     ],
     "flight_notice": {

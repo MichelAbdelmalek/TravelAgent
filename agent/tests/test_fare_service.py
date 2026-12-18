@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import json
 import logging
 from datetime import date
@@ -13,7 +14,15 @@ from app.models.common import CabinClass, Money
 from app.models.request import PlanRequest
 from app.models.sections import FareLeg, FareSkip, FareSkipReason, FareSource, FxRate
 from app.services.cache import ResultCache
-from app.services.fare_service import FARES_CACHE, FareService, RequestCap, build_fare_service, fare_query
+from app.services.fare_service import (
+    FARES_CACHE,
+    FareService,
+    RequestCap,
+    _from_dict,
+    _to_dict,
+    build_fare_service,
+    fare_query,
+)
 from app.tools.fares.base import FareOffer, FareQuery, FareUnavailable
 
 AV, DU = FareSource.AVIASALES_CACHED, FareSource.DUFFEL_LIVE
@@ -405,3 +414,78 @@ def test_build_service_wires_duffel(settings):
     on = settings.model_copy(update={"fare_sources_enabled": True, "duffel_token": SecretStr("duffel_test_x")})
     s = build_fare_service(None, on, None, None)
     assert isinstance(s, FareService) and [c.source for c in s._clients] == [DU]
+
+
+# ---- nearby dates (contract 1.20): only the hub caller opts in -------------------------------------------------
+def off_nearby(amount, differ=True):
+    return dataclasses.replace(off(amount, 0), dates_differ=differ)
+
+
+async def test_main_pair_never_gets_nearby(settings):
+    c = FakeClient(offers=[off(400, 1)])
+    s = svc(settings, [c], cache=False)
+    await s.picks_for(make_req(), make_brief())
+    await s.picks_for(make_req(), make_brief(), nearby=True)
+    assert c.queries[0].nearby_depart_days is None and c.queries[0].nearby_length_days is None
+    assert (c.queries[1].nearby_depart_days, c.queries[1].nearby_length_days) == (7, 3)
+
+
+async def test_nearby_ids_from_offers(settings):
+    out = await svc(settings, [FakeClient(offers=[off_nearby(300)])]).picks_for(make_req(), make_brief(), nearby=True)
+    assert out.nearby_ids == frozenset({out.picks[0].id})
+    out = await svc(settings, [FakeClient(offers=[off_nearby(300, differ=False)])]).picks_for(
+        make_req(), make_brief(), nearby=True)
+    assert out.nearby_ids == frozenset()
+
+
+async def test_cache_key_differs_with_window(settings):
+    c = FakeClient(offers=[off_nearby(300)])
+    s = svc(settings, [c])
+    await s.picks_for(make_req(), make_brief(), nearby=True)
+    main = await s.picks_for(make_req(), make_brief())
+    assert c.calls == 2 and main.nearby_ids == frozenset({main.picks[0].id})  # fake ignores the window; the call was made
+
+
+async def test_cached_nearby_offer_keeps_flag(settings):
+    c = FakeClient(offers=[off_nearby(300)])
+    s = svc(settings, [c])
+    await s.picks_for(make_req(), make_brief(), nearby=True)
+    second = await s.picks_for(make_req(), make_brief(), nearby=True)
+    assert c.calls == 1 and second.nearby_ids == frozenset({second.picks[0].id})
+
+
+def test_cached_dict_without_dates_differ_loads_false():
+    d = _to_dict(off(400, 1))
+    d.pop("dates_differ")
+    assert _from_dict(d).dates_differ is False
+    assert _from_dict(_to_dict(off_nearby(300))).dates_differ is True
+
+
+async def test_log_counts_three_requests_for_month_fallback(settings, caplog):
+    for client in (FakeClient(offers=[off_nearby(300)]), FakeClient()):
+        with caplog.at_level(logging.INFO):
+            caplog.clear()
+            await svc(settings, [client], cache=False).picks_for(make_req(), make_brief(), nearby=True)
+        rec = [r for r in caplog.records if r.getMessage() == "fare_picks"][0]
+        assert rec.requests == 3
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        await svc(settings, [FakeClient(offers=[off(400, 1)])], cache=False).picks_for(
+            make_req(), make_brief(), nearby=True)
+    assert [r for r in caplog.records if r.getMessage() == "fare_picks"][0].requests == 2
+
+
+async def test_exact_fares_win_over_cheaper_nearby_from_another_source(settings):
+    exact = duo(430, DU, ref="off_0000AbCdEf")
+    near = dataclasses.replace(duo(250, AV, out_t="2027-05-15T07:00", in_t="2027-05-25T18:10"), dates_differ=True)
+    out = await svc(settings, [FakeClient(AV, offers=[near]), FakeClient(DU, offers=[exact])]).picks_for(
+        make_req(), make_brief(), nearby=True)
+    assert out.picks and all(p.source == DU for p in out.picks)
+    assert out.nearby_ids == frozenset()
+
+
+async def test_only_nearby_offers_are_kept_and_marked(settings):
+    near = dataclasses.replace(duo(250, AV, out_t="2027-05-15T07:00", in_t="2027-05-25T18:10"), dates_differ=True)
+    out = await svc(settings, [FakeClient(AV, offers=[near]), FakeClient(DU)]).picks_for(
+        make_req(), make_brief(), nearby=True)
+    assert out.picks and out.nearby_ids == frozenset(p.id for p in out.picks)

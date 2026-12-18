@@ -105,6 +105,7 @@
               <td>
                 <div class="fw-semibold"><span class="ta-code" th:text="${c.airport()}">BER</span><span th:if="${c.city() != null}" th:text="' ' + ${c.city()}"> Berlin</span></div>
                 <div>
+                  <span class="badge text-bg-warning me-1 flight-choice-dates-differ" th:if="${c.datesDiffer()}" th:text="#{fares.choices.dates_differ}">Different dates</span>
                   <span class="badge text-bg-light border me-1" th:each="k : ${c.reasonKeys()}" th:text="#{${k}}">Cheapest</span>
                 </div>
               </td>

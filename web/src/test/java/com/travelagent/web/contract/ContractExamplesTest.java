@@ -298,6 +298,26 @@ class ContractExamplesTest {
     }
 
     @Test
+    void plan_result_1_20_parses_dates_differ() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_20.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.20", p.contractVersion());
+        List<PlanResult.FlightChoice> choices = p.flights().flightChoices();
+        assertEquals(Boolean.FALSE, choices.get(0).datesDiffer());
+        assertEquals(Boolean.TRUE, choices.get(1).datesDiffer());
+        check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_19_has_null_dates_differ() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_19.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertNull(p.flights().flightChoices().get(0).datesDiffer());
+    }
+
+    @Test
     void plan_result_1_19_parses_flight_choices() throws IOException {
         Path res = Path.of("..", "contracts", "examples", "plan_result_1_19.json");
         assumeTrue(Files.isRegularFile(res), "contracts/examples not available");

@@ -32,12 +32,16 @@ from app.services.fare_service import FareOutcome, fare_query
 logger = logging.getLogger(__name__)
 
 MAX_CHOICES = 6
+NEARBY_ONLY_TEXT = (
+    "Your exact dates had no cached fare, so the flights listed use nearby dates. "
+    "Each row shows its real dates; check them before you book."
+)
 FIRST_CHOICE_ID = 4  # fp_1..fp_3 belong to the main fare picks
 _CHEAPEST, _FEWEST_STOPS, _BEST_PER_HOUR = "CHEAPEST", "FEWEST_STOPS", "BEST_PER_HOUR"
 
 
 class _Fares(Protocol):
-    async def picks_for(self, req: PlanRequest, brief: TripBrief) -> FareOutcome | None: ...
+    async def picks_for(self, req: PlanRequest, brief: TripBrief, *, nearby: bool = False) -> FareOutcome | None: ...
 
 
 @dataclass
@@ -75,6 +79,17 @@ _BIG = Decimal(10**9)
 
 
 def rank_choices(rows: list[FlightChoice]) -> list[FlightChoice]:
+    """Exact-date rows first, then nearby-date rows (each group ranked alone, so the order is stable), cap of six.
+    A nearby row never says "Cheapest" and the like when an exact row exists."""
+    exact = [r for r in rows if not r.dates_differ]
+    near = [r for r in rows if r.dates_differ]
+    ranked_near = _rank_group(near)
+    if exact:
+        ranked_near = [r.model_copy(update={"rank_reasons": []}) for r in ranked_near]
+    return (_rank_group(exact) + ranked_near)[:MAX_CHOICES]
+
+
+def _rank_group(rows: list[FlightChoice]) -> list[FlightChoice]:
     """Interleave the best rows of three orderings (cheapest, fewest stops, lowest price per travel hour), without
     repeats, keep the first six. Ties: fewer stops, then the order of `rows` (hub order). Each row's `rank_reasons`
     names the orderings it leads."""
@@ -101,7 +116,7 @@ def rank_choices(rows: list[FlightChoice]) -> list[FlightChoice]:
         for order in orders.values():
             if order[pos] not in seen:
                 seen.append(order[pos])
-    return [rows[i].model_copy(update={"rank_reasons": leads.get(i, [])}) for i in seen[:MAX_CHOICES]]
+    return [rows[i].model_copy(update={"rank_reasons": leads.get(i, [])}) for i in seen]
 
 
 # ---- search ----------------------------------------------------------------------------------------------------
@@ -194,7 +209,7 @@ async def build_flight_choices(
         asked_codes.append(hub.iata)
         remaining = call_cap_s if deadline_s is None else min(call_cap_s, max(0.0, deadline_s - (clock() - started)))
         try:
-            outcome = await asyncio.wait_for(fares.picks_for(req, hub_brief), timeout=remaining)
+            outcome = await asyncio.wait_for(fares.picks_for(req, hub_brief, nearby=True), timeout=remaining)
         except TimeoutError:  # the overall deadline (or the per-call cap) ran out: keep what was found
             budget_cut = True
             last_reason = FareSkipReason.TIMEOUT
@@ -213,7 +228,7 @@ async def build_flight_choices(
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
-            rows.append(FlightChoice(airport_iata=hub.iata, airport_city=hub.city or None, pick=p))
+            rows.append(FlightChoice(airport_iata=hub.iata, airport_city=hub.city or None, pick=p, dates_differ=p.id in outcome.nearby_ids))
             if p.id in outcome.offer_refs:
                 refs_by_local[(hub.iata, p.id)] = outcome.offer_refs[p.id]
         if any(s.reason == FareSkipReason.BUDGET_SPENT for s in outcome.search.skipped):

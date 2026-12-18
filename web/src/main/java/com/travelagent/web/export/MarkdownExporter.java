@@ -528,7 +528,8 @@ public class MarkdownExporter {
                 default -> msg("fares.fresh.unknown");
             };
             String source = r.sourceKey() == null ? "" : msg(r.sourceKey()) + ", ";
-            String airport = c.airport() + (c.city() == null ? "" : ", " + c.city());
+            String airport = c.airport() + (c.city() == null ? "" : ", " + c.city())
+                    + (c.datesDiffer() ? ", " + msg("fares.choices.dates_differ") : "");
             String why = String.join(", ", c.reasonKeys().stream().map(k -> msg(k)).toList());
             sb.append("| ").append(cell(airport)).append(" | ").append(cell(price + " (" + source + fresh + ")"))
                     .append(" | ").append(cell(choiceStops(r))).append(" | ").append(cell(choiceDuration(c)))

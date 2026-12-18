@@ -63,7 +63,7 @@ class FlightsChoicesTemplateTest extends AbstractWebTest {
     @Test
     void three_choices_render_three_rows_and_the_notice_above_everything() throws Exception {
         String tab = flightsTab(render(fixture(FIXTURE), "10.61.0.1"));
-        assertEquals(3, count(tab, "class=\"flight-choice-row\""), tab);
+        assertEquals(4, count(tab, "class=\"flight-choice-row\""), tab);
         assertTrue(tab.contains("Berlin") && tab.contains("Munich") && tab.contains("Frankfurt"));
         assertTrue(tab.contains("flight-choices"));
         assertTrue(tab.contains("We could not tell which airport you leave from"));
@@ -127,7 +127,7 @@ class FlightsChoicesTemplateTest extends AbstractWebTest {
             ((ObjectNode) f.get("flight_choices").get(0)).putArray("rank_reasons").add("MYSTERY");
         });
         String tab = flightsTab(render(p, "10.61.0.7"));
-        assertEquals(3, count(tab, "class=\"flight-choice-row\""));
+        assertEquals(4, count(tab, "class=\"flight-choice-row\""));
         assertFalse(tab.contains("MYSTERY"));
     }
 
@@ -151,9 +151,52 @@ class FlightsChoicesTemplateTest extends AbstractWebTest {
     @Test
     void print_view_has_the_rows_without_book_buttons() throws Exception {
         String html = render(fixture(FIXTURE), "10.61.0.10", "/print");
-        assertEquals(3, count(html, "class=\"flight-choice-row\""));
+        assertEquals(4, count(html, "class=\"flight-choice-row\""));
         assertTrue(html.contains("We could not tell which airport you leave from"));
         String table = html.substring(html.indexOf("flight-choices"));
         assertFalse(table.substring(0, table.indexOf("</table>")).contains("href=\"https://www.aviasales.com/"));
+    }
+
+    private static String hamRow(String html) {
+        int a = html.indexOf("data-choice-id=\"fp_7\"");
+        assertTrue(a > 0, "nearby row not found");
+        return html.substring(a, html.indexOf("</tr>", a));
+    }
+
+    @Test
+    void nearby_choice_shows_the_badge_and_its_real_dates() throws Exception {
+        String tab = flightsTab(render(fixture(FIXTURE), "10.61.0.11"));
+        assertEquals(1, count(tab, "flight-choice-dates-differ"), "only the nearby row has the badge");
+        String row = hamRow(tab);
+        assertTrue(row.contains("flight-choice-dates-differ"), row);
+        assertTrue(row.contains(">Different dates<"), row);
+        assertTrue(row.contains("10 Mar") && row.contains("18 Mar"), row);
+    }
+
+    @Test
+    void print_view_shows_the_badge_without_book() throws Exception {
+        String html = render(fixture(FIXTURE), "10.61.0.12", "/print");
+        String row = hamRow(html);
+        assertTrue(row.contains("flight-choice-dates-differ") && row.contains("Different dates"), row);
+        assertFalse(row.contains("href=") || row.contains("<form") || row.contains("/book"), row);
+    }
+
+    @Test
+    void missing_dates_differ_renders_no_badge() throws Exception {
+        PlanResult p = mutated(f -> ((ObjectNode) f.get("flight_choices").get(3)).remove("dates_differ"));
+        String tab = flightsTab(render(p, "10.61.0.13"));
+        assertFalse(tab.contains("flight-choice-dates-differ") || tab.contains("Different dates"));
+    }
+
+    @Test
+    void book_link_off_allowlist_is_not_rendered_on_a_nearby_choice() throws Exception {
+        PlanResult p = mutated(f -> {
+            ObjectNode c = (ObjectNode) f.get("flight_choices").get(0);
+            c.put("dates_differ", true);
+            ((ObjectNode) c.get("pick").get("book_link")).put("url", "https://evil.example/x");
+        });
+        String tab = flightsTab(render(p, "10.61.0.14"));
+        assertFalse(tab.contains("evil.example"));
+        assertEquals(2, count(tab, "flight-choice-dates-differ"));
     }
 }

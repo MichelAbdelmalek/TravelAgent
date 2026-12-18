@@ -25,7 +25,7 @@ class HubFares:
     def __init__(self) -> None:
         self.arrivals: list[str] = []
 
-    async def picks_for(self, req, brief):
+    async def picks_for(self, req, brief, **kw):
         self.arrivals.append(brief.arrival_airport_iata)
         n = len(self.arrivals)
         if n == 1:
@@ -96,7 +96,7 @@ async def test_destination_with_cities_keeps_single_airport(settings, monkeypatc
 
 async def test_choice_offer_refs_reach_the_result(settings, monkeypatch):
     class DuffelHubs(HubFares):
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             out = await super().picks_for(req, brief)
             if len(self.arrivals) == 2:
                 out.offer_refs = {"fp_1": "off_HUB"}
@@ -123,7 +123,7 @@ async def test_unknown_destination_sets_notice_and_keeps_warning(settings, monke
 
 async def test_hub_notice_when_no_fares(settings, monkeypatch):
     class NoFares:
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             return None
 
     res = await _run(settings, monkeypatch, _req(), NoFares(), flight_hubs_enabled=True)
@@ -135,7 +135,7 @@ async def test_choice_book_links_follow_the_fare_pick_safety_path(settings, monk
     good = "https://www.aviasales.com/search/CAIATH1?marker=1"
 
     class Linked(HubFares):
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             out = await super().picks_for(req, brief)
             from app.models.common import Link, LinkKind
             url = good if len(self.arrivals) == 2 else "https://evil.example/x"
@@ -154,7 +154,7 @@ async def test_hub_deadline_setting_is_used(settings, monkeypatch):
         def now(self):
             return self.t
 
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             self.t += 100.0
             return await super().picks_for(req, brief)
 
@@ -171,7 +171,7 @@ async def test_summary_lists_only_hubs_asked(settings, monkeypatch):
         def now(self):
             return self.t
 
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             self.t += 100.0
             return await super().picks_for(req, brief)
 
@@ -215,3 +215,48 @@ async def test_hubs_flag_off_keeps_the_airport_wording(settings, monkeypatch):
     res = await _run(settings, monkeypatch, _req(), None)
     assert "fare sources" not in res.section_model.flight_notice.text
     assert res.section_model.picks_summary.startswith("No airport is known for")
+
+
+class NearbyHubs(HubFares):
+    """Hubs answer with nearby-dates rows; `exact_hub` (1-based call number) answers with an exact row."""
+
+    def __init__(self, exact_hub=None) -> None:
+        super().__init__()
+        self.exact_hub, self.kws = exact_hub, []
+
+    async def picks_for(self, req, brief, **kw):
+        out = await super().picks_for(req, brief)
+        self.kws.append(kw)
+        if len(self.arrivals) > 1 and len(self.arrivals) != self.exact_hub:
+            out.nearby_ids = frozenset(p.id for p in out.picks)
+        return out
+
+
+def _summary(s, clause):
+    codes = ", ".join(h.iata for h in fd.country_hubs("GR")[:4])
+    return (f"Compared fares to the main airports of the destination country ({codes}); "
+            f"{len(s.flight_choices)} options are listed. Prices are unverified.{clause}")
+
+
+async def test_nearby_only_adds_one_info_warning(settings, monkeypatch):
+    from app.models.common import Severity
+    from app.services.flight_choices import NEARBY_ONLY_TEXT
+
+    res = await _run(settings, monkeypatch, _req(), NearbyHubs(), flight_hubs_enabled=True)
+    s = res.section_model
+    assert s.flight_choices and all(c.dates_differ for c in s.flight_choices)
+    ws = [w for w in res.warnings if w.code == "FLIGHT_NEARBY_DATES"]
+    assert len(ws) == 1 and ws[0].severity == Severity.INFO and ws[0].message == NEARBY_ONLY_TEXT
+    assert s.picks_summary == _summary(s, " They are for nearby dates.")
+    res2 = await _run(settings, monkeypatch, _req(), NearbyHubs(exact_hub=2), flight_hubs_enabled=True)
+    assert any(c.dates_differ for c in res2.section_model.flight_choices)
+    assert not any(c.dates_differ for c in res2.section_model.flight_choices[:1])
+    assert not any(w.code == "FLIGHT_NEARBY_DATES" for w in res2.warnings)
+    assert res2.section_model.picks_summary == _summary(res2.section_model, " Some are for nearby dates.")
+
+
+async def test_main_pair_call_has_no_nearby(settings, monkeypatch):
+    fares = NearbyHubs()
+    await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True)
+    assert not fares.kws[0].get("nearby")
+    assert all(k.get("nearby") is True for k in fares.kws[1:]) and len(fares.kws) > 1

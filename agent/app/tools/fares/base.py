@@ -38,6 +38,8 @@ class FareQuery:
     infants: int = 0
     cabin: str = "ECONOMY"
     currency: str = "USD"
+    nearby_depart_days: int | None = None  # set only for hub queries that accept the month fallback
+    nearby_length_days: int | None = None
 
     def cache_key(self, source: FareSource) -> str:
         parts = [
@@ -52,6 +54,8 @@ class FareQuery:
             self.cabin,
             self.currency,
         ]
+        if self.nearby_depart_days is not None:
+            parts.append(f"near{self.nearby_depart_days}/{self.nearby_length_days}")
         return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
@@ -70,6 +74,7 @@ class FareOffer:
     expires_at: datetime | None
     book_url: str | None
     offer_ref: str | None  # Duffel offer id; never serialised to the result
+    dates_differ: bool = False  # a nearby-dates fare whose real dates are not the requested ones
 
 
 class FareSourceClient(Protocol):

@@ -349,6 +349,16 @@ class MarkdownExporterTest {
     }
 
     @Test
+    void nearby_choice_says_different_dates() throws IOException {
+        String flights = flightsSection(exporter.export(load("plan-result-flight-choices.json"), Map.of()));
+        assertTrue(flights.contains("| HAM, Hamburg, Different dates |"), flights);
+        assertTrue(flights.split("Different dates", -1).length - 1 == 1, flights);
+        String table = flights.substring(flights.indexOf("| Airport |"));
+        table = table.substring(0, table.indexOf("\n\n"));
+        assertFalse(table.contains("http") || table.contains("Book"), table);
+    }
+
+    @Test
     void flightChoicesNoticeIsEscapedInMarkdown() throws IOException {
         JsonNode root = AgentJson.lenient().valueToTree(load("plan-result-flight-choices.json"));
         ((ObjectNode) root.get("flights").get("flight_notice")).put("text", "a | b <script>x</script> [l](http://e.example)");
