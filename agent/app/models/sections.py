@@ -967,6 +967,8 @@ class FlightChoice(_Lenient):
     airport_city: Short | None = None
     pick: FarePick
     rank_reasons: Annotated[list[Short], BeforeValidator(_cap(3))] = Field(default_factory=list)  # CHEAPEST, FEWEST_STOPS, BEST_PER_HOUR
+    # ---- 1.20 additive, server-only
+    dates_differ: bool = Field(default=False, json_schema_extra=SERVER_ONLY)
 
 
 class FlightSection(_Lenient):
