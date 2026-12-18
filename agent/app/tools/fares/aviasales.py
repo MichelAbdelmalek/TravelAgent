@@ -181,6 +181,7 @@ def parse_prices(body: dict[str, Any], q: FareQuery, *, base: str) -> list[FareO
 
 
 _NEARBY_MAX = 10
+MONTH_MARGIN_S = 2.0  # room left for currency conversion inside the same deadline
 
 
 def _leg_date(leg: FareLeg | None) -> date | None:
@@ -322,7 +323,8 @@ class AviasalesClient:
             answered += 1
         if out or answered < 2 or q.ret is None or q.nearby_depart_days is None:
             return out
-        if time.monotonic() - search_started + self._s.fare_timeout_s > self._s.fare_deadline_s:
+        if time.monotonic() - search_started + self._s.fare_timeout_s + MONTH_MARGIN_S > self._s.fare_deadline_s:
+            self._log("month_skipped", reason="time_guard")
             return out  # a third request must not turn an empty answer into a hub-loop timeout
         params = {
             "origin": q.origin,
@@ -336,7 +338,13 @@ class AviasalesClient:
             "page": "1",
         }
         started = time.monotonic()
-        body = await self._get("/aviasales/v3/prices_for_dates", params)
+        try:
+            body = await self._get("/aviasales/v3/prices_for_dates", params)
+        except FareUnavailable as exc:
+            if exc.reason == FareSkipReason.BUDGET_SPENT:
+                raise  # the hub loop needs this to stop with BUDGET_CUT_SHORT
+            self._log("month_failed", reason=exc.reason.value, started=started)
+            return out  # the optional month request failing is "no fares", not an error
         kept = nearby_offers(self._offers(body, q), q, today=datetime.now(UTC).date())
         self._log("month_ok" if kept else "month_empty", kept=len(kept), started=started)
         return kept

@@ -422,12 +422,69 @@ def test_cache_key_differs_by_window():
 
 @respx.mock
 @pytest.mark.parametrize("status", [500, 429])
-async def test_month_request_failure_raises_and_follows_breaker_rules(settings, status):
+async def test_month_request_failure_counts_as_no_fares_and_follows_breaker_rules(settings, status, caplog):
+    caplog.set_level(logging.INFO)
     route = _route([EMPTY, EMPTY, httpx.Response(status, json={}, headers=JSON_H)])
     gate = _gate()
     async with httpx.AsyncClient() as http:
+        assert await _client(settings, http, gate=gate).search(NQ) == []
+    assert route.call_count == 3
+    assert gate.acquire(AV) == FareSkipReason.BREAKER_OPEN
+    assert any(getattr(r, "status", "") == "month_failed" for r in caplog.records)
+
+
+@respx.mock
+async def test_month_request_refused_by_budget_still_raises(settings):
+    route = _route([EMPTY, EMPTY, _row()])
+    gate = FareGate(max_per_hour=2, breaker_ttl_s=900)
+    async with httpx.AsyncClient() as http:
         with pytest.raises(FareUnavailable) as e:
             await _client(settings, http, gate=gate).search(NQ)
-    assert route.call_count == 3
-    assert e.value.reason == (FareSkipReason.BREAKER_OPEN if status == 429 else FareSkipReason.ERROR)
-    assert gate.acquire(AV) == FareSkipReason.BREAKER_OPEN
+    assert e.value.reason == FareSkipReason.BUDGET_SPENT
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_first_exact_request_failure_still_raises(settings):
+    _route([httpx.Response(500, json={}, headers=JSON_H)])
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(FareUnavailable):
+            await _client(settings, http).search(NQ)
+
+
+async def _search_with_elapsed(settings, monkeypatch, used):
+    route = _route([EMPTY, EMPTY, _row()])
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(aviasales.time, "monotonic", lambda: clock["t"])
+    async with httpx.AsyncClient() as http:
+        client = _client(settings, http)
+        orig = client._get
+        calls = {"n": 0}
+
+        async def slow_get(path, params):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                clock["t"] += used
+            return await orig(path, params)
+
+        client._get = slow_get  # type: ignore[method-assign]
+        out = await client.search(NQ)
+    return out, route
+
+
+@respx.mock
+async def test_time_guard_keeps_two_second_margin(settings, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    # inside the old limit (elapsed + timeout <= deadline), outside the new one (+ 2 s margin)
+    used = settings.fare_deadline_s - settings.fare_timeout_s - 0.5
+    out, route = await _search_with_elapsed(settings, monkeypatch, used)
+    assert out == [] and route.call_count == 2
+    recs = [r for r in caplog.records if getattr(r, "status", "") == "month_skipped"]
+    assert len(recs) == 1 and recs[0].reason == "time_guard"
+
+
+@respx.mock
+async def test_time_guard_allows_month_just_inside_margin(settings, monkeypatch):
+    used = settings.fare_deadline_s - settings.fare_timeout_s - aviasales.MONTH_MARGIN_S - 0.1
+    out, route = await _search_with_elapsed(settings, monkeypatch, used)
+    assert route.call_count == 3 and len(out) == 1
