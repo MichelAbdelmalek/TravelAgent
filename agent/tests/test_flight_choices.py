@@ -58,10 +58,11 @@ class FakeFares:
     """One scripted answer per arrival airport; records every call."""
 
     def __init__(self, script: dict[str, FareOutcome | None]) -> None:
-        self.script, self.calls = script, []
+        self.script, self.calls, self.kws = script, [], []
 
-    async def picks_for(self, req, brief):
+    async def picks_for(self, req, brief, **kw):
         self.calls.append((brief.arrival_airport_iata, brief.departure_airport_iata))
+        self.kws.append(kw)
         return self.script.get(brief.arrival_airport_iata)
 
 
@@ -126,7 +127,7 @@ async def test_deadline_stops_further_hubs(ctx):
     now = {"t": 0.0}
 
     class Slow(FakeFares):
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             now["t"] += 30.0
             return await super().picks_for(req, brief)
 
@@ -189,7 +190,7 @@ async def test_offer_refs_follow_renumbered_ids_and_exception_is_survived(ctx):
     req, brief = ctx
 
     class Boom(FakeFares):
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             if brief.arrival_airport_iata == "FRA":
                 raise RuntimeError("boom")
             return await super().picks_for(req, brief)
@@ -233,7 +234,7 @@ async def test_hung_source_is_cut_at_the_deadline(ctx):
     req, brief = ctx
 
     class Hung(FakeFares):
-        async def picks_for(self, req, brief):
+        async def picks_for(self, req, brief, **kw):
             if brief.arrival_airport_iata == "MUC":
                 await asyncio.sleep(30)
             return await super().picks_for(req, brief)
@@ -271,3 +272,39 @@ async def test_skip_iata_is_not_asked_again(ctx):
     fares = FakeFares({"FRA": outcome([make_pick(1, 500)]), "MUC": outcome([make_pick(1, 400, out_t="x")])})
     res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")], skip_iata="FRA")
     assert [c[0] for c in fares.calls] == ["MUC"] and res.asked == ["MUC"]
+
+
+# ---- nearby dates (contract 1.20)
+async def test_hub_calls_ask_nearby(ctx):
+    req, brief = ctx
+    fares = FakeFares({"FRA": outcome([make_pick(1, 500)]), "MUC": outcome([make_pick(1, 450, out_t="x")])})
+    await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")])
+    assert len(fares.kws) == 2 and all(k.get("nearby") is True for k in fares.kws)
+
+
+async def test_dates_differ_copied_from_nearby_ids(ctx):
+    req, brief = ctx
+    a = outcome([make_pick(1, 300, out_t="a")])
+    a.nearby_ids = frozenset({"fp_1"})
+    b = outcome([make_pick(1, 400, out_t="b")])
+    res = await build_flight_choices(req, brief, FakeFares({"FRA": a, "MUC": b}), [hub("FRA"), hub("MUC")])
+    by = {c.airport_iata: c for c in res.choices}
+    assert by["FRA"].dates_differ is True and by["MUC"].dates_differ is False
+    assert sorted(c.pick.id for c in res.choices) == ["fp_4", "fp_5"]
+
+
+def _nrow(iata, price, n, near):
+    return FlightChoice(airport_iata=iata, pick=make_pick(n, price, out_t=f"t{n}"), dates_differ=near)
+
+
+def test_exact_rank_before_nearby():
+    ranked = rank_choices([_nrow("AAA", 100, 1, True), _nrow("BBB", 400, 2, False)])
+    assert [c.airport_iata for c in ranked] == ["BBB", "AAA"]
+    assert ranked[1].rank_reasons == [] and ranked[0].rank_reasons
+
+
+def test_all_nearby_keep_reasons_and_cap():
+    rows = [_nrow("AAB", 300 + i, i + 1, True) for i in range(8)]
+    r1, r2 = rank_choices(rows), rank_choices(list(rows))
+    assert len(r1) == 6 and "CHEAPEST" in r1[0].rank_reasons
+    assert [c.model_dump() for c in r1] == [c.model_dump() for c in r2]

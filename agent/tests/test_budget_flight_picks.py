@@ -162,3 +162,28 @@ async def test_choices_without_picks_leave_budget_identical():
     e1, el, _ = await flight_line(_with_choices(empty))
     assert e1.model_dump() == e0.model_dump()
     assert el is None or "90" not in str(el.amount)
+
+
+@pytest.mark.asyncio
+async def test_nearby_choices_never_change_budget_or_summary():
+    from app.models.sections import FarePickLabel, FlightChoice
+
+    from .test_budget_fare_picks import pick, web_option
+
+    def nearby(fs):
+        cs = [FlightChoice(airport_iata="BER", pick=pick(FarePickLabel.CHEAPEST, 90, i=4), dates_differ=True),
+              FlightChoice(airport_iata="MUC", pick=pick(FarePickLabel.BEST_BALANCE, 95, i=5), dates_differ=True)]
+        return fs.model_copy(update={"flight_choices": cs})
+
+    empty = FlightSection()
+    e0, l0, req = await flight_line(empty)
+    e1, l1, _ = await flight_line(nearby(empty))
+    assert e1.model_dump() == e0.model_dump() and (l1 is None) == (l0 is None)
+    brief = deterministic_brief(req, load_official_domains())
+    assert _flight_texts(req, brief, nearby(empty)) == _flight_texts(req, brief, empty)
+    base = FlightSection(options=[web_option(520)], fare_picks=[pick(FarePickLabel.BEST_BALANCE, 480)])
+    b0, m0, _ = await flight_line(base)
+    b1, m1, _ = await flight_line(nearby(base))
+    assert m1.amount == m0.amount and b1.model_dump() == b0.model_dump()
+    assert pick_flight_option(nearby(base)).id == "fp_1"
+    assert _flight_texts(req, brief, nearby(base)) == _flight_texts(req, brief, base)

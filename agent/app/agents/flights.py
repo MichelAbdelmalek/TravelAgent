@@ -37,7 +37,7 @@ from app.orchestration.fallbacks import flight_links, flight_search_params, is_i
 from app.services import flight_data as fd
 from app.services.budget import flight_figure
 from app.services.cache import ResultCache
-from app.services.flight_choices import NO_ORIGIN_TEXT, build_flight_choices
+from app.services.flight_choices import NEARBY_ONLY_TEXT, NO_ORIGIN_TEXT, build_flight_choices
 from app.services.flight_figure import best_balance_pick_text
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
@@ -292,6 +292,10 @@ class FlightAgent(BaseSpecialist):
                     f"Compared fares to the main airports of the destination country ({codes}); "
                     f"{len(section.flight_choices)} options are listed. Prices are unverified."
                 )
+                if any(c.dates_differ for c in section.flight_choices):
+                    section.picks_summary += " Some are for nearby dates."
+        if section.flight_choices and all(c.dates_differ for c in section.flight_choices):
+            self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NEARBY_DATES, message=NEARBY_ONLY_TEXT))
         cur = section.flight_notice
         if res.notice is not None:
             if cur is None or cur.code != FlightNoticeCode.NO_ORIGIN_AIRPORT:
@@ -523,6 +527,7 @@ class FlightAgent(BaseSpecialist):
 
 
 WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
+WARN_FLIGHT_NEARBY_DATES = "FLIGHT_NEARBY_DATES"
 NO_FARE_SOURCES_TEXT = (
     "The airports of the destination country were not compared because fare sources are switched off. "
     "Compare fares on the search links."
