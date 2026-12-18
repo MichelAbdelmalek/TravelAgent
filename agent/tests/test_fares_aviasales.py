@@ -13,7 +13,8 @@ from pydantic import SecretStr
 from app.models.common import Money
 from app.models.sections import FareSkipReason, FareSource
 from app.services import netguard
-from app.tools.fares.aviasales import AviasalesClient, parse_prices
+from app.tools.fares import aviasales
+from app.tools.fares.aviasales import AviasalesClient, nearby_offers, parse_prices
 from app.tools.fares.base import FareGate, FareQuery, FareUnavailable
 
 PUBLIC_IP = "93.184.216.34"
@@ -226,3 +227,185 @@ async def test_day_prices_rejects_bad_arguments(settings):
     for args in (("BE", "BER", "2027-03", 7, "USD"), ("BEY", "BER", "2027-3", 7, "USD"), ("BEY", "BER", "2027-03", 0, "USD"), ("BEY", "BER", "2027-03", 7, "US")):
         with pytest.raises(FareUnavailable):
             await c.day_prices(*args)
+
+
+# --- nearby dates (month fallback) ---------------------------------------------------------------------------
+# shape from a real response 2026-12-18, hand-written, not recorded verbatim
+NQ = FareQuery("CAI", "CDG", date(2027, 3, 10), date(2027, 3, 15), adults=1, currency="USD", nearby_depart_days=7, nearby_length_days=3)
+EMPTY = {"data": [], "currency": "usd", "success": True}
+TODAY = date(2026, 12, 18)
+
+
+def _row(dep="2027-03-10T08:15:00+02:00", ret="2027-03-18T14:40:00+01:00", link="/search/CAI1003CDG18031", **kw):
+    row = {
+        "origin_airport": "CAI",
+        "destination_airport": "CDG",
+        "price": 247,
+        "departure_at": dep,
+        "return_at": ret,
+        "transfers": 0,
+        "return_transfers": 0,
+        "airline": "AF",
+        "flight_number": "501",
+        "duration_to": 285,
+        "duration_back": 290,
+        "link": link,
+    }
+    row.update(kw)
+    return {"data": [row], "currency": "usd", "success": True}
+
+
+def _route(bodies):
+    route = respx.route(method="GET", host=PUBLIC_IP, path=PATH)
+    route.side_effect = [b if isinstance(b, httpx.Response) else httpx.Response(200, json=b, headers=JSON_H) for b in bodies]
+    return route
+
+
+@respx.mock
+async def test_month_fallback_when_both_exact_empty(settings):
+    route = _route([EMPTY, EMPTY, _row()])
+    async with httpx.AsyncClient() as http:
+        offers = await _client(settings, http).search(NQ)
+    assert route.call_count == 3
+    assert len(offers) == 1
+    o = offers[0]
+    assert o.dates_differ is True
+    assert o.outbound.depart_at_local[:10] == "2027-03-10"
+    assert o.inbound.depart_at_local[:10] == "2027-03-18"
+    assert o.price_per_person.amount == Decimal("247")
+    qs = {k: v[0] for k, v in parse_qs(urlsplit(str(route.calls[2].request.url)).query).items()}
+    assert qs == {
+        "origin": "CAI",
+        "destination": "CDG",
+        "departure_at": "2027-03",
+        "one_way": "false",
+        "direct": "false",
+        "sorting": "price",
+        "currency": "usd",
+        "limit": "30",
+        "page": "1",
+    }
+
+
+@respx.mock
+async def test_no_fallback_without_window(settings):
+    route = _route([EMPTY, EMPTY, _row()])
+    q = FareQuery("CAI", "CDG", date(2027, 3, 10), date(2027, 3, 15), adults=1, currency="USD")
+    async with httpx.AsyncClient() as http:
+        assert await _client(settings, http).search(q) == []
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_no_fallback_when_exact_has_rows(settings):
+    route = _route([_row(dep="2027-03-10T08:15:00", ret="2027-03-15T14:40:00"), EMPTY, _row()])
+    async with httpx.AsyncClient() as http:
+        offers = await _client(settings, http).search(NQ)
+    assert route.call_count == 2
+    assert offers and all(o.dates_differ is False for o in offers)
+
+
+@respx.mock
+async def test_no_fallback_when_second_exact_failed(settings):
+    route = _route([EMPTY, httpx.Response(500, json={}, headers=JSON_H), _row()])
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(FareUnavailable):
+            await _client(settings, http).search(NQ)
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_no_fallback_one_way(settings):
+    route = _route([EMPTY, EMPTY, _row()])
+    q = FareQuery("CAI", "CDG", date(2027, 3, 10), None, adults=1, currency="USD", nearby_depart_days=7, nearby_length_days=3)
+    async with httpx.AsyncClient() as http:
+        assert await _client(settings, http).search(q) == []
+    assert route.call_count == 2
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "month_body",
+    [EMPTY, _row(return_at=None), _row(dep="2027-03-10", ret="2027-03-18"), _row(ret="2027-03-18")],
+)
+async def test_month_empty_and_rows_without_return_or_times_dropped(settings, month_body):
+    _route([EMPTY, EMPTY, month_body])
+    async with httpx.AsyncClient() as http:
+        assert await _client(settings, http).search(NQ) == []
+
+
+def _offer_for(dep, ret, settings=None):
+    body = _row(dep=dep, ret=ret)
+    q = FareQuery("CAI", "CDG", date(2027, 3, 10), date(2027, 3, 15), adults=1, currency="USD")
+    return parse_prices(body, q, base=BASE)
+
+
+def test_window_bounds():
+    q = NQ
+    keep = _offer_for("2027-03-17T08:00:00", "2027-03-20T09:00:00")  # +7 days, length 3
+    assert len(nearby_offers(keep, q, today=TODAY)) == 1
+    far = _offer_for("2027-03-18T08:00:00", "2027-03-21T09:00:00")  # +8 days
+    assert nearby_offers(far, q, today=TODAY) == []
+    long3 = _offer_for("2027-03-10T08:00:00", "2027-03-18T09:00:00")  # length 8 vs 5
+    assert len(nearby_offers(long3, q, today=TODAY)) == 1
+    q2 = FareQuery("CAI", "CDG", q.depart, q.ret, adults=1, currency="USD", nearby_depart_days=7, nearby_length_days=2)
+    assert nearby_offers(long3, q2, today=TODAY) == []
+    past = _offer_for("2027-03-10T08:00:00", "2027-03-15T09:00:00")
+    assert nearby_offers(past, q, today=date(2027, 3, 11)) == []
+    assert len(nearby_offers(past, q, today=date(2027, 3, 10))) == 1
+    back_first = _offer_for("2027-03-12T08:00:00", "2027-03-12T09:00:00")
+    assert nearby_offers(back_first, q, today=TODAY) == []
+
+
+def test_nearby_offers_caps_at_ten():
+    one = _offer_for("2027-03-10T08:00:00", "2027-03-15T09:00:00")[0]
+    assert len(nearby_offers([one] * 15, NQ, today=TODAY)) == 10
+
+
+@respx.mock
+async def test_exact_dates_in_month_row_not_marked(settings):
+    _route([EMPTY, EMPTY, _row(dep="2027-03-10T08:15:00", ret="2027-03-15T14:40:00")])
+    async with httpx.AsyncClient() as http:
+        offers = await _client(settings, http).search(NQ)
+    assert len(offers) == 1 and offers[0].dates_differ is False
+
+
+@respx.mock
+async def test_time_guard_skips_month_request(settings, monkeypatch):
+    route = _route([EMPTY, EMPTY, _row()])
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(aviasales.time, "monotonic", lambda: clock["t"])
+    used = settings.fare_deadline_s - settings.fare_timeout_s + 1
+    async with httpx.AsyncClient() as http:
+        client = _client(settings, http)
+        orig = client._get
+        calls = {"n": 0}
+
+        async def slow_get(path, params):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                clock["t"] += used  # the exact requests together used this long
+            return await orig(path, params)
+
+        client._get = slow_get  # type: ignore[method-assign]
+        assert await client.search(NQ) == []
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_nearby_book_link_keeps_host_and_marker(settings):
+    _route([EMPTY, EMPTY, _row()])
+    async with httpx.AsyncClient() as http:
+        offers = await _client(settings, http, marker="777").search(NQ)
+    assert urlsplit(offers[0].book_url).hostname == "www.aviasales.com"
+    assert parse_qs(urlsplit(offers[0].book_url).query)["marker"] == ["777"]
+    _route([EMPTY, EMPTY, _row(link="//evil.example/x")])
+    async with httpx.AsyncClient() as http:
+        offers = await _client(settings, http).search(NQ)
+    assert len(offers) == 1 and offers[0].book_url is None
+
+
+def test_cache_key_unchanged_without_window():
+    key = Q.cache_key(AV)
+    assert key == "5581d79f446cf7cc5883b6de188cd0baa5226a6aef95b389062046f4367038e3"
+    assert NQ.cache_key(AV) != FareQuery("CAI", "CDG", NQ.depart, NQ.ret, adults=1, currency="USD").cache_key(AV)

@@ -22,7 +22,7 @@ import dataclasses
 import logging
 import re
 import time
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -180,6 +180,45 @@ def parse_prices(body: dict[str, Any], q: FareQuery, *, base: str) -> list[FareO
     return [o for o in rows if o is not None]
 
 
+_NEARBY_MAX = 10
+
+
+def _leg_date(leg: FareLeg | None) -> date | None:
+    stamp = leg.depart_at_local if leg else None
+    if not stamp:
+        return None
+    try:
+        return date.fromisoformat(stamp[:10])
+    except ValueError:
+        return None
+
+
+def nearby_offers(offers: list[FareOffer], q: FareQuery, *, today: date) -> list[FareOffer]:
+    """Pure: keep month rows whose real dates sit inside the nearby window of the requested trip.
+
+    A row needs a stated time on both legs, a departure not before today, a departure within
+    nearby_depart_days of the requested start, a return after departure and a trip length within
+    nearby_length_days of the requested length. At most 10 rows, in the response's price order.
+    """
+    if q.ret is None or q.nearby_depart_days is None:
+        return []
+    max_length_diff = q.nearby_length_days if q.nearby_length_days is not None else 0
+    want_length = (q.ret - q.depart).days
+    kept: list[FareOffer] = []
+    for o in offers:
+        dep, ret = _leg_date(o.outbound), _leg_date(o.inbound)
+        if dep is None or ret is None or dep < today or ret <= dep:
+            continue
+        if abs((dep - q.depart).days) > q.nearby_depart_days:
+            continue
+        if abs((ret - dep).days - want_length) > max_length_diff:
+            continue
+        kept.append(dataclasses.replace(o, dates_differ=(dep, ret) != (q.depart, q.ret)))
+        if len(kept) == _NEARBY_MAX:
+            break
+    return kept
+
+
 class AviasalesClient:
     source = SOURCE
 
@@ -253,6 +292,8 @@ class AviasalesClient:
         if not (_IATA.match(q.origin) and _IATA.match(q.dest) and _IATA.match(q.currency.upper())):
             raise FareUnavailable(FareSkipReason.ERROR)
         out: list[FareOffer] = []
+        search_started = time.monotonic()
+        answered = 0
         for direct in (False, True):
             params = {
                 "origin": q.origin,
@@ -278,7 +319,27 @@ class AviasalesClient:
             offers = self._offers(body, q)
             self._log("ok" if offers else "empty", kept=len(offers), started=started)
             out.extend(offers)
-        return out
+            answered += 1
+        if out or answered < 2 or q.ret is None or q.nearby_depart_days is None:
+            return out
+        if time.monotonic() - search_started + self._s.fare_timeout_s > self._s.fare_deadline_s:
+            return out  # a third request must not turn an empty answer into a hub-loop timeout
+        params = {
+            "origin": q.origin,
+            "destination": q.dest,
+            "departure_at": q.depart.isoformat()[:7],
+            "one_way": "false",
+            "direct": "false",
+            "currency": q.currency.lower(),
+            "sorting": "price",
+            "limit": "30",
+            "page": "1",
+        }
+        started = time.monotonic()
+        body = await self._get("/aviasales/v3/prices_for_dates", params)
+        kept = nearby_offers(self._offers(body, q), q, today=datetime.now(UTC).date())
+        self._log("month_ok" if kept else "month_empty", kept=len(kept), started=started)
+        return kept
 
     async def day_prices(self, origin: str, dest: str, month: str, length_days: int, currency: str) -> dict[date, FareOffer]:
         """Cheapest cached round trip per departure day of one month (one request), for the flexible-dates scan."""
