@@ -193,6 +193,9 @@ class Settings(BaseSettings):
     flight_hubs_enabled: bool = False
     flight_hub_max: int = Field(default=4, ge=1, le=6)
     flight_hub_deadline_s: float = Field(default=45.0, ge=10.0, le=60.0)  # overall time for the hub loop
+    # Nearby-dates fallback for hub choices only (contract 1.20); the main pair stays exact dates.
+    fare_nearby_depart_days: int = Field(default=7, ge=1, le=14)
+    fare_nearby_length_days: int = Field(default=3, ge=0, le=7)
 
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)

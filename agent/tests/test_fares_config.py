@@ -152,3 +152,18 @@ def test_duffel_compose_and_env_parity():
         assert re.search(rf"^{name}={re.escape(default)}\b", env, re.M), name
     assert "DUFFEL_TOKEN: ${DUFFEL_TOKEN:-}" in compose
     assert re.search(r"^DUFFEL_TOKEN=\s*(#.*)?$", env, re.M)
+
+
+def test_fare_nearby_bounds():
+    s = _settings()
+    assert (s.fare_nearby_depart_days, s.fare_nearby_length_days) == (7, 3)
+    for field, bad in (("fare_nearby_depart_days", 0), ("fare_nearby_depart_days", 15),
+                       ("fare_nearby_length_days", -1), ("fare_nearby_length_days", 8)):
+        with pytest.raises(ValidationError):
+            _settings(**{field: bad})
+    root = pathlib.Path(__file__).resolve().parents[2]
+    compose = (root / "docker-compose.yml").read_text()
+    env = (root / ".env.example").read_text()
+    for name, default in (("FARE_NEARBY_DEPART_DAYS", "7"), ("FARE_NEARBY_LENGTH_DAYS", "3")):
+        assert f"{name}: ${{{name}:-{default}}}" in compose, name
+        assert re.search(rf"^{name}={default}\b", env, re.M), name

@@ -9,6 +9,7 @@ IATA codes, dates, party, cabin, currency): never a token or marker. Duffel offe
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
 import re
@@ -89,6 +90,7 @@ class FareOutcome:
     search: FareSearch
     offer_refs: dict[str, str]  # pick id -> Duffel offer id (never leaves the agent)
     urls: list[str]  # Book URLs for the provenance check
+    nearby_ids: frozenset[str] = frozenset()  # pick ids whose offer has different (nearby) dates
 
 
 def fare_query(req: PlanRequest, brief: TripBrief) -> FareQuery | tuple[None, FareSkipReason]:
@@ -130,6 +132,7 @@ def _to_dict(o: FareOffer) -> dict[str, Any]:
         "seen_at": o.seen_at.isoformat() if o.seen_at else None,
         "expires_at": o.expires_at.isoformat() if o.expires_at else None,
         "book_url": o.book_url,
+        "dates_differ": o.dates_differ,
     }
 
 
@@ -146,6 +149,7 @@ def _from_dict(d: dict[str, Any]) -> FareOffer:
         expires_at=datetime.fromisoformat(d["expires_at"]) if d.get("expires_at") else None,
         book_url=d.get("book_url"),
         offer_ref=None,
+        dates_differ=bool(d.get("dates_differ", False)),
     )
 
 
@@ -223,12 +227,17 @@ class FareService:
             return [], False, FareSkipReason.ERROR, [], 0
 
     # -- the plan --------------------------------------------------------------------------------------------
-    async def picks_for(self, req: PlanRequest, brief: TripBrief) -> FareOutcome | None:
+    async def picks_for(self, req: PlanRequest, brief: TripBrief, *, nearby: bool = False) -> FareOutcome | None:
+        """Picks for the exact dates. Only a caller that passes `nearby=True` (the hub choices) lets the Aviasales
+        client fall back to nearby dates; the main pair never does, and the window is part of the cache key."""
         if not self._clients:
             return None
         q = fare_query(req, brief)
         if not isinstance(q, FareQuery):
             return None
+        if nearby:
+            q = dataclasses.replace(q, nearby_depart_days=self._s.fare_nearby_depart_days,
+                                    nearby_length_days=self._s.fare_nearby_length_days)
         started = self._clock()
         skipped: list[FareSkip] = []
         asked_clients: list[FareSourceClient] = []
@@ -249,8 +258,10 @@ class FareService:
         requests = 0
         any_cached = False
         for c, (_offers, from_cache, reason, conv, drop) in zip(asked_clients, results, strict=True):
-            if not from_cache:
-                requests += _REQUESTS_PER_SEARCH.get(c.source, 1) if reason != FareSkipReason.BREAKER_OPEN else 0
+            if not from_cache and reason != FareSkipReason.BREAKER_OPEN:
+                month = (c.source == FareSource.AVIASALES_CACHED and q.ret is not None and q.nearby_depart_days is not None
+                         and (reason == FareSkipReason.NO_RESULT or any(o.dates_differ for o in _offers)))
+                requests += 3 if month else _REQUESTS_PER_SEARCH.get(c.source, 1)
             any_cached = any_cached or from_cache
             if reason is not None:
                 skipped.append(FareSkip(source=c.source, reason=reason))
@@ -269,6 +280,7 @@ class FareService:
                      for p in picks]
         refs: dict[str, str] = {p.id: o.offer_ref for p, o in pairs if p.source == FareSource.DUFFEL_LIVE and o.offer_ref}
         urls = [p.book_link.url for p in picks if p.book_link]
+        nearby_ids = frozenset(p.id for p, o in pairs if o.dates_differ)
         search = FareSearch(
             asked=[c.source for c in asked_clients],
             answered=answered,
@@ -287,7 +299,7 @@ class FareService:
                 "cached": any_cached and not live,
             },
         )
-        return FareOutcome(picks=picks, search=search, offer_refs=refs, urls=urls)
+        return FareOutcome(picks=picks, search=search, offer_refs=refs, urls=urls, nearby_ids=nearby_ids)
 
     # -- flexible-dates scan (Task 12) -----------------------------------------------------------------------
     async def day_prices(
