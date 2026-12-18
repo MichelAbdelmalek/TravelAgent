@@ -473,3 +473,19 @@ async def test_log_counts_three_requests_for_month_fallback(settings, caplog):
         await svc(settings, [FakeClient(offers=[off(400, 1)])], cache=False).picks_for(
             make_req(), make_brief(), nearby=True)
     assert [r for r in caplog.records if r.getMessage() == "fare_picks"][0].requests == 2
+
+
+async def test_exact_fares_win_over_cheaper_nearby_from_another_source(settings):
+    exact = duo(430, DU, ref="off_0000AbCdEf")
+    near = dataclasses.replace(duo(250, AV, out_t="2027-05-15T07:00", in_t="2027-05-25T18:10"), dates_differ=True)
+    out = await svc(settings, [FakeClient(AV, offers=[near]), FakeClient(DU, offers=[exact])]).picks_for(
+        make_req(), make_brief(), nearby=True)
+    assert out.picks and all(p.source == DU for p in out.picks)
+    assert out.nearby_ids == frozenset()
+
+
+async def test_only_nearby_offers_are_kept_and_marked(settings):
+    near = dataclasses.replace(duo(250, AV, out_t="2027-05-15T07:00", in_t="2027-05-25T18:10"), dates_differ=True)
+    out = await svc(settings, [FakeClient(AV, offers=[near]), FakeClient(DU)]).picks_for(
+        make_req(), make_brief(), nearby=True)
+    assert out.picks and out.nearby_ids == frozenset(p.id for p in out.picks)

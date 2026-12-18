@@ -292,7 +292,9 @@ class FlightAgent(BaseSpecialist):
                     f"Compared fares to the main airports of the destination country ({codes}); "
                     f"{len(section.flight_choices)} options are listed. Prices are unverified."
                 )
-                if any(c.dates_differ for c in section.flight_choices):
+                if all(c.dates_differ for c in section.flight_choices):
+                    section.picks_summary += " They are for nearby dates."
+                elif any(c.dates_differ for c in section.flight_choices):
                     section.picks_summary += " Some are for nearby dates."
         if section.flight_choices and all(c.dates_differ for c in section.flight_choices):
             self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NEARBY_DATES, message=NEARBY_ONLY_TEXT))

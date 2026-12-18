@@ -232,6 +232,12 @@ class NearbyHubs(HubFares):
         return out
 
 
+def _summary(s, clause):
+    codes = ", ".join(h.iata for h in fd.country_hubs("GR")[:4])
+    return (f"Compared fares to the main airports of the destination country ({codes}); "
+            f"{len(s.flight_choices)} options are listed. Prices are unverified.{clause}")
+
+
 async def test_nearby_only_adds_one_info_warning(settings, monkeypatch):
     from app.models.common import Severity
     from app.services.flight_choices import NEARBY_ONLY_TEXT
@@ -241,11 +247,12 @@ async def test_nearby_only_adds_one_info_warning(settings, monkeypatch):
     assert s.flight_choices and all(c.dates_differ for c in s.flight_choices)
     ws = [w for w in res.warnings if w.code == "FLIGHT_NEARBY_DATES"]
     assert len(ws) == 1 and ws[0].severity == Severity.INFO and ws[0].message == NEARBY_ONLY_TEXT
-    assert "Some are for nearby dates." in s.picks_summary or "No airport" not in s.picks_summary
+    assert s.picks_summary == _summary(s, " They are for nearby dates.")
     res2 = await _run(settings, monkeypatch, _req(), NearbyHubs(exact_hub=2), flight_hubs_enabled=True)
     assert any(c.dates_differ for c in res2.section_model.flight_choices)
     assert not any(c.dates_differ for c in res2.section_model.flight_choices[:1])
     assert not any(w.code == "FLIGHT_NEARBY_DATES" for w in res2.warnings)
+    assert res2.section_model.picks_summary == _summary(res2.section_model, " Some are for nearby dates.")
 
 
 async def test_main_pair_call_has_no_nearby(settings, monkeypatch):

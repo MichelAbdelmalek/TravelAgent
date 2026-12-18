@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import logging
 from datetime import date
@@ -409,3 +410,24 @@ def test_cache_key_unchanged_without_window():
     key = Q.cache_key(AV)
     assert key == "5581d79f446cf7cc5883b6de188cd0baa5226a6aef95b389062046f4367038e3"
     assert NQ.cache_key(AV) != FareQuery("CAI", "CDG", NQ.depart, NQ.ret, adults=1, currency="USD").cache_key(AV)
+
+
+def test_cache_key_differs_by_window():
+    plain = FareQuery("CAI", "CDG", NQ.depart, NQ.ret, adults=1, currency="USD")
+    other = dataclasses.replace(NQ, nearby_depart_days=5)
+    other_len = dataclasses.replace(NQ, nearby_length_days=2)
+    keys = {q.cache_key(AV) for q in (plain, NQ, other, other_len)}
+    assert len(keys) == 4
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [500, 429])
+async def test_month_request_failure_raises_and_follows_breaker_rules(settings, status):
+    route = _route([EMPTY, EMPTY, httpx.Response(status, json={}, headers=JSON_H)])
+    gate = _gate()
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(FareUnavailable) as e:
+            await _client(settings, http, gate=gate).search(NQ)
+    assert route.call_count == 3
+    assert e.value.reason == (FareSkipReason.BREAKER_OPEN if status == 429 else FareSkipReason.ERROR)
+    assert gate.acquire(AV) == FareSkipReason.BREAKER_OPEN

@@ -273,6 +273,8 @@ class FareService:
             answered.append(c.source)
             priced.extend(conv)
 
+        if any(not o.dates_differ for o, _ in priced):  # exact fares from any source always outrank nearby-date ones
+            priced = [it for it in priced if not it[0].dates_differ]
         pairs = build_fare_picks_with_offers(priced, q.currency)
         picks = [p for p, _ in pairs]
         if self._s.duffel_links_enabled:  # Duffel picks carry no link; the web app books them through the agent
