@@ -29,7 +29,7 @@ from app.services.link_policy import Provenance
 from app.services.usage import UsageTracker
 
 if TYPE_CHECKING:  # not imported at runtime: hybrid pulls in the whole visa stack
-    from app.models.sections import BudgetSection
+    from app.models.sections import BudgetSection, FlightChoice
     from app.orchestration.hybrid import VisaBuildInputs
     from app.tools.entry_research import ResearchedEntry
 
@@ -93,6 +93,9 @@ class Job:
     paste_lock: threading.Lock = field(default_factory=threading.Lock)  # one paste at a time per job
     visa_warnings: list[Warning_] = field(default_factory=list)  # the visa warnings now shown (replaced by each paste)
     budget_original: BudgetSection | None = None  # the budget before any paste; every paste derives from it; memory only
+    replan_context: tuple[PlanRequest, TripBrief] | None = None  # kept only with FLIGHT_REPLAN_ENABLED; memory only
+    based_on_job_id: UUID | None = None  # the plan this one was started from by a flight pick
+    pinned_choice: FlightChoice | None = None  # the picked flight choice a re-plan must keep; memory only
 
     def progress_pct(self) -> int:
         if self.status in (JobStatus.SUCCEEDED, JobStatus.PARTIAL):
@@ -120,7 +123,8 @@ class Job:
 
 
 class JobStore:
-    def __init__(self, ttl_seconds: int, max_tokens_per_job: int) -> None:
+    def __init__(self, ttl_seconds: int, max_tokens_per_job: int, keep_request: bool = False) -> None:
+        self._keep_request = keep_request
         self._ttl = ttl_seconds
         self._max_tokens = max_tokens_per_job
         self._jobs: dict[UUID, Job] = {}
@@ -266,10 +270,12 @@ class JobStore:
             self._scrub(job)
             job.visa_inputs, job.visa_context, job.pasted, job.visa_warnings = None, None, {}, []  # a failed plan takes no paste
             job.budget_original = None
+            job.replan_context, job.pinned_choice = None, None
 
-    @staticmethod
-    def _scrub(job: Job) -> None:
+    def _scrub(self, job: Job) -> None:
         """Drop request data (PII-adjacent) and the workspace once the job is finished."""
+        if self._keep_request and job.request is not None and job.brief is not None:
+            job.replan_context = (job.request, job.brief)
         job.request = None
         job.sections = {}
         job.brief = None
@@ -294,6 +300,8 @@ class JobStore:
         job.pasted = {}
         job.visa_warnings = []
         job.budget_original = None
+        job.replan_context = None
+        job.pinned_choice = None
         return True
 
     def purge_expired(self) -> int:

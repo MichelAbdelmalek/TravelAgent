@@ -196,6 +196,8 @@ class Settings(BaseSettings):
     # Nearby-dates fallback for hub choices only (contract 1.20); the main pair stays exact dates.
     fare_nearby_depart_days: int = Field(default=7, ge=1, le=14)
     fare_nearby_length_days: int = Field(default=3, ge=0, le=7)
+    # A flight choice can start a new plan (contract 1.21); keeps the trip request in agent memory until the plan expires.
+    flight_replan_enabled: bool = False
 
     # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
