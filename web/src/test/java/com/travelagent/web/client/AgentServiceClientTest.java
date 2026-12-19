@@ -62,7 +62,7 @@ class AgentServiceClientTest {
                 new AppProperties.RateLimit(5, 120, 10), false, Duration.ofMinutes(5),
                 new AppProperties.Auth(false, "", ""),
                 new AppProperties.Links(List.of(), List.of(), List.of()),
-                new AppProperties.Fares(List.of("links.duffel.com")));
+                new AppProperties.Fares(List.of("links.duffel.com"), false));
         AgentClientConfig cfg = new AgentClientConfig();
         signer = cfg.hmacSigner(props, Clock.systemUTC());
         return cfg.agentServiceClient(cfg.agentRestClient(props, signer));
@@ -92,6 +92,28 @@ class AgentServiceClientTest {
         String nonce = r.getHeader("X-TA-Nonce");
         String expected = signer.signature(HmacSigner.canonical("POST", "/v1/plans", ts, nonce, r.getBody()));
         assertEquals(expected, r.getHeader("X-TA-Signature"));
+    }
+
+    @Test
+    void replan_posts_empty_body_and_maps_codes() {
+        UUID id = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        wm.stubFor(post(urlEqualTo("/v1/plans/" + id + "/picks/fp_4/replan")).willReturn(aResponse().withStatus(202)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"job_id\":\"" + next + "\",\"status\":\"QUEUED\",\"created_at\":\"2026-12-19T10:00:00Z\"}")));
+        assertEquals(next.toString(), client.replanFromPick(id, "fp_4").jobId());
+        LoggedRequest r = wm.findAll(postRequestedFor(urlEqualTo("/v1/plans/" + id + "/picks/fp_4/replan"))).get(0);
+        assertEquals("{}", new String(r.getBody(), StandardCharsets.UTF_8));
+        assertEquals(signer.signature(HmacSigner.canonical("POST", "/v1/plans/" + id + "/picks/fp_4/replan",
+                r.getHeader("X-TA-Timestamp"), r.getHeader("X-TA-Nonce"), r.getBody())), r.getHeader("X-TA-Signature"));
+
+        wm.stubFor(post(urlEqualTo("/v1/plans/" + id + "/picks/fp_5/replan")).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json").withBody("{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"x\"}}")));
+        org.junit.jupiter.api.Assertions.assertThrows(AgentServiceException.NotFound.class, () -> client.replanFromPick(id, "fp_5"));
+        wm.stubFor(post(urlEqualTo("/v1/plans/" + id + "/picks/fp_6/replan")).willReturn(aResponse().withStatus(429)
+                .withHeader("Content-Type", "application/json").withBody("{\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"x\"}}")));
+        org.junit.jupiter.api.Assertions.assertThrows(AgentServiceException.RateLimited.class, () -> client.replanFromPick(id, "fp_6"));
+        assertEquals(1, wm.findAll(postRequestedFor(urlEqualTo("/v1/plans/" + id + "/picks/fp_6/replan"))).size());
     }
 
     @Test

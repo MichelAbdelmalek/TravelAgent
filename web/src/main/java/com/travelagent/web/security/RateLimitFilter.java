@@ -26,6 +26,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final java.util.regex.Pattern FARE_BOOK_PATH = java.util.regex.Pattern.compile("^/plans/[^/]+/fares/[^/]+/book$");
 
+    private static final java.util.regex.Pattern REPLAN_PATH = java.util.regex.Pattern.compile("^/plans/[^/]+/picks/[^/]+/replan$");
+
     private final AppProperties.RateLimit limits;
     private final ClientIpResolver ips;
     private final Cache<String, Bucket> buckets = Caffeine.newBuilder()
@@ -57,22 +59,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        if ("POST".equalsIgnoreCase(request.getMethod()) && pathOf(request).equals("/plan")) {
-            ConsumptionProbe byIp = bucket("submit-ip:" + ip, limits.submitsPerHour(), Duration.ofHours(1))
-                    .tryConsumeAndReturnRemaining(1);
-            if (!byIp.isConsumed()) {
-                reject(request, response, byIp);
-                return;
-            }
-            Optional<String> owner = JobOwnershipRegistry.existingOwnerToken(request.getSession(false));
-            if (owner.isPresent()) {
-                ConsumptionProbe byOwner = bucket("submit-owner:" + owner.get(), limits.submitsPerHour(),
-                        Duration.ofHours(1)).tryConsumeAndReturnRemaining(1);
-                if (!byOwner.isConsumed()) {
-                    reject(request, response, byOwner);
-                    return;
-                }
-            }
+        boolean post = "POST".equalsIgnoreCase(request.getMethod());
+        if (post && (pathOf(request).equals("/plan") || REPLAN_PATH.matcher(pathOf(request)).matches())
+                && !consumeSubmit(request, response, ip)) {
+            return;
         }
         if ("POST".equalsIgnoreCase(request.getMethod()) && FARE_BOOK_PATH.matcher(pathOf(request)).matches()) {
             ConsumptionProbe fare = bucket("fare-ip:" + ip, limits.fareLinksPerHour(), Duration.ofHours(1))
@@ -84,6 +74,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    /** One plan submission (a new plan or a re-plan) against the per-IP and per-owner hourly buckets. */
+    private boolean consumeSubmit(HttpServletRequest request, HttpServletResponse response, String ip)
+            throws IOException {
+        ConsumptionProbe byIp = bucket("submit-ip:" + ip, limits.submitsPerHour(), Duration.ofHours(1))
+                .tryConsumeAndReturnRemaining(1);
+        if (!byIp.isConsumed()) {
+            reject(request, response, byIp);
+            return false;
+        }
+        Optional<String> owner = JobOwnershipRegistry.existingOwnerToken(request.getSession(false));
+        if (owner.isPresent()) {
+            ConsumptionProbe byOwner = bucket("submit-owner:" + owner.get(), limits.submitsPerHour(),
+                    Duration.ofHours(1)).tryConsumeAndReturnRemaining(1);
+            if (!byOwner.isConsumed()) {
+                reject(request, response, byOwner);
+                return false;
+            }
+        }
+        return true;
     }
 
     private Bucket bucket(String key, int capacity, Duration period) {

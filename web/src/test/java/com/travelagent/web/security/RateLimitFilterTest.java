@@ -43,6 +43,14 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void replanCountsAsSubmit() throws Exception {
+        RateLimitFilter f = new RateLimitFilter(new AppProperties.RateLimit(2, 1000, 10), new ClientIpResolver(false));
+        assertEquals(200, status(f, request("POST", "/plans/abc/picks/fp_4/replan", "10.0.3.1")));
+        assertEquals(200, status(f, request("POST", "/plans/abc/picks/fp_5/replan", "10.0.3.1")));
+        assertEquals(429, status(f, request("POST", "/plan", "10.0.3.1")));
+    }
+
+    @Test
     void otherRoutesAreNotSubjectToTheSubmitLimit() throws Exception {
         RateLimitFilter f = new RateLimitFilter(new AppProperties.RateLimit(1, 1000, 10), new ClientIpResolver(false));
         for (int i = 0; i < 5; i++) {
