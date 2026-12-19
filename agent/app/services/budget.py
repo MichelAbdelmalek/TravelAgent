@@ -476,7 +476,7 @@ class BudgetCalculator:
 
         # FLIGHTS: best-value pick first, else cheapest (lean: always the cheapest); conservative (upper end of a range).
         chosen: FlightOption | None = None
-        if flights and (flights.options or flights.fare_picks):
+        if flights and (flights.options or flights.fare_picks or flights.chosen_flight_id):
             opt = flight_override or (pick_cheapest_option(flights, req.budget.currency) if lean else pick_flight_option(flights, req.budget.currency))
             low_end = False
             fig: tuple[Decimal, str] | None
@@ -498,7 +498,8 @@ class BudgetCalculator:
                 if lean:
                     desc = f"Cheapest option found: {_flight_desc_tail(opt)}"
                 else:
-                    desc = f"Flights: {'Best balance fare pick, ' if opt.id and opt.id.startswith('fp_') else ''}{_flight_desc_tail(opt)}"
+                    prefix = "Your chosen flight, " if opt.id and opt.id == flights.chosen_flight_id else "Best balance fare pick, " if opt.id and opt.id.startswith("fp_") else ""
+                    desc = f"Flights: {prefix}{_flight_desc_tail(opt)}"
                 if opt.figure_basis == FigureBasis.FLOOR:
                     desc += " (lowest round-trip teaser seen × season factor; not a dated fare)" if low_end else " (distance estimate; no dated fare found)"
                 elif only_route_minimum(opt):
@@ -766,7 +767,7 @@ class BudgetCalculator:
             gap: Decimal | None = None
             cur: FlightOption | None
             cheap: FlightOption | None
-            if flights and flights.fare_picks and (cur := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, req.budget.currency)):
+            if flights and (flights.fare_picks or flights.chosen_flight_id) and (cur := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, req.budget.currency)):
                 # I1: with a Best balance pick the budget line is the pick; compare only with the Cheapest fare pick,
                 # never with a web figure that is not in the budget
                 cheap = fare_pick_option(flights, FarePickLabel.CHEAPEST, req.budget.currency)
