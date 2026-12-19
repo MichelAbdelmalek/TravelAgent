@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Protocol
 
 from app.config import Settings
@@ -28,10 +29,13 @@ class JobRunner:
         self.orchestrator = orchestrator
         self._sem = asyncio.Semaphore(settings.max_concurrent_jobs)
 
-    def submit(self, request: PlanRequest) -> Job:
+    def submit(self, request: PlanRequest, *, prepare: Callable[[Job], None] | None = None) -> Job:
+        """Queue a job. `prepare(job)` runs after the job is stored and before its task starts (contract 1.21 re-plan)."""
         if self.store.active_count() >= self.settings.max_queued_jobs:
             raise ApiError(503, "QUEUE_FULL", "The service is busy, please retry later")
         job = self.store.create(request)
+        if prepare is not None:
+            prepare(job)
         job.task = asyncio.create_task(self._run(job), name=f"job-{job.job_id}")
         return job
 
