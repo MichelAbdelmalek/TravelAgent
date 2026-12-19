@@ -84,14 +84,18 @@ def _plan_currency(flights: FlightSection, currency: str | None) -> str | None:
 CHOSEN_LEAD = "Your chosen flight: {who} around {amount} {ccy} per person ({when})."
 
 
-def chosen_pick(flights: FlightSection) -> FarePick | None:
+def chosen_pick(flights: FlightSection, currency: str | None = None) -> FarePick | None:
     """The pick the traveller chose on an earlier plan (`chosen_flight_id`), searched in the fare picks then in the
-    flight choices; None when unset or unknown."""
+    flight choices; None when unset, unknown or unusable (another currency than the plan's without a converted
+    figure), so an unusable choice changes nothing."""
     cid = flights.chosen_flight_id
     if not cid:
         return None
     for p in (*flights.fare_picks, *(c.pick for c in flights.flight_choices)):
         if p.id == cid:
+            plan_ccy = _plan_currency(flights, currency)
+            if p.price_converted is None and plan_ccy is not None and p.price_per_person.currency.upper() != plan_ccy:
+                return None
             return p
     return None
 
@@ -102,7 +106,7 @@ def fare_pick_option(
     """R4. The fare pick with `label` as a transient per-person option (id = the pick's own fp_N); never added to `options`.
     QUOTED for a live Duffel offer, else OBSERVED (unverified). A pick in another currency than the plan currency
     without a converted figure is not used."""
-    pick = chosen_pick(flights) or next((p for p in flights.fare_picks if label in p.labels), None)
+    pick = chosen_pick(flights, currency) or next((p for p in flights.fare_picks if label in p.labels), None)
     if pick is None:
         return None
     money = pick.price_converted or pick.price_per_person
@@ -129,7 +133,7 @@ def best_balance_pick_text(flights: FlightSection, currency: str | None = None) 
     fig = flight_figure(opt) if opt is not None else None
     if opt is None or fig is None:
         return None
-    chosen = chosen_pick(flights)
+    chosen = chosen_pick(flights, currency)
     pick = chosen or next((p for p in flights.fare_picks if p.id == opt.id), None)
     when = "live offer" if pick is not None and pick.source == FareSource.DUFFEL_LIVE else "cached price, may have changed"
     who = ", ".join(opt.carriers) or "carrier not stated"

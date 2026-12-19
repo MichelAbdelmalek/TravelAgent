@@ -208,8 +208,7 @@ async def test_chosen_choice_is_the_budget_line():
     assert ln is not None and ln.amount.amount == Decimal(400) * b.travelers_count
     assert ln.description.startswith("Flights: Your chosen flight, ")
     b0, l0, _ = await flight_line(_chosen_choices(None))
-    assert l0 is None or "400" not in str(l0.amount.amount)
-    assert l0 is None or l0.description.startswith("Distance-based")
+    assert l0 is None  # no options, no picks, no distance known: no flight line at all
 
 
 @pytest.mark.asyncio
@@ -256,7 +255,31 @@ async def test_chosen_in_other_currency_without_conversion_is_ignored():
     fs = _chosen_choices("fp_4", ccy="EUR")
     assert pick_flight_option(fs, "USD") is None
     _, ln, _ = await flight_line(fs)
-    assert ln is None or not ln.description.startswith("Flights: Your chosen")
+    assert ln is None  # the unusable choice adds no flight line
+
+
+@pytest.mark.asyncio
+async def test_unusable_chosen_keeps_label_picks():
+    from app.models.sections import FarePickLabel, FlightChoice
+    from app.services.flight_figure import best_balance_pick_text, pick_cheapest_option
+
+    from .test_budget_fare_picks import pick, web_option
+
+    base = FlightSection(
+        options=[web_option(520)],
+        fare_picks=[pick(FarePickLabel.BEST_BALANCE, 480, i=1), pick(FarePickLabel.CHEAPEST, 350, i=2)],
+    )
+    eur = FlightChoice(airport_iata="BER", pick=pick(FarePickLabel.CHEAPEST, 100, i=4, ccy="EUR"))
+    pinned = base.model_copy(update={"flight_choices": [eur], "chosen_flight_id": "fp_4"})
+    plain = base.model_copy(update={"flight_choices": [eur]})
+    b0, _, req = await flight_line(plain, amount=Decimal(100))
+    b1, _, _ = await flight_line(pinned, amount=Decimal(100))
+    assert b1.model_dump() == b0.model_dump()
+    assert pick_flight_option(pinned, "USD").id == "fp_1" and pick_cheapest_option(pinned, "USD").id == "fp_2"
+    assert best_balance_pick_text(pinned, "USD") == best_balance_pick_text(plain, "USD")
+    assert best_balance_pick_text(pinned, "USD").startswith("Best balance fare pick")
+    brief = deterministic_brief(req, load_official_domains())
+    assert _flight_texts(req, brief, pinned) == _flight_texts(req, brief, plain)
 
 
 @pytest.mark.asyncio
