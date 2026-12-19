@@ -41,14 +41,14 @@ def _req(cities=(), origin_city=None, origin_iata="CAI"):
     return req.model_copy(update=upd)
 
 
-async def _run(settings, monkeypatch, req, fares=None, **flags):
+async def _run(settings, monkeypatch, req, fares=None, pin=None, **flags):
     settings = settings.model_copy(update=flags)
     official = load_official_domains()
     brief = deterministic_brief(req, official)
     patch_research(monkeypatch, FlightResearchResult(missing=["no_data"]))
     async with httpx.AsyncClient() as http:
         web = WebToolkit(settings, http, UsageTracker(10**9), official)
-        ctx = AgentContext(settings=settings, runtime=DummyRuntime(), web=web, official=official, fares=fares)
+        ctx = AgentContext(settings=settings, runtime=DummyRuntime(), web=web, official=official, fares=fares, pinned_choice=pin)
         return await FlightAgent(ctx).build_deterministic(req, brief)
 
 
@@ -260,3 +260,52 @@ async def test_main_pair_call_has_no_nearby(settings, monkeypatch):
     await _run(settings, monkeypatch, _req(), fares, flight_hubs_enabled=True)
     assert not fares.kws[0].get("nearby")
     assert all(k.get("nearby") is True for k in fares.kws[1:]) and len(fares.kws) > 1
+
+
+def _pin(book_url=None):
+    from app.models.common import Link, LinkKind
+    from app.models.sections import FlightChoice
+
+    pick = make_pick(5, 250, out_t="2027-05-01T08:00:00", in_t="2027-05-08T18:00:00")
+    if book_url:
+        pick = pick.model_copy(update={"book_link": Link(url=book_url, label="Book", kind=LinkKind.BOOKING)})
+    return FlightChoice(airport_iata="ATH", pick=pick, rank_reasons=["CHEAPEST"], dates_differ=True)
+
+
+async def test_pinned_skips_every_fare_call(settings, monkeypatch):
+    from app.services.flight_pin import CHOSEN_NEW_DATES_TEXT, FLIGHT_CHOSEN, pinned
+
+    fares = HubFares()
+    res = await _run(settings, monkeypatch, _req(), fares, pin=pinned(_pin()), flight_hubs_enabled=True)
+    s = res.section_model
+    assert fares.arrivals == []
+    assert s.fare_picks == []
+    assert [c.pick.id for c in s.flight_choices] == ["fp_5"]
+    assert s.chosen_flight_id == "fp_5" and s.flight_notice is None
+    assert s.flight_choices[0].dates_differ is False and s.flight_choices[0].rank_reasons == []
+    assert s.picks_summary.startswith("Your chosen flight:")
+    chosen = [w for w in res.warnings if w.code == FLIGHT_CHOSEN]
+    assert len(chosen) == 1 and chosen[0].message == CHOSEN_NEW_DATES_TEXT
+    assert not [w for w in res.warnings if w.code == "FLIGHT_NO_AIRPORT"]
+
+
+async def test_pinned_book_link_keeps_host_check(settings, monkeypatch):
+    good = "https://www.aviasales.com/search/CAIATH1?marker=1"
+    res = await _run(settings, monkeypatch, _req(), HubFares(), pin=_pin(good))
+    assert res.section_model.flight_choices[0].pick.book_link.url == good
+    res = await _run(settings, monkeypatch, _req(), HubFares(), pin=_pin("https://evil.example/x"))
+    assert res.section_model.flight_choices[0].pick.book_link is None
+
+
+def test_ctx_carries_pin(settings):
+    from app.jobs.store import JobStore
+    from app.orchestration.orchestrator import Orchestrator, Services
+    from app.services.fx import FxService
+    from app.services.link_checker import LinkChecker
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
+    svc = Services(settings=settings, store=JobStore(3600, 10_000), llm=None, http=http, official=load_official_domains(),  # type: ignore[arg-type]
+                   cache=None, fx=FxService(http, "http://fx.test"), link_checker=LinkChecker(http, settings))  # type: ignore[arg-type]
+    job = svc.store.create(_req())
+    job.pinned_choice = _pin()
+    assert Orchestrator(svc)._ctx(job).pinned_choice is job.pinned_choice  # noqa: SLF001

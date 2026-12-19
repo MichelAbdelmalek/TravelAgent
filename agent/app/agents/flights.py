@@ -39,6 +39,7 @@ from app.services.budget import flight_figure
 from app.services.cache import ResultCache
 from app.services.flight_choices import NEARBY_ONLY_TEXT, NO_ORIGIN_TEXT, build_flight_choices
 from app.services.flight_figure import best_balance_pick_text
+from app.services.flight_pin import CHOSEN_NEW_DATES_TEXT, FLIGHT_CHOSEN, apply_pin
 from app.services.flight_scoring import WARN_COMFORT_NOT_DETERMINED, ScoringConfig, score_flights
 from app.services.link_policy import make_link, process_links
 from app.tools.flight_research import FlightResearchResult, ResearchRequest, research_flights
@@ -242,6 +243,13 @@ class FlightAgent(BaseSpecialist):
 
     async def _add_fare_picks(self, section: FlightSection, trace: RunTrace, req: PlanRequest, brief: TripBrief) -> dict[str, str]:
         """Main-pair fare picks (`fp_1` to `fp_3`), then the optional multi-airport choices (`fp_4` and up)."""
+        pin = self.ctx.pinned_choice
+        if pin is not None:  # contract 1.21: a re-plan keeps the chosen flight; no fare request is made
+            safe = self._safe_book_links([pin.pick], trace)
+            apply_pin(section, pin.model_copy(update={"pick": safe[0]}), req.budget.currency)
+            self._pref_warnings = [w for w in self._pref_warnings if w.code != WARN_FLIGHT_NO_AIRPORT]
+            self._pref_warnings.append(Warning_(severity=Severity.INFO, code=FLIGHT_CHOSEN, message=CHOSEN_NEW_DATES_TEXT))
+            return {}
         refs = await self._add_main_fare_picks(section, trace, req, brief)
         refs.update(await self._add_hub_choices(section, trace, req, brief))
         return refs
