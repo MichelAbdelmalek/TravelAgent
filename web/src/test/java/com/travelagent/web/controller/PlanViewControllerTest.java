@@ -2,6 +2,7 @@ package com.travelagent.web.controller;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.travelagent.web.AbstractWebTest;
 import com.travelagent.web.client.AgentServiceException;
+import com.travelagent.web.contract.PlanResult;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -173,5 +175,33 @@ class PlanViewControllerTest extends AbstractWebTest {
         mvc.perform(post("/plans/" + id + "/delete").session(strangerSession()).with(csrf()).with(remoteAddr("10.50.0.8")))
                 .andExpect(status().isNotFound());
         assertTrue(registry.findFor(owner, id).isPresent());
+    }
+
+    private String renderBasedOn(String basedOn, String ip) throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpSession owner = ownerSession(id, Map.of("t1", "Jane Traveler"));
+        com.fasterxml.jackson.databind.JsonNode root = com.travelagent.web.client.AgentJson.lenient()
+                .valueToTree(fixture("plan-result.json"));
+        if (basedOn != null) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) root).put("based_on_job_id", basedOn);
+        }
+        when(client.result(id)).thenReturn(Optional.of(
+                com.travelagent.web.client.AgentJson.lenient().treeToValue(root, PlanResult.class)));
+        return mvc.perform(get("/plans/" + id).session(owner).with(remoteAddr(ip)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void based_on_line_links_to_parent() throws Exception {
+        UUID parent = UUID.randomUUID();
+        String html = renderBasedOn(parent.toString(), "10.50.0.20");
+        assertTrue(html.contains("plan-based-on") && html.contains("Based on an earlier plan"));
+        assertTrue(html.contains("href=\"/plans/" + parent + "\""), html);
+    }
+
+    @Test
+    void based_on_line_absent_when_malformed_or_missing() throws Exception {
+        assertFalse(renderBasedOn("javascript:x", "10.50.0.21").contains("plan-based-on"));
+        assertFalse(renderBasedOn(null, "10.50.0.22").contains("plan-based-on"));
     }
 }

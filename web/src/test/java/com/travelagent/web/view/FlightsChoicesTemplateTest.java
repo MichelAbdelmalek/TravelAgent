@@ -199,4 +199,11 @@ class FlightsChoicesTemplateTest extends AbstractWebTest {
         assertFalse(tab.contains("evil.example"));
         assertEquals(2, count(tab, "flight-choice-dates-differ"));
     }
+
+    @Test
+    void replan_disabled_shows_no_button() throws Exception {
+        String tab = flightsTab(render(fixture(FIXTURE), "10.61.0.40"));
+        assertFalse(tab.contains("flight-replan-form"));
+        assertFalse(tab.contains("/replan"));
+    }
 }
