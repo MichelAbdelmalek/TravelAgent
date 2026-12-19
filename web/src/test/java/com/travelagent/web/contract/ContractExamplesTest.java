@@ -298,6 +298,17 @@ class ContractExamplesTest {
     }
 
     @Test
+    void plan_result_1_21_parses_replan_fields() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_21.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.21", p.contractVersion());
+        assertEquals("fp_4", p.flights().chosenFlightId());
+        assertNotNull(p.basedOnJobId());
+        check(res, PlanResult.class);
+    }
+
+    @Test
     void plan_result_1_20_parses_dates_differ() throws IOException {
         Path res = Path.of("..", "contracts", "examples", "plan_result_1_20.json");
         assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
@@ -306,6 +317,8 @@ class ContractExamplesTest {
         List<PlanResult.FlightChoice> choices = p.flights().flightChoices();
         assertEquals(Boolean.FALSE, choices.get(0).datesDiffer());
         assertEquals(Boolean.TRUE, choices.get(1).datesDiffer());
+        assertNull(p.flights().chosenFlightId());
+        assertNull(p.basedOnJobId());
         check(res, PlanResult.class);
     }
 

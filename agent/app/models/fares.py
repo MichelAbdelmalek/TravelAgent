@@ -14,3 +14,9 @@ class FareBookLinkRequest(BaseModel):
 class FareBookLink(BaseModel):
     url: str
     expires_at: dt.datetime | None = None
+
+
+class FlightReplanRequest(BaseModel):
+    """Contract 1.21: the re-plan route. Empty on purpose: the route carries no traveller data."""
+
+    model_config = ConfigDict(extra="forbid")

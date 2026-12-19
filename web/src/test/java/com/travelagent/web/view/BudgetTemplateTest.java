@@ -97,7 +97,7 @@ class BudgetTemplateTest extends AbstractWebTest {
                         b.travelersCount(), lines, b.totalEstimated(), b.totalInScope(), b.budgetTotal(),
                         b.difference(), b.status(), b.fxRatesUsed(), b.savingsTips(), b.notEstimated(),
                         null, null, null, null, null, null, null, null),
-                p.essentials(), p.checklist(), p.sources());
+                p.essentials(), p.checklist(), p.sources(), p.basedOnJobId());
         assertEquals(2, count(render(p2, "10.71.0.4"), "rough-badge"));
     }
 

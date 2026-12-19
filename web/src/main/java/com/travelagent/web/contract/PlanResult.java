@@ -27,7 +27,9 @@ public record PlanResult(
         BudgetSection budget,
         EssentialsSection essentials,
         ChecklistSection checklist,
-        List<Source> sources) {
+        List<Source> sources,
+        // ---- 1.21 ----
+        String basedOnJobId) {
 
     // ---------- common ----------
 
@@ -361,7 +363,9 @@ public record PlanResult(
             FareSearch fareSearch,
             // ---- 1.19 ----
             List<FlightChoice> flightChoices,
-            FlightNotice flightNotice) {
+            FlightNotice flightNotice,
+            // ---- 1.21 ----
+            String chosenFlightId) {
     }
 
     /** 1.19: one fare pick tied to the airport it departs from. */
