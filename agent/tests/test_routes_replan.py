@@ -118,3 +118,22 @@ def test_route_logs_no_pii(rapi, caplog):
         assert not re.search(r"\b[A-Z]{3}\b", r.getMessage() + str(r.status))
         assert "410" not in str(r.__dict__.get("price", "")) and "traveler" not in text.lower()
         assert str(r.job_id) == str(job.job_id)
+
+
+def test_budget_failure_is_503_and_leaves_no_job(rapi, monkeypatch):
+    from app.services import flight_replan as fr
+
+    class Boom:
+        def __init__(self, *a, **k) -> None:
+            pass
+
+        async def compute_with_warnings(self, *a, **k):
+            raise RuntimeError("budget exploded")
+
+    store = rapi.app.state.store
+    job = _mk(rapi)
+    monkeypatch.setattr(fr, "BudgetCalculator", Boom)
+    before = set(store._jobs)  # noqa: SLF001
+    r = rapi.request("POST", _path(job), {})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "REPLAN_UNAVAILABLE"
+    assert set(store._jobs) == before  # noqa: SLF001

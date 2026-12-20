@@ -161,8 +161,13 @@ async def reprice(old: Job, choice: FlightChoice, *, store: JobStore, fx: FxServ
         assert flights is not None
         flights.chosen_flight_id = choice.pick.id
         lead = best_balance_pick_text(flights, req.budget.currency)
-        if lead is not None:
-            flights.picks_summary = f"{lead} {_strip_lead(flights.picks_summary)}".strip()[:600]
+        if "FLIGHTS_SUMMARY_RULE_BASED" in {w.code for w in old.result.overview.warnings}:
+            tail = _strip_lead(flights.picks_summary)  # already rule-based text: keep it
+        else:  # AI-written text must not carry the rule-based label: rebuild the tail by fixed rules
+            from app.agents.flights import _deterministic_summary  # local: agents import services
+
+            tail = _deterministic_summary(flights, with_prices=False) or ""
+        flights.picks_summary = f"{lead or ''} {tail}".strip()[:600] or None
 
         warnings: list[Warning_] = []
         if result.budget is not None:

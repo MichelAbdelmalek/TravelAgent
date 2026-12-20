@@ -13,7 +13,7 @@ from app.jobs.store import JobStore
 from app.models.common import BudgetItem, DatesMode, JobStatus
 from app.models.request import PlanRequest
 from app.models.result import PlanResult
-from app.models.sections import FlightChoice
+from app.models.sections import BudgetStatus, FlightChoice
 from app.orchestration.fallbacks import deterministic_brief, deterministic_overview
 from app.services import flight_replan as fr
 from app.services.link_policy import load_official_domains
@@ -309,3 +309,78 @@ async def test_new_dates_job_runs_without_question_or_fare_calls(settings, monke
     finally:
         await http2.aclose()
     assert ctrl.status == JobStatus.AWAITING_INPUT
+
+
+# ------------------------------------------------------------------ review fixes: honest labels, warning replacement
+AI_TEXT = "AI wrote this sentence about the flights."
+
+
+async def test_reprice_ai_summary_is_replaced_by_rule_based_text():
+    store = JobStore(3600, 10_000, keep_request=True)
+    old = _finished(store)
+    old.result.flights.picks_summary = AI_TEXT
+    assert "FLIGHTS_SUMMARY_RULE_BASED" not in [w.code for w in old.result.overview.warnings]
+    new = await _reprice(store, old)
+    summary = new.result.flights.picks_summary
+    assert AI_TEXT not in summary and summary.startswith("Your chosen flight:")
+    assert [w.code for w in new.result.overview.warnings].count("FLIGHTS_SUMMARY_RULE_BASED") == 1
+
+
+async def test_reprice_keeps_rule_based_tail_when_old_summary_was_rule_based():
+    from app.models.common import Severity, Warning_
+
+    store = JobStore(3600, 10_000, keep_request=True)
+    old = _finished(store)
+    old.result.flights.picks_summary = "Cheapest seen: Air X."
+    old.result.overview.warnings.append(
+        Warning_(severity=Severity.INFO, code="FLIGHTS_SUMMARY_RULE_BASED", message=fr.FLIGHTS_RULE_TEXT)
+    )
+    new = await _reprice(store, old)
+    assert new.result.flights.picks_summary.endswith("Cheapest seen: Air X.")
+
+
+def _fake_calc(old_budget, status):
+    class FakeCalc:
+        def __init__(self, *a, **k) -> None:
+            pass
+
+        async def compute_with_warnings(self, req, brief, **kw):
+            return old_budget.model_copy(update={"status": status}), []
+
+    return FakeCalc
+
+
+def _seed_funds(old):
+    from app.models.common import Severity, Warning_
+    from app.models.sections import VisaTip
+
+    old.result.overview.warnings.extend([
+        Warning_(severity=Severity.MEDIUM, code="BUDGET_OVER", message="old over"),
+        Warning_(severity=Severity.MEDIUM, code="FUNDS_PLAN_MISMATCH", message="old funds"),
+    ])
+    if old.result.visa is not None:
+        stale = VisaTip(id="g.funds_plan_mismatch", title="stale", text="stale funds tip")
+        old.result.visa = old.result.visa.model_copy(update={"tips": [stale, *old.result.visa.tips]})
+
+
+async def test_reprice_drops_stale_over_and_funds_warnings_when_budget_fits(monkeypatch):
+    store = JobStore(3600, 10_000, keep_request=True)
+    old = _finished(store)
+    _seed_funds(old)
+    monkeypatch.setattr(fr, "BudgetCalculator", _fake_calc(old.result.budget, BudgetStatus.WITHIN))
+    new = await _reprice(store, old)
+    codes = [w.code for w in new.result.overview.warnings]
+    assert "BUDGET_OVER" not in codes and "FUNDS_PLAN_MISMATCH" not in codes
+    assert not any(t.id == "g.funds_plan_mismatch" for t in new.result.visa.tips)
+
+
+async def test_reprice_has_over_and_funds_warnings_exactly_once_when_budget_over(monkeypatch):
+    store = JobStore(3600, 10_000, keep_request=True)
+    old = _finished(store)
+    _seed_funds(old)
+    monkeypatch.setattr(fr, "BudgetCalculator", _fake_calc(old.result.budget, BudgetStatus.OVER))
+    new = await _reprice(store, old)
+    codes = [w.code for w in new.result.overview.warnings]
+    assert codes.count("BUDGET_OVER") == 1 and codes.count("FUNDS_PLAN_MISMATCH") == 1
+    assert [t.id for t in new.result.visa.tips].count("g.funds_plan_mismatch") == 1
+    assert not any(t.text == "stale funds tip" for t in new.result.visa.tips)

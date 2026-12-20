@@ -228,7 +228,10 @@ async def test_chosen_wins_everywhere():
     assert best_balance_pick_text(fs).startswith("Your chosen flight:")
     b, ln, req = await flight_line(fs, amount=Decimal(100))
     assert ln.amount.amount == Decimal(300) * b.travelers_count
-    assert not any("flight" in s.lower() and "cheaper" in s.lower() for s in b.savings_tips or [])
+    from app.models.sections import BudgetStatus
+
+    assert b.status == BudgetStatus.OVER
+    assert not any("cheapest flight option" in s for s in b.savings_tips or [])
     brief = deterministic_brief(req, load_official_domains())
     t, h = _flight_texts(req, brief, fs)
     assert "Your chosen flight" in t and "Your chosen flight" in h

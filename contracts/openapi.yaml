@@ -129,7 +129,7 @@ paths:
         "409": { description: "NOT_READY: the earlier plan is not finished", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "422": { description: "VALIDATION_ERROR: the body or the pick id is invalid", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "429": { description: "RATE_LIMITED", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
-        "503": { description: "QUEUE_FULL", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "503": { description: "QUEUE_FULL, or REPLAN_UNAVAILABLE: the same-dates re-price timed out or failed and nothing was stored", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
   /v1/plans/{job_id}/result:
     parameters:
       - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -187,7 +187,7 @@ components:
     AgentName: { type: string, enum: [PLANNER, VISA, FLIGHTS, HOTELS, ITINERARY, DINING, ESSENTIALS, BUDGET, SYNTHESIZER] }
     AgentStatus: { type: string, enum: [PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, FALLBACK] }
     AgentErrorCode: { type: string, enum: [TIMEOUT, ITERATION_LIMIT, COST_LIMIT, VALIDATION_FAILED, UPSTREAM_ERROR, CANCELLED, INTERNAL], description: "COST_LIMIT means the per-job token budget was exhausted." }
-    ErrorCode: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, NOT_READY, PAYLOAD_TOO_LARGE, RATE_LIMITED, QUEUE_FULL, NOT_AWAITING_INPUT, OFFER_EXPIRED, FARE_LINK_RATE_LIMITED, FARE_LINK_UNAVAILABLE, INTERNAL_ERROR], description: "1.18 adds OFFER_EXPIRED (409), FARE_LINK_RATE_LIMITED (429) and FARE_LINK_UNAVAILABLE (503) for the fare book-link route." }
+    ErrorCode: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, NOT_READY, PAYLOAD_TOO_LARGE, RATE_LIMITED, QUEUE_FULL, NOT_AWAITING_INPUT, OFFER_EXPIRED, FARE_LINK_RATE_LIMITED, FARE_LINK_UNAVAILABLE, REPLAN_UNAVAILABLE, INTERNAL_ERROR], description: "1.21 adds REPLAN_UNAVAILABLE (503) for the re-plan route. 1.18 adds OFFER_EXPIRED (409), FARE_LINK_RATE_LIMITED (429) and FARE_LINK_UNAVAILABLE (503) for the fare book-link route." }
     LinkKind: { type: string, enum: [OFFICIAL, APPLICATION_FORM, APPOINTMENT, BOOKING, SEARCH, MAP, DIRECTIONS, INFO, RESTAURANT, TICKETS] }
     Trust: { type: string, enum: [GOVERNMENT, AUTHORIZED_PROVIDER, COMMERCIAL, UNKNOWN], description: "Set by the server classifier, never by the LLM." }
     SectionStatus: { type: string, enum: [OK, PARTIAL, FALLBACK, FAILED, SKIPPED] }
@@ -1022,7 +1022,7 @@ components:
         fare_search: { allOf: [{ $ref: "#/components/schemas/FareSearch" }], nullable: true, description: "1.17, server-only." }
         flight_choices: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/FlightChoice" }, description: "1.19, server-only. Fare picks tied to the airport they depart from." }
         flight_notice: { allOf: [{ $ref: "#/components/schemas/FlightNotice" }], nullable: true, description: "1.19, server-only." }
-        chosen_flight_id: { type: string, pattern: "^fp_[1-9][0-9]?$", description: "1.21, server-only. The flight choice this plan was made from; it is the one flight figure." }
+        chosen_flight_id: { type: string, nullable: true, pattern: "^fp_[1-9][0-9]?$", description: "1.21, server-only. The flight choice this plan was made from; it is the one flight figure." }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         tips: { type: array, items: { type: string } }
         # ---- 1.1 additive, server-computed
@@ -1488,4 +1488,4 @@ components:
         essentials: { allOf: [{ $ref: "#/components/schemas/EssentialsSection" }], nullable: true }
         checklist: { allOf: [{ $ref: "#/components/schemas/ChecklistSection" }], nullable: true }
         sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
-        based_on_job_id: { type: string, format: uuid, description: "1.21, server-set. The plan this one was made from." }
+        based_on_job_id: { type: string, format: uuid, nullable: true, description: "1.21, server-set. The plan this one was made from." }
