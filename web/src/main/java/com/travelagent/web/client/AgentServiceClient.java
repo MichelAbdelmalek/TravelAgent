@@ -118,6 +118,22 @@ public class AgentServiceClient {
         return parse(raw, FareBookLink.class);
     }
 
+    /**
+     * POST /v1/plans/{id}/picks/{pickId}/replan (contract 1.21). Empty JSON body, signed, never retried. 404 maps to
+     * NotFound, 429 to RateLimited; the new job is parsed from the 202 answer.
+     */
+    public PlanAccepted replanFromPick(UUID jobId, String pickId) {
+        Raw raw = call(HttpMethod.POST, "/v1/plans/" + jobId + "/picks/" + pickId + "/replan",
+                "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8), false);
+        if (raw.status() == 429) {
+            throw new AgentServiceException.RateLimited();
+        }
+        if (raw.status() != 202) {
+            throw mapError(raw);
+        }
+        return parse(raw, PlanAccepted.class);
+    }
+
     /** GET /v1/plans/{id} */
     public PlanStatus status(UUID jobId) {
         Raw raw = call(HttpMethod.GET, "/v1/plans/" + jobId, null, true);

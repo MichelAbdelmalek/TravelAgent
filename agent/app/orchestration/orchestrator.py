@@ -150,6 +150,7 @@ class Orchestrator:
             places=self.svc.places,
             places_cache={},
             fares=self.svc.fares,
+            pinned_choice=job.pinned_choice,
             router=self.svc.router or ModelRouter(self.settings),
         )
 

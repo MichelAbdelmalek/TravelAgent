@@ -138,6 +138,10 @@
               </td>
               <td th:text="${r.bags() != null ? r.bags() : #messages.msg('fares.not_stated')}">Bags</td>
               <td>
+                <span class="badge text-bg-success me-1 flight-choice-chosen" th:if="${c.chosen()}" th:text="#{fares.choices.chosen}">Your choice</span>
+                <form method="post" class="flight-replan-form mb-1" th:if="${replanEnabled == true and !c.chosen() and !(printView == true or pdf == true)}" th:action="@{/plans/{id}/picks/{p}/replan(id=${jobId},p=${r.id()})}">
+                  <button type="submit" class="btn btn-sm btn-primary" th:text="${c.datesDiffer()} ? #{fares.choices.replan} : #{fares.choices.use}">Use this flight</button>
+                </form>
                 <form method="post" class="fare-book-form" th:if="${r.bookViaAgent() and !(printView == true or pdf == true)}" th:action="@{/plans/{id}/fares/{p}/book(id=${jobId},p=${r.id()})}">
                   <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i><span th:text="#{fares.book}">Book</span></button>
                 </form>

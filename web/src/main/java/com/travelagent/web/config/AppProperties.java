@@ -45,7 +45,8 @@ public record AppProperties(
     }
 
     /** Hosts a fare book redirect may point to (exact match, case-insensitive). */
-    public record Fares(@DefaultValue("links.duffel.com") List<String> bookHosts) {
+    public record Fares(@DefaultValue("links.duffel.com") List<String> bookHosts,
+                        @DefaultValue("false") boolean replanEnabled) {
         public Fares {
             bookHosts = bookHosts == null ? List.of() : List.copyOf(bookHosts);
         }

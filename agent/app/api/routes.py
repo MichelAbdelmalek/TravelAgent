@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -14,11 +16,12 @@ from pydantic import BaseModel, ValidationError
 
 from app.errors import ApiError, details_from_validation_error
 from app.models.common import JobStatus
-from app.models.fares import FareBookLinkRequest
+from app.models.fares import FareBookLinkRequest, FlightReplanRequest
 from app.models.paste import PasteEntryRequest, PasteVisaRequest, PasteVisaResult
 from app.models.request import PlanAnswer, PlanRequest
 from app.models.status import Capabilities
 from app.security import verify_hmac
+from app.services import flight_replan as fr
 from app.services.fare_links import FareLinkError, LinkLimiter, create_book_link
 from app.services.passport_index import entry_table_status
 from app.services.paste_extract import PastedFacts, compare_with_reviewed, extract_pasted
@@ -141,6 +144,51 @@ async def fare_book_link(request: Request, job_id: str, pick_id: str) -> JSONRes
     except FareLinkError as exc:
         raise ApiError(_LINK_STATUS[exc.code], exc.code, "Fare link not available") from None
     return _json(link)
+
+
+@v1.post("/plans/{job_id}/picks/{pick_id}/replan", status_code=202)
+async def replan_pick(request: Request, job_id: str, pick_id: str) -> JSONResponse:
+    """Contract 1.21. Use one flight choice of a finished plan: same dates re-prices a stored copy, different dates
+    starts a new job on those exact dates. The body is exactly {}; the log line carries a status and the old job id."""
+    state = request.app.state
+    settings = state.settings
+    if not settings.flight_replan_enabled or not _PICK_ID.fullmatch(pick_id):
+        raise ApiError(404, "NOT_FOUND", "Not found")
+    job = _job_or_404(request, job_id)
+    raw = await request.body()
+    try:
+        if len(raw) > 1_000:
+            raise ValueError("too large")
+        FlightReplanRequest.model_validate(json.loads(raw or b"{}"))
+    except (ValueError, ValidationError):
+        raise ApiError(422, "VALIDATION_ERROR", "Request validation failed") from None
+    if job.result is None or job.status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.AWAITING_INPUT):
+        raise ApiError(409, "NOT_READY", "Result is not ready yet")
+    try:
+        choice, dates = fr.resolve(job, pick_id, date.today())
+    except fr.ReplanError:
+        fr.log_replan("NOT_FOUND", job.job_id)
+        raise ApiError(404, "NOT_FOUND", "Not found") from None
+    if getattr(state, "replan_limiter", None) is None:
+        state.replan_limiter = LinkLimiter(fr.REPLAN_PER_JOB_PER_HOUR, fr.REPLAN_PER_HOUR)
+    if not state.replan_limiter.allow(job.job_id):
+        fr.log_replan("RATE_LIMITED", job.job_id)
+        raise ApiError(429, "RATE_LIMITED", "Too many requests")
+    try:
+        if dates is None:
+            new = await asyncio.wait_for(
+                fr.reprice(job, choice, store=state.store, fx=state.services.fx, settings=settings), timeout=20
+            )
+        else:
+            new = fr.start_new_dates(job, choice, dates, runner=state.runner)
+    except fr.ReplanError:
+        fr.log_replan("NOT_FOUND", job.job_id)
+        raise ApiError(404, "NOT_FOUND", "Not found") from None
+    except ApiError:
+        raise
+    except Exception:  # noqa: BLE001 - timeout or a budget failure: nothing is stored, nothing from the plan is logged
+        raise ApiError(503, "REPLAN_UNAVAILABLE", "Re-plan is not available right now") from None
+    return _json(new.to_accepted(), 202)
 
 
 @v1.get("/plans/{job_id}")

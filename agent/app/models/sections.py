@@ -1002,6 +1002,8 @@ class FlightSection(_Lenient):
         default_factory=list, json_schema_extra=SERVER_ONLY
     )
     flight_notice: FlightNotice | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.21 additive, server-only
+    chosen_flight_id: str | None = Field(default=None, pattern=r"^fp_[1-9][0-9]?$", json_schema_extra=SERVER_ONLY)
 
 
 # ----------------------------------------------------------------------------- HOTELS

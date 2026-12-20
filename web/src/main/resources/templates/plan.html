@@ -24,6 +24,10 @@
           to
           <span th:text="${fmt.date(plan.overview().resolvedDates().endDate())}">11 May 2027</span>
         </p>
+        <p class="mb-1 plan-based-on no-print" th:if="${basedOnJobId != null}">
+          <i class="bi bi-arrow-return-right me-1" aria-hidden="true"></i><span th:text="#{plan.based_on}">Based on an earlier plan</span>
+          <a th:href="@{/plans/{id}(id=${basedOnJobId})}" th:text="#{plan.based_on.open}">Open it</a>
+        </p>
         <p class="mb-0 plan-header-travelers" th:if="${!#strings.isEmpty(travelerNames)}">
           <i class="bi bi-people me-1" aria-hidden="true"></i><span th:text="${travelerNames}">Travelers</span>
         </p>

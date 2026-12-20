@@ -403,6 +403,7 @@ def assemble(
         essentials=sections.get(Section.ESSENTIALS) if isinstance(sections.get(Section.ESSENTIALS), EssentialsSection) else None,  # type: ignore[arg-type]
         checklist=checklist if Section.CHECKLIST in req.options.sections else None,
         sources=sources,
+        based_on_job_id=job.based_on_job_id,
     )
 
 

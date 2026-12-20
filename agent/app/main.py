@@ -118,7 +118,7 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
         llm = LLMClient(settings)
         router = ModelRouter(settings, lister=llm.list_models)
         await router.refresh_if_due()  # lists local models only when a task has a fallback ladder; never pulls
-        store = JobStore(settings.job_ttl_seconds, settings.max_tokens_per_job)
+        store = JobStore(settings.job_ttl_seconds, settings.max_tokens_per_job, keep_request=settings.flight_replan_enabled)
         official = load_official_domains()
         fx = FxService(http, settings.fx_api_base_url)
         cache = ResultCache(

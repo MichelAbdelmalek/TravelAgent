@@ -86,6 +86,7 @@ class PlanResult(BaseModel):
     essentials: EssentialsSection | None = None
     checklist: ChecklistSection | None = None
     sources: list[Source] = Field(default_factory=list)
+    based_on_job_id: UUID | None = None  # 1.21, server-set: the plan this one was made from
 
 
 # ----------------------------------------------------------------------------- synthesizer output

@@ -1,5 +1,6 @@
 package com.travelagent.web.view;
 
+import com.travelagent.web.config.AppProperties;
 import com.travelagent.web.contract.PlanResult;
 import com.travelagent.web.security.HtmlSanitizerService;
 import java.util.LinkedHashMap;
@@ -17,8 +18,10 @@ public class PlanViewSupport {
     private final Fmt fmt;
     private final LinkHelper links;
     private final HtmlSanitizerService md;
+    private final boolean replanEnabled;
 
-    public PlanViewSupport(Fmt fmt, LinkHelper links, HtmlSanitizerService md) {
+    public PlanViewSupport(Fmt fmt, LinkHelper links, HtmlSanitizerService md, AppProperties props) {
+        this.replanEnabled = props.fares().replanEnabled();
         this.fmt = fmt;
         this.links = links;
         this.md = md;
@@ -38,8 +41,22 @@ public class PlanViewSupport {
         vars.put("diningView", DiningView.of(plan, links, fmt));
         vars.put("itineraryView", ItineraryView.of(plan, links));
         vars.put("warningGroups", warningGroups(plan));
+        vars.put("replanEnabled", replanEnabled);
+        vars.put("basedOnJobId", basedOn(plan));
         vars.put("flightView", plan == null ? null : FlightView.of(plan.flights(), links, fmt, FlightView.isRuleBased(plan), FlightView.destinationCountry(plan)));
         return vars;
+    }
+
+    /** The parent plan id, only when it parses as a UUID (anything else renders no line). */
+    static String basedOn(PlanResult plan) {
+        if (plan == null || plan.basedOnJobId() == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(plan.basedOnJobId()).toString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** One group of notices, shown under one heading. */

@@ -167,3 +167,10 @@ def test_fare_nearby_bounds():
     for name, default in (("FARE_NEARBY_DEPART_DAYS", "7"), ("FARE_NEARBY_LENGTH_DAYS", "3")):
         assert f"{name}: ${{{name}:-{default}}}" in compose, name
         assert re.search(rf"^{name}={default}\b", env, re.M), name
+
+
+def test_replan_flag_default_and_parity():
+    root = pathlib.Path(__file__).resolve().parents[2]
+    assert _settings().flight_replan_enabled is False
+    assert (root / "docker-compose.yml").read_text().count("FLIGHT_REPLAN_ENABLED: ${FLIGHT_REPLAN_ENABLED:-false}") == 2
+    assert "FLIGHT_REPLAN_ENABLED=false" in (root / ".env.example").read_text()

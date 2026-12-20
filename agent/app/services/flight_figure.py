@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from app.models.sections import (
     DateEvidence,
+    FarePick,
     FarePickLabel,
     FareSource,
     FigureBasis,
@@ -70,7 +71,7 @@ def _plan_currency(flights: FlightSection, currency: str | None) -> str | None:
     """The plan currency: given, else read from a converted pick, else from the first web option's figure."""
     if currency:
         return currency.upper()
-    for p in flights.fare_picks:
+    for p in (*flights.fare_picks, *(c.pick for c in flights.flight_choices)):
         if p.price_converted is not None:
             return p.price_converted.currency.upper()
     for o in flights.options:
@@ -80,13 +81,32 @@ def _plan_currency(flights: FlightSection, currency: str | None) -> str | None:
     return None
 
 
+CHOSEN_LEAD = "Your chosen flight: {who} around {amount} {ccy} per person ({when})."
+
+
+def chosen_pick(flights: FlightSection, currency: str | None = None) -> FarePick | None:
+    """The pick the traveller chose on an earlier plan (`chosen_flight_id`), searched in the fare picks then in the
+    flight choices; None when unset, unknown or unusable (another currency than the plan's without a converted
+    figure), so an unusable choice changes nothing."""
+    cid = flights.chosen_flight_id
+    if not cid:
+        return None
+    for p in (*flights.fare_picks, *(c.pick for c in flights.flight_choices)):
+        if p.id == cid:
+            plan_ccy = _plan_currency(flights, currency)
+            if p.price_converted is None and plan_ccy is not None and p.price_per_person.currency.upper() != plan_ccy:
+                return None
+            return p
+    return None
+
+
 def fare_pick_option(
     flights: FlightSection, label: FarePickLabel, currency: str | None = None
 ) -> FlightOption | None:
     """R4. The fare pick with `label` as a transient per-person option (id = the pick's own fp_N); never added to `options`.
     QUOTED for a live Duffel offer, else OBSERVED (unverified). A pick in another currency than the plan currency
     without a converted figure is not used."""
-    pick = next((p for p in flights.fare_picks if label in p.labels), None)
+    pick = chosen_pick(flights, currency) or next((p for p in flights.fare_picks if label in p.labels), None)
     if pick is None:
         return None
     money = pick.price_converted or pick.price_per_person
@@ -113,9 +133,12 @@ def best_balance_pick_text(flights: FlightSection, currency: str | None = None) 
     fig = flight_figure(opt) if opt is not None else None
     if opt is None or fig is None:
         return None
-    pick = next((p for p in flights.fare_picks if p.id == opt.id), None)
+    chosen = chosen_pick(flights, currency)
+    pick = chosen or next((p for p in flights.fare_picks if p.id == opt.id), None)
     when = "live offer" if pick is not None and pick.source == FareSource.DUFFEL_LIVE else "cached price, may have changed"
     who = ", ".join(opt.carriers) or "carrier not stated"
+    if chosen is not None and opt.id == chosen.id:
+        return CHOSEN_LEAD.format(who=who, amount=fig[0], ccy=fig[1], when=when)
     return f"Best balance fare pick: {who} around {fig[0]} {fig[1]} per person ({when})."
 
 
@@ -124,7 +147,7 @@ def pick_flight_option(
 ) -> FlightOption | None:
     """Best-value pick, else the cheapest. Deterministic: ties break on option order. The Best balance fare pick
     comes first when there is one (R4)."""
-    if use_fare_picks and flights.fare_picks and (fp := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, currency)):
+    if use_fare_picks and (flights.fare_picks or flights.chosen_flight_id) and (fp := fare_pick_option(flights, FarePickLabel.BEST_BALANCE, currency)):
         return fp
     usable = [o for o in flights.options if flight_figure(o)]
     if not usable:
@@ -144,7 +167,7 @@ def pick_flight_option(
 def pick_cheapest_option(flights: FlightSection, currency: str | None = None) -> FlightOption | None:
     """The option with the lowest shared flight figure (lean plan). Ties break on option order. The Cheapest fare
     pick comes first when there is one (R4)."""
-    if flights.fare_picks and (fp := fare_pick_option(flights, FarePickLabel.CHEAPEST, currency)):
+    if (flights.fare_picks or flights.chosen_flight_id) and (fp := fare_pick_option(flights, FarePickLabel.CHEAPEST, currency)):
         return fp
     usable = [o for o in flights.options if flight_figure(o)]
     return min(usable, key=lambda o: flight_figure(o)[0]) if usable else None  # type: ignore[index]

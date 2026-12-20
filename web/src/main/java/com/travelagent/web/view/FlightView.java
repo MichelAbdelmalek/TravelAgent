@@ -87,7 +87,7 @@ public record FlightView(
      * the Book decision (provenance check, or agent-side link) are the same code as for the three picks.
      */
     public record ChoiceRow(String airport, String city, FareRow row, List<String> reasonKeys, String durationOut,
-                            String durationBack, boolean datesDiffer) {
+                            String durationBack, boolean datesDiffer, boolean chosen) {
     }
 
     /** 1.17: one direction of a fare pick. A value is a formatted string, or null for "not stated". */
@@ -143,7 +143,8 @@ public record FlightView(
             out.add(new ChoiceRow(c.airportIata(), c.airportCity() == null || c.airportCity().isBlank() ? null
                     : c.airportCity(), r, reasons,
                     c.pick().outbound() == null ? null : minutes(c.pick().outbound().durationMinutes(), fmt), back,
-                    Boolean.TRUE.equals(c.datesDiffer())));
+                    Boolean.TRUE.equals(c.datesDiffer()),
+                    f.chosenFlightId() != null && f.chosenFlightId().equals(c.pick().id())));
         }
         return out;
     }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.20"
+  version: "1.21"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -112,6 +112,24 @@ paths:
         "409": { description: "OFFER_EXPIRED: the fare offer has expired", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "429": { description: "FARE_LINK_RATE_LIMITED", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
         "503": { description: "FARE_LINK_UNAVAILABLE", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+  /v1/plans/{job_id}/picks/{pick_id}/replan:
+    parameters:
+      - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: pick_id, in: path, required: true, schema: { type: string, pattern: "^fp_[1-9][0-9]?$" } }
+    post:
+      operationId: replanFromPick
+      summary: "1.21. Start a new plan from one flight choice of a finished plan. The body is empty: no traveller data is sent."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FlightReplanRequest" } } }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/PlanAccepted" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { description: "NOT_FOUND: no such plan or pick, the plan's data is gone, or the feature is off", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "409": { description: "NOT_READY: the earlier plan is not finished", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "422": { description: "VALIDATION_ERROR: the body or the pick id is invalid", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "429": { description: "RATE_LIMITED", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
+        "503": { description: "QUEUE_FULL, or REPLAN_UNAVAILABLE: the same-dates re-price timed out or failed and nothing was stored", content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } } }
   /v1/plans/{job_id}/result:
     parameters:
       - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -169,7 +187,7 @@ components:
     AgentName: { type: string, enum: [PLANNER, VISA, FLIGHTS, HOTELS, ITINERARY, DINING, ESSENTIALS, BUDGET, SYNTHESIZER] }
     AgentStatus: { type: string, enum: [PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, FALLBACK] }
     AgentErrorCode: { type: string, enum: [TIMEOUT, ITERATION_LIMIT, COST_LIMIT, VALIDATION_FAILED, UPSTREAM_ERROR, CANCELLED, INTERNAL], description: "COST_LIMIT means the per-job token budget was exhausted." }
-    ErrorCode: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, NOT_READY, PAYLOAD_TOO_LARGE, RATE_LIMITED, QUEUE_FULL, NOT_AWAITING_INPUT, OFFER_EXPIRED, FARE_LINK_RATE_LIMITED, FARE_LINK_UNAVAILABLE, INTERNAL_ERROR], description: "1.18 adds OFFER_EXPIRED (409), FARE_LINK_RATE_LIMITED (429) and FARE_LINK_UNAVAILABLE (503) for the fare book-link route." }
+    ErrorCode: { type: string, enum: [VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, NOT_READY, PAYLOAD_TOO_LARGE, RATE_LIMITED, QUEUE_FULL, NOT_AWAITING_INPUT, OFFER_EXPIRED, FARE_LINK_RATE_LIMITED, FARE_LINK_UNAVAILABLE, REPLAN_UNAVAILABLE, INTERNAL_ERROR], description: "1.21 adds REPLAN_UNAVAILABLE (503) for the re-plan route. 1.18 adds OFFER_EXPIRED (409), FARE_LINK_RATE_LIMITED (429) and FARE_LINK_UNAVAILABLE (503) for the fare book-link route." }
     LinkKind: { type: string, enum: [OFFICIAL, APPLICATION_FORM, APPOINTMENT, BOOKING, SEARCH, MAP, DIRECTIONS, INFO, RESTAURANT, TICKETS] }
     Trust: { type: string, enum: [GOVERNMENT, AUTHORIZED_PROVIDER, COMMERCIAL, UNKNOWN], description: "Set by the server classifier, never by the LLM." }
     SectionStatus: { type: string, enum: [OK, PARTIAL, FALLBACK, FAILED, SKIPPED] }
@@ -246,7 +264,7 @@ components:
       required: [severity, code, message]
       properties:
         severity: { $ref: "#/components/schemas/Severity" }
-        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, ENTRY_DATA_UNAVAILABLE, ENTRY_DATA_STALE, RESIDENCE_MAY_CHANGE_RULE, VISA_DATA_CONFLICT, ENTRY_NOT_ADMITTED, VISA_KB_UNAVAILABLE, VISA_KB_STALE, VISA_SOURCE_CHANGED, VISA_SOURCE_UNAVAILABLE, PERMIT_EXPIRES_DURING_TRIP, VISA_TIME_SHORT, FUNDS_PLAN_MISMATCH, VISA_EXPLAIN_RULE_BASED, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING, FLIGHT_SCAN_ONE_DATE, FLIGHT_SCAN_ONE_OPTION, FLIGHT_SCAN_NO_PRICE, FLIGHT_SCAN_DEFAULT_USED, FLIGHT_MONTH_HINT (1.16, INFO, month-level web-seen price comparison; the two months and prices are in message), FLIGHT_NEARBY_DATES (1.20, INFO, every flight choice is a nearby-dates fare)" }
+        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, ENTRY_DATA_UNAVAILABLE, ENTRY_DATA_STALE, RESIDENCE_MAY_CHANGE_RULE, VISA_DATA_CONFLICT, ENTRY_NOT_ADMITTED, VISA_KB_UNAVAILABLE, VISA_KB_STALE, VISA_SOURCE_CHANGED, VISA_SOURCE_UNAVAILABLE, PERMIT_EXPIRES_DURING_TRIP, VISA_TIME_SHORT, FUNDS_PLAN_MISMATCH, VISA_EXPLAIN_RULE_BASED, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING, FLIGHT_SCAN_ONE_DATE, FLIGHT_SCAN_ONE_OPTION, FLIGHT_SCAN_NO_PRICE, FLIGHT_SCAN_DEFAULT_USED, FLIGHT_MONTH_HINT (1.16, INFO, month-level web-seen price comparison; the two months and prices are in message), FLIGHT_NEARBY_DATES (1.20, INFO, every flight choice is a nearby-dates fare), FLIGHT_CHOSEN (1.21, INFO, the plan uses a flight chosen on an earlier plan)" }
         message: { type: string }
         traveler_refs: { type: array, items: { type: string } }
     Usage:
@@ -1004,6 +1022,7 @@ components:
         fare_search: { allOf: [{ $ref: "#/components/schemas/FareSearch" }], nullable: true, description: "1.17, server-only." }
         flight_choices: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/FlightChoice" }, description: "1.19, server-only. Fare picks tied to the airport they depart from." }
         flight_notice: { allOf: [{ $ref: "#/components/schemas/FlightNotice" }], nullable: true, description: "1.19, server-only." }
+        chosen_flight_id: { type: string, nullable: true, pattern: "^fp_[1-9][0-9]?$", description: "1.21, server-only. The flight choice this plan was made from; it is the one flight figure." }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         tips: { type: array, items: { type: string } }
         # ---- 1.1 additive, server-computed
@@ -1085,6 +1104,10 @@ components:
         pick: { $ref: "#/components/schemas/FarePick" }
         rank_reasons: { type: array, maxItems: 3, items: { type: string, maxLength: 200 }, description: "CHEAPEST, FEWEST_STOPS or BEST_PER_HOUR." }
         dates_differ: { type: boolean, default: false, description: "1.20, server-only. True when this fare is for nearby dates, not the requested ones; the pick's legs carry the real dates." }
+    FlightReplanRequest:
+      type: object
+      additionalProperties: false
+      description: "1.21. Empty on purpose: the route carries no traveller data."
     FareBookLinkRequest:
       type: object
       additionalProperties: false
@@ -1439,7 +1462,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.12", description: "1.20 adds FlightChoice.dates_differ (additive and server-only; the request is unchanged). 1.19 adds the flight choices (FlightSection.flight_choices, at most 6) and flight_notice with their schemas (additive and server-only; the request is unchanged). 1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
+        contract_version: { type: string, example: "1.12", description: "1.21 adds POST /v1/plans/{job_id}/picks/{pick_id}/replan with FlightReplanRequest, FlightSection.chosen_flight_id and PlanResult.based_on_job_id (additive and server-only; the request is unchanged). 1.20 adds FlightChoice.dates_differ (additive and server-only; the request is unchanged). 1.19 adds the flight choices (FlightSection.flight_choices, at most 6) and flight_notice with their schemas (additive and server-only; the request is unchanged). 1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }
@@ -1465,3 +1488,4 @@ components:
         essentials: { allOf: [{ $ref: "#/components/schemas/EssentialsSection" }], nullable: true }
         checklist: { allOf: [{ $ref: "#/components/schemas/ChecklistSection" }], nullable: true }
         sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
+        based_on_job_id: { type: string, format: uuid, nullable: true, description: "1.21, server-set. The plan this one was made from." }

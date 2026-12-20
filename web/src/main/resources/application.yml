@@ -57,6 +57,7 @@ app:
     fare-links-per-hour: ${RATE_LIMIT_FARE_LINKS_PER_HOUR:10}
   fares:
     book-hosts: ${FARE_BOOK_HOSTS:links.duffel.com}
+    replan-enabled: ${FLIGHT_REPLAN_ENABLED:false}
   trust-proxy: ${APP_TRUST_PROXY:false}
   job-ownership-ttl: ${JOB_OWNERSHIP_TTL_MINUTES:180}m
   auth:
