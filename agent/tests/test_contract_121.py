@@ -32,7 +32,7 @@ def test_openapi_version_121_and_route_documented():
     assert "FLIGHT_CHOSEN (1.21, INFO, the plan uses a flight chosen on an earlier plan)" in SPEC
     assert 'chosen_flight_id: { type: string, nullable: true, pattern: "^fp_[1-9][0-9]?$"' in SPEC
     assert "based_on_job_id: { type: string, format: uuid, nullable: true" in SPEC
-    assert "REPLAN_UNAVAILABLE" in SPEC.split("ErrorCode:")[1].split("\n")[0]
+    assert "REPLAN_UNAVAILABLE" in next(ln for ln in SPEC.splitlines() if ln.startswith("    ErrorCode:"))
 
 
 def test_example_121_parses():
