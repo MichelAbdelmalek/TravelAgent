@@ -236,3 +236,78 @@ async def test_e2e_provider_down_tab_unchanged(settings, monkeypatch, stub_dns):
     assert down.fare_search is None  # picks-only gate (5ac36f3): an outage leaves no trace on the section
     assert [o.model_dump() for o in down.options] == [o.model_dump() for o in base.options]
     assert down.picks == base.picks and down.picks_summary == base.picks_summary
+
+
+# ---- flexible-dates basis notice -------------------------------------------------------------------------------------
+
+def test_flex_text_pins_wording():
+    from datetime import date
+
+    from app.agents.flights import flex_basis_text
+
+    assert flex_basis_text(date(2027, 6, 1), date(2027, 6, 8), date(2027, 6, 1), date(2027, 6, 20)) == (
+        "Fares are for 1 Jun 2027 to 8 Jun 2027, the start of your flexible window (1 Jun 2027 to 20 Jun 2027). "
+        "Other dates in the window may cost less.")
+
+
+def _flex_dates(mode: str):
+    from app.models.request import Dates
+
+    if mode == "EXACT":
+        return Dates.model_validate({"mode": "EXACT", "start_date": "2099-06-01", "end_date": "2099-06-08"})
+    return Dates.model_validate({"mode": "FLEXIBLE", "window_start": "2099-06-01", "window_end": "2099-06-20", "length_days": 7})
+
+
+async def _run_dates(settings, monkeypatch, fares, mode, **flags):
+    from tests.test_flight_choices_agent import _req
+
+    req = _req()
+    req = req.model_copy(update={"dates": _flex_dates(mode)})
+    settings = settings.model_copy(update=flags)
+    official = load_official_domains()
+    brief = deterministic_brief(req, official)
+    patch_research(monkeypatch, research_result([option(1, 300, stops=1, dur=700)], observations=1))
+    async with httpx.AsyncClient() as http:
+        web = WebToolkit(settings, http, UsageTracker(10**9), official)
+        ctx = AgentContext(settings=settings, runtime=DummyRuntime(), web=web, official=official, fares=fares)
+        return req, brief, await FlightAgent(ctx).build_deterministic(req, brief)
+
+
+def _flex_warnings(res):
+    return [w for w in res.warnings if w.code == "FLIGHT_FARES_FLEX_BASIS"]
+
+
+async def test_flex_basis_notice_added_for_flexible_with_fares(settings, monkeypatch):
+    from app.agents.flights import flex_basis_text
+    from app.models.common import Severity
+
+    req, brief, res = await _run_dates(settings, monkeypatch, FakeFares(three_picks()), "FLEXIBLE")
+    ws = _flex_warnings(res)
+    assert len(ws) == 1 and ws[0].severity == Severity.INFO
+    rd = brief.resolved_dates
+    assert ws[0].message == flex_basis_text(rd.start_date, rd.end_date, req.dates.window_start, req.dates.window_end)
+
+
+async def test_flex_basis_notice_added_for_hub_choices(settings, monkeypatch):
+    from tests.test_flight_choices_agent import HubFares
+
+    class NoMain(HubFares):
+        async def picks_for(self, req, brief, **kw):
+            out = await super().picks_for(req, brief)
+            if len(self.arrivals) == 1:
+                return None
+            return out
+
+    _, _, res = await _run_dates(settings, monkeypatch, NoMain(), "FLEXIBLE", flight_hubs_enabled=True)
+    assert res.section_model.fare_picks == [] and res.section_model.flight_choices
+    assert len(_flex_warnings(res)) == 1
+
+
+async def test_no_flex_basis_notice_for_exact_dates(settings, monkeypatch):
+    _, _, res = await _run_dates(settings, monkeypatch, FakeFares(three_picks()), "EXACT")
+    assert res.section_model.fare_picks and _flex_warnings(res) == []
+
+
+async def test_no_flex_basis_notice_when_no_fare_found(settings, monkeypatch):
+    _, _, res = await _run_dates(settings, monkeypatch, FakeFares(None), "FLEXIBLE")
+    assert res.section_model.fare_picks == [] and _flex_warnings(res) == []
