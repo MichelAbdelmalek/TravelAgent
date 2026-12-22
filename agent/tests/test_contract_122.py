@@ -11,7 +11,7 @@ SPEC = (Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml").read
 
 def test_openapi_version_122_and_code_documented():
     assert 'version: "1.22"' in SPEC
-    assert "FLIGHT_FARES_FLEX_BASIS (1.22, INFO, fares priced for the start of a flexible-dates window)" in SPEC
+    assert "FLIGHT_FARES_FLEX_BASIS (1.22, INFO, fares priced for the dates the plan uses in a flexible-dates plan)" in SPEC
 
 
 def test_example_122_parses():

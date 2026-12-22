@@ -150,6 +150,14 @@ async def test_minors_skip_aviasales(settings):
     assert c.calls == 0 and out.search.asked == []
 
 
+async def test_flexible_with_children_still_skips_aviasales(settings):
+    c = FakeClient(AV, offers=[off(400, 1)])
+    req = make_req(exact=False, minors=True)
+    out = await svc(settings, [c]).picks_for(req, make_brief(ages=(8,)))
+    assert out.picks == [] and out.search.skipped == [FareSkip(source=AV, reason=FareSkipReason.PARTY_HAS_MINORS)]
+    assert c.calls == 0
+
+
 async def test_business_cabin_skips_aviasales_but_not_duffel(settings):
     """I2: Aviasales cached prices are economy; a business plan never asks it and records why."""
     req = make_req()

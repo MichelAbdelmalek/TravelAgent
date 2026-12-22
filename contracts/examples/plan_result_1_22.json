@@ -95,7 +95,7 @@
       {
         "severity": "INFO",
         "code": "FLIGHT_FARES_FLEX_BASIS",
-        "message": "Fares are for 12 May 2027 to 22 May 2027, the start of your flexible window (12 May 2027 to 30 May 2027). Other dates in the window may cost less."
+        "message": "Fares are for 12 May 2027 to 22 May 2027, the dates this plan uses. Other dates in your flexible window may cost less."
       }
     ]
   },

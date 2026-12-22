@@ -245,24 +245,24 @@ def test_flex_text_pins_wording():
 
     from app.agents.flights import flex_basis_text
 
-    assert flex_basis_text(date(2027, 6, 1), date(2027, 6, 8), date(2027, 6, 1), date(2027, 6, 20)) == (
-        "Fares are for 1 Jun 2027 to 8 Jun 2027, the start of your flexible window (1 Jun 2027 to 20 Jun 2027). "
-        "Other dates in the window may cost less.")
+    assert flex_basis_text(date(2027, 6, 1), date(2027, 6, 8)) == (
+        "Fares are for 1 Jun 2027 to 8 Jun 2027, the dates this plan uses. "
+        "Other dates in your flexible window may cost less.")
 
 
-def _flex_dates(mode: str):
+def _flex_dates(mode: str, window_start: str = "2099-06-01"):
     from app.models.request import Dates
 
     if mode == "EXACT":
         return Dates.model_validate({"mode": "EXACT", "start_date": "2099-06-01", "end_date": "2099-06-08"})
-    return Dates.model_validate({"mode": "FLEXIBLE", "window_start": "2099-06-01", "window_end": "2099-06-20", "length_days": 7})
+    return Dates.model_validate({"mode": "FLEXIBLE", "window_start": window_start, "window_end": "2099-06-20", "length_days": 7})
 
 
-async def _run_dates(settings, monkeypatch, fares, mode, **flags):
+async def _run_dates(settings, monkeypatch, fares, mode, window_start="2099-06-01", **flags):
     from tests.test_flight_choices_agent import _req
 
     req = _req()
-    req = req.model_copy(update={"dates": _flex_dates(mode)})
+    req = req.model_copy(update={"dates": _flex_dates(mode, window_start)})
     settings = settings.model_copy(update=flags)
     official = load_official_domains()
     brief = deterministic_brief(req, official)
@@ -285,7 +285,32 @@ async def test_flex_basis_notice_added_for_flexible_with_fares(settings, monkeyp
     ws = _flex_warnings(res)
     assert len(ws) == 1 and ws[0].severity == Severity.INFO
     rd = brief.resolved_dates
-    assert ws[0].message == flex_basis_text(rd.start_date, rd.end_date, req.dates.window_start, req.dates.window_end)
+    assert ws[0].message == flex_basis_text(rd.start_date, rd.end_date)
+
+
+async def test_flex_basis_notice_after_window_start_moved(settings, monkeypatch):
+    # DATES_START answers move window_start later while the request stays FLEXIBLE
+    req, brief, res = await _run_dates(settings, monkeypatch, FakeFares(three_picks()), "FLEXIBLE", window_start="2099-06-10")
+    ws = _flex_warnings(res)
+    rd = brief.resolved_dates
+    assert len(ws) == 1
+    assert f"{rd.start_date.day} {rd.start_date:%b %Y}" in ws[0].message
+    assert f"{rd.end_date.day} {rd.end_date:%b %Y}" in ws[0].message
+    assert "start of your" not in ws[0].message
+
+
+async def test_no_flex_basis_notice_when_all_choices_are_nearby(settings, monkeypatch):
+    from tests.test_flight_choices_agent import NearbyHubs
+
+    class NoMain(NearbyHubs):
+        async def picks_for(self, req, brief, **kw):
+            out = await super().picks_for(req, brief, **kw)
+            return None if len(self.arrivals) == 1 else out
+
+    _, _, res = await _run_dates(settings, monkeypatch, NoMain(), "FLEXIBLE", flight_hubs_enabled=True)
+    s = res.section_model
+    assert s.fare_picks == [] and s.flight_choices and all(c.dates_differ for c in s.flight_choices)
+    assert _flex_warnings(res) == []
 
 
 async def test_flex_basis_notice_added_for_hub_choices(settings, monkeypatch):

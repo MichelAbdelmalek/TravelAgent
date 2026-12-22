@@ -226,7 +226,7 @@ class FareService:
 
     # -- the plan --------------------------------------------------------------------------------------------
     async def picks_for(self, req: PlanRequest, brief: TripBrief, *, nearby: bool = False) -> FareOutcome | None:
-        """Picks for the exact dates. Only a caller that passes `nearby=True` (the hub choices) lets the Aviasales
+        """Picks for the dates the brief resolved (exact, or the plan's dates of a flexible request). Only a caller that passes `nearby=True` (the hub choices) lets the Aviasales
         client fall back to nearby dates; the main pair never does, and the window is part of the cache key."""
         if not self._clients:
             return None

@@ -255,12 +255,11 @@ class FlightAgent(BaseSpecialist):
         refs.update(await self._add_hub_choices(section, trace, req, brief))
         if (
             req.dates.mode == DatesMode.FLEXIBLE
-            and req.dates.window_start and req.dates.window_end
-            and (section.fare_picks or section.flight_choices)
+            and (section.fare_picks or any(not c.dates_differ for c in section.flight_choices))
             and not any(w.code == WARN_FLIGHT_FARES_FLEX_BASIS for w in self._pref_warnings)
         ):
             rd = brief.resolved_dates
-            text = flex_basis_text(rd.start_date, rd.end_date, req.dates.window_start, req.dates.window_end)
+            text = flex_basis_text(rd.start_date, rd.end_date)
             self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_FARES_FLEX_BASIS, message=text))
         return refs
 
@@ -551,12 +550,12 @@ WARN_FLIGHT_NEARBY_DATES = "FLIGHT_NEARBY_DATES"
 WARN_FLIGHT_FARES_FLEX_BASIS = "FLIGHT_FARES_FLEX_BASIS"
 
 
-def flex_basis_text(start: date, end: date, window_start: date, window_end: date) -> str:
+def flex_basis_text(start: date, end: date) -> str:
     def f(d: date) -> str:
         return f"{d.day} {d:%b %Y}"
 
-    return (f"Fares are for {f(start)} to {f(end)}, the start of your flexible window ({f(window_start)} to {f(window_end)}). "
-            "Other dates in the window may cost less.")
+    return (f"Fares are for {f(start)} to {f(end)}, the dates this plan uses. "
+            "Other dates in your flexible window may cost less.")
 NO_FARE_SOURCES_TEXT = (
     "The airports of the destination country were not compared because fare sources are switched off. "
     "Compare fares on the search links."
