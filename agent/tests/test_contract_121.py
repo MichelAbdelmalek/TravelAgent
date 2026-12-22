@@ -23,7 +23,7 @@ SPEC = (Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml").read
 
 
 def test_openapi_version_121_and_route_documented():
-    assert 'version: "1.21"' in SPEC
+    assert 'version: "1.22"' in SPEC
     assert (
         "1.21 adds POST /v1/plans/{job_id}/picks/{pick_id}/replan with FlightReplanRequest, "
         "FlightSection.chosen_flight_id and PlanResult.based_on_job_id (additive and server-only; the request is unchanged)."
