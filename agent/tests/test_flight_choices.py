@@ -167,10 +167,12 @@ async def test_unknown_origin_notice_no_calls(ctx):
     assert res.choices == [] and res.notice.code == FlightNoticeCode.NO_ORIGIN_AIRPORT and fares.calls == []
 
 
-async def test_picks_for_none_gives_no_fares_with_reason(ctx):
+async def test_picks_for_none_gives_no_fares_with_reason(ctx, monkeypatch):
     req, brief = ctx
-    from app.models.common import DatesMode
-    req = req.model_copy(update={"dates": req.dates.model_copy(update={"mode": DatesMode.FLEXIBLE})})
+    from app.models.sections import FareSkipReason
+    monkeypatch.setattr(
+        "app.services.flight_choices.fare_query", lambda r, b: (None, FareSkipReason.NOT_EXACT_DATES)
+    )
     fares = FakeFares({})  # every call returns None
     res = await build_flight_choices(req, brief, fares, [hub("FRA"), hub("MUC")])
     assert res.choices == [] and res.notice.code == FlightNoticeCode.NO_FARES

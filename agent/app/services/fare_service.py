@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.models.brief import TripBrief
-from app.models.common import DatesMode, Money
+from app.models.common import Money
 from app.models.request import PlanRequest
 from app.models.sections import (
     FareLeg,
@@ -94,8 +94,6 @@ class FareOutcome:
 
 
 def fare_query(req: PlanRequest, brief: TripBrief) -> FareQuery | tuple[None, FareSkipReason]:
-    if req.dates.mode != DatesMode.EXACT:
-        return None, FareSkipReason.NOT_EXACT_DATES
     params = flight_search_params(req, brief)
     if params.trip_type == TripType.OPEN_JAW:
         return None, FareSkipReason.OPEN_JAW
@@ -228,7 +226,7 @@ class FareService:
 
     # -- the plan --------------------------------------------------------------------------------------------
     async def picks_for(self, req: PlanRequest, brief: TripBrief, *, nearby: bool = False) -> FareOutcome | None:
-        """Picks for the exact dates. Only a caller that passes `nearby=True` (the hub choices) lets the Aviasales
+        """Picks for the dates the brief resolved (exact, or the plan's dates of a flexible request). Only a caller that passes `nearby=True` (the hub choices) lets the Aviasales
         client fall back to nearby dates; the main pair never does, and the window is part of the cache key."""
         if not self._clients:
             return None

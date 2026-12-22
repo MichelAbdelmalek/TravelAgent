@@ -298,6 +298,17 @@ class ContractExamplesTest {
     }
 
     @Test
+    void plan_result_1_22_parses() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_22.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.22", p.contractVersion());
+        assertEquals(1, p.overview().warnings().stream()
+                .filter(w -> "FLIGHT_FARES_FLEX_BASIS".equals(w.code())).count());
+        check(res, PlanResult.class);
+    }
+
+    @Test
     void plan_result_1_21_parses_replan_fields() throws IOException {
         Path res = Path.of("..", "contracts", "examples", "plan_result_1_21.json");
         assumeTrue(Files.isRegularFile(res), "contracts/examples not available");

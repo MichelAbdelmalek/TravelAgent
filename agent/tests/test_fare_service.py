@@ -107,12 +107,19 @@ def svc(settings, clients, cache=True, live=True, **upd):
     return FareService(clients, settings=s, fx=FakeFx(), cache=ResultCache({}) if cache else None)
 
 
-async def test_flexible_dates_not_eligible(settings):
+async def test_flexible_dates_use_brief_dates(settings):
     req, brief = make_req(exact=False), make_brief()
-    assert fare_query(req, brief) == (None, FareSkipReason.NOT_EXACT_DATES)
+    q = fare_query(req, brief)
+    assert isinstance(q, FareQuery)
+    assert q.depart == brief.resolved_dates.start_date
+    assert q.ret == brief.resolved_dates.end_date
+
+
+async def test_flexible_dates_are_priced(settings):
+    req, brief = make_req(exact=False), make_brief()
     c = FakeClient(offers=[off(400, 1)])
-    assert await svc(settings, [c]).picks_for(req, brief) is None
-    assert c.calls == 0
+    assert await svc(settings, [c]).picks_for(req, brief) is not None
+    assert c.calls >= 1
 
 
 async def test_open_jaw_not_eligible(settings):
@@ -141,6 +148,14 @@ async def test_minors_skip_aviasales(settings):
     out = await svc(settings, [c]).picks_for(make_req(minors=True), make_brief(ages=(8,)))
     assert out.picks == [] and out.search.skipped == [FareSkip(source=AV, reason=FareSkipReason.PARTY_HAS_MINORS)]
     assert c.calls == 0 and out.search.asked == []
+
+
+async def test_flexible_with_children_still_skips_aviasales(settings):
+    c = FakeClient(AV, offers=[off(400, 1)])
+    req = make_req(exact=False, minors=True)
+    out = await svc(settings, [c]).picks_for(req, make_brief(ages=(8,)))
+    assert out.picks == [] and out.search.skipped == [FareSkip(source=AV, reason=FareSkipReason.PARTY_HAS_MINORS)]
+    assert c.calls == 0
 
 
 async def test_business_cabin_skips_aviasales_but_not_duffel(settings):
