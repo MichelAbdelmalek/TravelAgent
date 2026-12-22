@@ -131,6 +131,20 @@ async def test_hub_notice_when_no_fares(settings, monkeypatch):
     assert s.flight_choices == [] and s.flight_notice.code == FlightNoticeCode.NO_FARES
 
 
+async def test_hubs_searched_but_empty_does_not_say_no_airport(settings, monkeypatch):
+    class NoFares:
+        async def picks_for(self, req, brief, **kw):
+            return None
+
+    res = await _run(settings, monkeypatch, _req(), NoFares(), flight_hubs_enabled=True)
+    s = res.section_model
+    assert not s.picks_summary.startswith("No airport is known")
+    assert "flights were not searched" not in s.picks_summary
+    assert s.picks_summary.startswith("Fares to the main airports of the destination country were checked (")
+    assert not any(w.code == "FLIGHT_NO_AIRPORT" for w in res.warnings)
+    assert [w.code for w in res.warnings].count("FLIGHT_HUBS_NO_FARES") == 1
+
+
 async def test_choice_book_links_follow_the_fare_pick_safety_path(settings, monkeypatch):
     good = "https://www.aviasales.com/search/CAIATH1?marker=1"
 

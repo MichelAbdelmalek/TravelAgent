@@ -313,6 +313,13 @@ class FlightAgent(BaseSpecialist):
                     section.picks_summary += " They are for nearby dates."
                 elif any(c.dates_differ for c in section.flight_choices):
                     section.picks_summary += " Some are for nearby dates."
+        elif res.asked and res.notice is not None:  # airports were searched and nothing came back: say so, not "no airport"
+            self._pref_warnings = [w for w in self._pref_warnings if w.code != WARN_FLIGHT_NO_AIRPORT]
+            text = hubs_empty_text(res.asked, res.notice.text) if res.notice.code == FlightNoticeCode.NO_FARES else res.notice.text
+            if section.picks_summary is not None and section.picks_summary.startswith("No airport is known for"):
+                section.picks_summary = text
+            if not any(w.code == WARN_FLIGHT_HUBS_NO_FARES for w in self._pref_warnings):
+                self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_HUBS_NO_FARES, message=text))
         if section.flight_choices and all(c.dates_differ for c in section.flight_choices):
             self._pref_warnings.append(Warning_(severity=Severity.INFO, code=WARN_FLIGHT_NEARBY_DATES, message=NEARBY_ONLY_TEXT))
         cur = section.flight_notice
@@ -546,6 +553,7 @@ class FlightAgent(BaseSpecialist):
 
 
 WARN_FLIGHT_NO_AIRPORT = "FLIGHT_NO_AIRPORT"
+WARN_FLIGHT_HUBS_NO_FARES = "FLIGHT_HUBS_NO_FARES"
 WARN_FLIGHT_NEARBY_DATES = "FLIGHT_NEARBY_DATES"
 WARN_FLIGHT_FARES_FLEX_BASIS = "FLIGHT_FARES_FLEX_BASIS"
 
@@ -561,6 +569,11 @@ NO_FARE_SOURCES_TEXT = (
     "Compare fares on the search links."
 )
 NO_DEST_TEXT = "No airport could be found for the first stop, so fares were not compared. Compare fares on the search links."
+
+
+def hubs_empty_text(asked: list[str], reason_text: str) -> str:
+    """The airports were searched and returned nothing; says what was searched, then the notice's own reason."""
+    return f"Fares to the main airports of the destination country were checked ({', '.join(asked)}). {reason_text}"
 
 
 def no_airport_text(city: str) -> str:
