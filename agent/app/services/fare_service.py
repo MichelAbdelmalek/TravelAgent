@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.models.brief import TripBrief
-from app.models.common import DatesMode, Money
+from app.models.common import Money
 from app.models.request import PlanRequest
 from app.models.sections import (
     FareLeg,
@@ -94,8 +94,6 @@ class FareOutcome:
 
 
 def fare_query(req: PlanRequest, brief: TripBrief) -> FareQuery | tuple[None, FareSkipReason]:
-    if req.dates.mode != DatesMode.EXACT:
-        return None, FareSkipReason.NOT_EXACT_DATES
     params = flight_search_params(req, brief)
     if params.trip_type == TripType.OPEN_JAW:
         return None, FareSkipReason.OPEN_JAW
