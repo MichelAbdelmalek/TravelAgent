@@ -114,6 +114,29 @@ async def test_distance_flight_estimate_only_without_price():
     assert next(ln for ln in b2.lines if ln.category == BudgetItem.FLIGHTS).estimate_kind == EstimateKind.SECTION
 
 
+async def test_country_only_destination_estimates_to_the_main_airport():
+    from app.services import flight_data as fd
+    from app.services.budget import FLIGHT_MIN_USD, FLIGHT_USD_PER_KM
+
+    req = make_req(amount=Decimal(9000))
+    brief = make_brief(req).model_copy(update={"origin_iata": "CAI"})  # origin known, no arrival airport (country-only)
+    nofl = FlightSection(options=[])
+    b = await BudgetCalculator(FakeFx()).compute(req, brief, flights=nofl)
+    fl = next(ln for ln in b.lines if ln.category == BudgetItem.FLIGHTS)
+    hub = fd.country_hubs("FR")[0].iata
+    dist = fd.distance_km("CAI", hub)
+    assert fl.estimate_kind == EstimateKind.DISTANCE and BudgetItem.FLIGHTS not in b.not_estimated
+    assert fl.amount.amount == (max(FLIGHT_MIN_USD, FLIGHT_USD_PER_KM * dist * 2) * 2).quantize(Decimal("0.01"))
+    assert hub in fl.description and "no price found" in fl.description
+
+
+async def test_country_only_destination_without_hubs_stays_not_estimated():
+    req = make_req(amount=Decimal(9000))
+    brief = make_brief(req, country="ZZ").model_copy(update={"origin_iata": "CAI"})
+    b = await BudgetCalculator(FakeFx()).compute(req, brief, flights=FlightSection(options=[]))
+    assert BudgetItem.FLIGHTS in b.not_estimated
+
+
 async def test_distance_floor_cabin_multiplier_and_switch():
     base = make_req(amount=Decimal(9000))
     prefs = base.preferences.model_copy(update={"flights": base.preferences.flights.model_copy(update={"cabin_class": CabinClass.BUSINESS})})

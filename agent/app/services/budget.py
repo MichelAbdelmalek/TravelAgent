@@ -512,11 +512,17 @@ class BudgetCalculator:
             dist = flights.route_facts.distance_km if flights and flights.route_facts else None
             if dist is None and brief.origin_iata and brief.arrival_airport_iata:
                 dist = flight_data.distance_km(brief.origin_iata, brief.arrival_airport_iata)
+            hub_code: str | None = None
+            if dist is None and brief.origin_iata and not brief.arrival_airport_iata and brief.city_plan:
+                hubs = flight_data.country_hubs(brief.city_plan[0].country)  # country-only destination: the busiest airport
+                if hubs:
+                    hub_code = hubs[0].iata
+                    dist = flight_data.distance_km(brief.origin_iata, hub_code)
             payers = riders
             if dist and payers:
                 cabin = CABIN_MULTIPLIERS.get(req.preferences.flights.cabin_class.value.upper(), Decimal(1))
                 usd = max(FLIGHT_MIN_USD, FLIGHT_USD_PER_KM * dist * 2) * cabin * payers
-                note = "Distance-based rough estimate; no price found"
+                note = ("Distance-based rough estimate" + (f" to {hub_code}" if hub_code else "") + "; no price found")
                 if lean and self.lean is not None:
                     dest_rates = cl.lookup(brief.city_plan[-1].country, tier) if brief.city_plan else None
                     if dest_rates and brief.resolved_dates.start_date.month in dest_rates.peak_months:

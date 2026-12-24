@@ -164,6 +164,8 @@ def no_fares_text(reason: FareSkipReason | None) -> str:
 
 def _first_reason(outcome: FareOutcome) -> FareSkipReason | None:
     reasons = [s.reason for s in outcome.search.skipped]
+    if FareSkipReason.NO_RESULT in reasons:  # a source that answered "nothing" is the real cause, not one that was never asked
+        return FareSkipReason.NO_RESULT
     return next((r for r in reasons if r != FareSkipReason.BUDGET_SPENT), reasons[0] if reasons else None)
 
 
