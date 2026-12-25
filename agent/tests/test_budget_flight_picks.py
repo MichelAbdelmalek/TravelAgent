@@ -208,7 +208,7 @@ async def test_chosen_choice_is_the_budget_line():
     assert ln is not None and ln.amount.amount == Decimal(400) * b.travelers_count
     assert ln.description.startswith("Flights: Your chosen flight, ")
     b0, l0, _ = await flight_line(_chosen_choices(None))
-    assert l0 is None  # no options, no picks, no distance known: no flight line at all
+    assert l0 is not None and l0.description.startswith("Distance-based rough estimate to ")  # no fare: the hub estimate, not the chosen line
 
 
 @pytest.mark.asyncio
@@ -258,7 +258,7 @@ async def test_chosen_in_other_currency_without_conversion_is_ignored():
     fs = _chosen_choices("fp_4", ccy="EUR")
     assert pick_flight_option(fs, "USD") is None
     _, ln, _ = await flight_line(fs)
-    assert ln is None  # the unusable choice adds no flight line
+    assert ln is not None and ln.description.startswith("Distance-based rough estimate to ")  # the unusable choice adds no chosen line
 
 
 @pytest.mark.asyncio

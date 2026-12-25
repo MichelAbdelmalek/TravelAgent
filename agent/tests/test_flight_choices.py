@@ -310,3 +310,12 @@ def test_all_nearby_keep_reasons_and_cap():
     r1, r2 = rank_choices(rows), rank_choices(list(rows))
     assert len(r1) == 6 and "CHEAPEST" in r1[0].rank_reasons
     assert [c.model_dump() for c in r1] == [c.model_dump() for c in r2]
+
+
+def test_first_reason_prefers_a_real_empty_answer_over_a_not_live_source():
+    from app.models.sections import FareSkip, FareSkipReason, FareSource
+    from app.services.flight_choices import _first_reason
+
+    out = outcome([], skipped=[FareSkip(source=FareSource.DUFFEL_LIVE, reason=FareSkipReason.NOT_LIVE),
+                               FareSkip(source=FareSource.AVIASALES_CACHED, reason=FareSkipReason.NO_RESULT)])
+    assert _first_reason(out) == FareSkipReason.NO_RESULT
