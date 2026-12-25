@@ -22,7 +22,7 @@ from app.config import Settings
 
 log = logging.getLogger("app.places_budget")
 
-_MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
+_MONTH_RE = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 
 
 class Reserve(StrEnum):
@@ -43,11 +43,16 @@ def _parse(raw: str) -> tuple[str, int]:
     if not isinstance(data, dict) or set(data) != {"month", "count"}:
         raise _StoreError
     month, count = data["month"], data["count"]
-    if not isinstance(month, str) or _MONTH_RE.match(month) is None:
+    if not isinstance(month, str) or _MONTH_RE.fullmatch(month) is None:
         raise _StoreError
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
         raise _StoreError
     return month, count
+
+
+def _why(exc: BaseException) -> str:
+    cause = exc.__cause__
+    return type(cause).__name__ if cause is not None else type(exc).__name__
 
 
 class PlacesBudget:
@@ -61,6 +66,7 @@ class PlacesBudget:
         self._cap = cap
         self._clock = clock
         self._lock = asyncio.Lock()
+        self._why = ""
 
     def _month(self) -> str:
         return self._clock().astimezone(UTC).strftime("%Y-%m")
@@ -80,12 +86,15 @@ class PlacesBudget:
         now = self._month()
         try:
             lock_fd = os.open(str(self._path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
-        except OSError:
+        except OSError as exc:
+            self._why = type(exc).__name__
             return Reserve.STORE_ERROR, None
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
             month, count = self._load(now)
-            if month != now:
+            if month > now:
+                raise _StoreError  # future month or backwards clock: fail closed
+            if month < now:
                 count = 0
             if count + 1 > self._cap:
                 return Reserve.CAP_REACHED, count
@@ -97,7 +106,8 @@ class PlacesBudget:
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp, self._path)
-            except OSError:
+            except OSError as exc:
+                self._why = type(exc).__name__
                 if tmp:
                     try:
                         os.unlink(tmp)
@@ -105,7 +115,8 @@ class PlacesBudget:
                         pass
                 return Reserve.STORE_ERROR, None
             return Reserve.OK, count + 1
-        except (_StoreError, OSError):
+        except (_StoreError, OSError) as exc:
+            self._why = _why(exc)
             return Reserve.STORE_ERROR, None
         finally:
             os.close(lock_fd)
@@ -113,7 +124,10 @@ class PlacesBudget:
     async def reserve(self) -> Reserve:
         async with self._lock:
             status, used = await asyncio.to_thread(self._reserve_sync)
-        log.info("places_budget status=%s used=%s", status.value, used)
+        if status is Reserve.STORE_ERROR:
+            log.info("places_budget status=%s used=%s reason=%s", status.value, used, self._why)
+        else:
+            log.info("places_budget status=%s used=%s", status.value, used)
         return status
 
     def used(self) -> int | None:
@@ -121,7 +135,10 @@ class PlacesBudget:
             month, count = self._load(self._month())
         except (_StoreError, OSError):
             return None
-        return count if month == self._month() else 0
+        now = self._month()
+        if month > now:
+            return None
+        return count if month == now else 0
 
 
 _SHARED: PlacesBudget | None = None

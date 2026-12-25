@@ -115,3 +115,46 @@ async def test_count_above_cap_is_cap_reached(tmp_path):
     b = PlacesBudget(tmp_path / "u.json", 800, clock=at("2026-12-25"))
     assert await b.reserve() is Reserve.CAP_REACHED
     assert read(tmp_path)["count"] == 900
+
+
+@pytest.mark.parametrize(
+    "month",
+    ["2027-01", "9999-99", "2026-13", "0000-00", "2026-12\n", "２０２６-12", "2026-1", "2026-00"],
+)
+async def test_future_or_invalid_month_fails_closed(tmp_path, month):
+    p = tmp_path / "u.json"
+    content = json.dumps({"month": month, "count": 1})
+    p.write_text(content)
+    b = PlacesBudget(p, cap=5, clock=at("2026-12-25"))
+    assert await b.reserve() is Reserve.STORE_ERROR
+    assert p.read_text() == content
+    assert b.used() is None
+
+
+async def test_backwards_clock_fails_closed(tmp_path):
+    p = tmp_path / "u.json"
+    p.write_text('{"month":"2026-12","count":3}')
+    b = PlacesBudget(p, cap=5, clock=at("2026-11-30"))
+    assert await b.reserve() is Reserve.STORE_ERROR
+    assert read(tmp_path) == {"month": "2026-12", "count": 3}
+    assert b.used() is None
+
+
+@pytest.mark.parametrize("target", ["os.replace", "tempfile.mkstemp", "os.fsync"])
+async def test_write_failure_fails_closed(tmp_path, monkeypatch, target):
+    p = tmp_path / "u.json"
+    content = '{"month":"2026-12","count":1}'
+    p.write_text(content)
+
+    def boom(*a, **k):
+        raise OSError("disk")
+
+    mod, name = target.split(".")
+    import os as _os
+    import tempfile as _tf
+
+    monkeypatch.setattr(_os if mod == "os" else _tf, name, boom)
+    b = PlacesBudget(p, cap=5, clock=at("2026-12-25"))
+    assert await b.reserve() is Reserve.STORE_ERROR
+    assert p.read_text() == content
+    assert [f.name for f in tmp_path.iterdir() if f.name.startswith(".usage-")] == []
