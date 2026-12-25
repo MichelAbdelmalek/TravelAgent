@@ -28,6 +28,7 @@ from app.models.sections import (
     FlightSection,
     HotelSection,
     ItinerarySection,
+    PlacesToVisitSection,
     VisaSection,
 )
 
@@ -87,6 +88,7 @@ class PlanResult(BaseModel):
     checklist: ChecklistSection | None = None
     sources: list[Source] = Field(default_factory=list)
     based_on_job_id: UUID | None = None  # 1.21, server-set: the plan this one was made from
+    places_to_visit: PlacesToVisitSection | None = None  # 1.23, server-only
 
 
 # ----------------------------------------------------------------------------- synthesizer output

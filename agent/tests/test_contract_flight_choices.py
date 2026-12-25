@@ -33,7 +33,7 @@ def _choice(i: int) -> dict:
 
 
 def test_openapi_version_119_and_schemas():
-    assert 'version: "1.22"' in SPEC
+    assert 'version: "1.23"' in SPEC
     assert "1.19 adds" in SPEC
     for name in ("FlightChoice", "FlightNotice"):
         assert "1.19, server-only" in _schema_block(name)

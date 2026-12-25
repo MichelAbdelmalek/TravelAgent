@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TravelAgent agent service
-  version: "1.22"
+  version: "1.23"
   description: |
     Internal REST API of the Python agent service. Called only by the Java web app over the
     internal `backend` Docker network.
@@ -264,7 +264,7 @@ components:
       required: [severity, code, message]
       properties:
         severity: { $ref: "#/components/schemas/Severity" }
-        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, ENTRY_DATA_UNAVAILABLE, ENTRY_DATA_STALE, RESIDENCE_MAY_CHANGE_RULE, VISA_DATA_CONFLICT, ENTRY_NOT_ADMITTED, VISA_KB_UNAVAILABLE, VISA_KB_STALE, VISA_SOURCE_CHANGED, VISA_SOURCE_UNAVAILABLE, PERMIT_EXPIRES_DURING_TRIP, VISA_TIME_SHORT, FUNDS_PLAN_MISMATCH, VISA_EXPLAIN_RULE_BASED, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING, FLIGHT_SCAN_ONE_DATE, FLIGHT_SCAN_ONE_OPTION, FLIGHT_SCAN_NO_PRICE, FLIGHT_SCAN_DEFAULT_USED, FLIGHT_MONTH_HINT (1.16, INFO, month-level web-seen price comparison; the two months and prices are in message), FLIGHT_NEARBY_DATES (1.20, INFO, every flight choice is a nearby-dates fare), FLIGHT_CHOSEN (1.21, INFO, the plan uses a flight chosen on an earlier plan), FLIGHT_FARES_FLEX_BASIS (1.22, INFO, fares priced for the dates the plan uses in a flexible-dates plan)" }
+        code: { type: string, description: "e.g. VISA_LEAD_TIME, PASSPORT_VALIDITY, UNOFFICIAL_VISA_LINK, ENTRY_DATA_UNAVAILABLE, ENTRY_DATA_STALE, RESIDENCE_MAY_CHANGE_RULE, VISA_DATA_CONFLICT, ENTRY_NOT_ADMITTED, VISA_KB_UNAVAILABLE, VISA_KB_STALE, VISA_SOURCE_CHANGED, VISA_SOURCE_UNAVAILABLE, PERMIT_EXPIRES_DURING_TRIP, VISA_TIME_SHORT, FUNDS_PLAN_MISMATCH, VISA_EXPLAIN_RULE_BASED, BUDGET_OVER, COST_LIMIT, PLANNER_FALLBACK, MINOR_TRAVELING, FLIGHT_SCAN_ONE_DATE, FLIGHT_SCAN_ONE_OPTION, FLIGHT_SCAN_NO_PRICE, FLIGHT_SCAN_DEFAULT_USED, FLIGHT_MONTH_HINT (1.16, INFO, month-level web-seen price comparison; the two months and prices are in message), FLIGHT_NEARBY_DATES (1.20, INFO, every flight choice is a nearby-dates fare), FLIGHT_CHOSEN (1.21, INFO, the plan uses a flight chosen on an earlier plan), FLIGHT_FARES_FLEX_BASIS (1.22, INFO, fares priced for the dates the plan uses in a flexible-dates plan), PLACES_CAP_REACHED (1.23, INFO, the monthly free Google Places allowance is used up), PLACES_STORE_ERROR (1.23, INFO, the Places counter could not be read or written, so Google was not asked), PLACES_KEY_MISSING (1.23, INFO, no Google Places key is configured), PLACES_UNAVAILABLE (1.23, INFO, Google Places did not answer), PLACES_NO_CITY (1.23, INFO, no city to search for places)" }
         message: { type: string }
         traveler_refs: { type: array, items: { type: string } }
     Usage:
@@ -1140,6 +1140,7 @@ components:
         ai_generated: { type: boolean, default: false, description: "AI-written, possibly non-existent place (source of truth for the AI suggestion badge)." }
         verify_links: { type: array, items: { $ref: "#/components/schemas/Link" }, description: "Server-built search/map links to verify the place exists (kind SEARCH or MAP)." }
         verification: { allOf: [{ $ref: "#/components/schemas/PlaceVerification" }], nullable: true, description: "1.4, server-only." }
+        google: { allOf: [{ $ref: "#/components/schemas/GooglePlaceFacts" }], nullable: true, description: "1.23, server-only. Google Places facts for this hotel." }
     CityStay:
       type: object
       properties:
@@ -1150,6 +1151,7 @@ components:
         recommendations: { type: array, items: { $ref: "#/components/schemas/HotelRecommendation" } }
         search_links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         coverage_note: { type: string, nullable: true, description: "1.6, server-only. Shown when the city has no AI suggestions." }
+        google_hotels: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/HotelRecommendation" }, description: "1.23, server-only. Hotels found with Google Places; recommendations is unchanged." }
     HotelSection:
       type: object
       properties:
@@ -1238,6 +1240,60 @@ components:
         menu: { allOf: [{ $ref: "#/components/schemas/RestaurantMenu" }], nullable: true, description: "1.4, server-only." }
         review_points: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/ReviewPoint" }, description: "1.4, server-only; each point is a verified quote from a cited source. No ratings." }
         review_links: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Link" }, description: "1.4, deep links to review platforms (never fetched)." }
+        google: { allOf: [{ $ref: "#/components/schemas/GooglePlaceFacts" }], nullable: true, description: "1.23, server-only. Google Places facts for this restaurant." }
+    ReviewExcerpt:
+      type: object
+      required: [text, author]
+      description: "1.23, server-only. One Google review excerpt, stored verbatim; escape at render."
+      properties:
+        text: { type: string, maxLength: 600 }
+        author: { type: string }
+        author_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+        rating: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        when: { type: string, nullable: true }
+    GoogleReviewSummary:
+      type: object
+      required: [text, disclosure, reviews_link, flag_link]
+      description: "1.23, server-only. Google's AI summary of reviews, with its disclosure and links."
+      properties:
+        text: { type: string, maxLength: 1000 }
+        disclosure: { type: string, example: "Summarized with Gemini" }
+        reviews_link: { $ref: "#/components/schemas/Link" }
+        flag_link: { $ref: "#/components/schemas/Link" }
+    GooglePlaceFacts:
+      type: object
+      required: [place_id]
+      description: "1.23, server-only. Facts from Google Places for one place."
+      properties:
+        place_id: { type: string, maxLength: 300 }
+        rating: { type: number, minimum: 1, maximum: 5, nullable: true }
+        review_count: { type: integer, minimum: 0, nullable: true }
+        price_level: { allOf: [{ $ref: "#/components/schemas/PriceLevel" }], nullable: true }
+        excerpts: { type: array, maxItems: 2, items: { $ref: "#/components/schemas/ReviewExcerpt" } }
+        review_summary: { allOf: [{ $ref: "#/components/schemas/GoogleReviewSummary" }], nullable: true }
+        maps_link: { allOf: [{ $ref: "#/components/schemas/Link" }], nullable: true }
+    Attraction:
+      type: object
+      required: [id, name, google]
+      description: "1.23, server-only."
+      properties:
+        id: { type: string }
+        name: { type: string }
+        google: { $ref: "#/components/schemas/GooglePlaceFacts" }
+    CityPlaces:
+      type: object
+      required: [city]
+      description: "1.23, server-only."
+      properties:
+        city: { type: string }
+        top: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/Attraction" } }
+        gems: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/Attraction" } }
+    PlacesToVisitSection:
+      type: object
+      description: "1.23, server-only."
+      properties:
+        cities: { type: array, items: { $ref: "#/components/schemas/CityPlaces" } }
+        attribution: { type: string, default: "Google Maps" }
     Phrase:
       type: object
       properties: { language: { type: string }, phrase: { type: string }, translation: { type: string } }
@@ -1462,7 +1518,7 @@ components:
       type: object
       required: [contract_version, job_id, generated_at, status, section_status, disclaimer]
       properties:
-        contract_version: { type: string, example: "1.12", description: "1.22 adds the INFO warning code FLIGHT_FARES_FLEX_BASIS (documentation only: the warning code is a free string, no schema change). 1.21 adds POST /v1/plans/{job_id}/picks/{pick_id}/replan with FlightReplanRequest, FlightSection.chosen_flight_id and PlanResult.based_on_job_id (additive and server-only; the request is unchanged). 1.20 adds FlightChoice.dates_differ (additive and server-only; the request is unchanged). 1.19 adds the flight choices (FlightSection.flight_choices, at most 6) and flight_notice with their schemas (additive and server-only; the request is unchanged). 1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
+        contract_version: { type: string, example: "1.12", description: "1.23 adds Google place facts (GooglePlaceFacts, ReviewExcerpt, GoogleReviewSummary) on HotelRecommendation.google and Restaurant.google, CityStay.google_hotels (at most 5), PlanResult.places_to_visit (PlacesToVisitSection, CityPlaces, Attraction) and the INFO warning codes PLACES_CAP_REACHED, PLACES_STORE_ERROR, PLACES_KEY_MISSING, PLACES_UNAVAILABLE, PLACES_NO_CITY (all additive and server-only; the request is unchanged). 1.22 adds the INFO warning code FLIGHT_FARES_FLEX_BASIS (documentation only: the warning code is a free string, no schema change). 1.21 adds POST /v1/plans/{job_id}/picks/{pick_id}/replan with FlightReplanRequest, FlightSection.chosen_flight_id and PlanResult.based_on_job_id (additive and server-only; the request is unchanged). 1.20 adds FlightChoice.dates_differ (additive and server-only; the request is unchanged). 1.19 adds the flight choices (FlightSection.flight_choices, at most 6) and flight_notice with their schemas (additive and server-only; the request is unchanged). 1.18 adds POST /v1/plans/{job_id}/fares/{pick_id}/book-link with FareBookLinkRequest and FareBookLink (additive; the result schema is unchanged). 1.17 adds the flight fare picks (FlightSection.fare_picks, at most 3) and fare_search with their schemas (additive and server-only; the request is unchanged). 1.14 adds POST /v1/plans/{job_id}/visa/paste (the entry-rule paste, used for one plan only), its two schemas and FactRef.via_paste (all additive; the result schema is unchanged). 1.13 adds the stateless POST /v1/paste/visa route and its two schemas (additive; the result schema is unchanged). 1.12 adds the flight evidence fields (per-price carriers, stops, via, duration, times, bags, stated scope, dates and FX rate; option stops_basis, median and observation count; research skip reasons, cached and degraded; route info and airport comparison), all additive and server-only. 1.11 adds the visa application facts, six entry research reasons, the entry research start_link/checked_on/source and the optional request field residence.city (all additive; server-only except the request field). 1.10 adds the AWAITING_INPUT job status, PlanStatus.question, the answer route and Capabilities.hitl_enabled (all additive; the result schema is unchanged). 1.9 adds the optional request fields arranged and skip_dates; the result schema is unchanged. 1.8 adds the entry research reason, the itinerary item kind EVENT with event_source and the flight figure_low (all additive and server-only). 1.7 adds the place status DISTRICT, lean neutral and not_priced, the budget intercity_at_risk flag and the essentials transit_pass (all additive and server-only). 1.6 adds link check states (BROKEN, BLOCKED, UNREACHABLE), FlightLabel OTHER, the flight figure basis and return stops, the open-jaw suggestion, hotel coverage notes, itinerary item kinds (TRANSFER), the INTERCITY budget line kind, place osm_class and lean cost_unknown (all additive; server-only except FlightLabel OTHER). 1.5 adds the budget tier, the lean plan, the realistic minimum, flight price evidence (date_evidence, price_max_seen, price_figure), itinerary day trips and interest tags, the visa channel origin and the daily funds rule (all additive and server-only). 1.4 adds RESEARCHED provenance, Link.check_status, place verification, restaurant menu/review fields and day meals; 1.1 adds the flight offer fields; 1.2 adds AI content labels and the INCOMPLETE budget status; 1.3 adds the visa provenance, checklist, timeline, tips and funds fields (all additive; 1.0-1.2 payloads still parse). PlanRequest is unchanged up to 1.8; 1.9 adds the two optional fields (a 1.0 payload without them is unchanged)." }
         job_id: { type: string, format: uuid }
         generated_at: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/JobStatus" }
@@ -1489,3 +1545,4 @@ components:
         checklist: { allOf: [{ $ref: "#/components/schemas/ChecklistSection" }], nullable: true }
         sources: { type: array, items: { $ref: "#/components/schemas/Source" } }
         based_on_job_id: { type: string, format: uuid, nullable: true, description: "1.21, server-set. The plan this one was made from." }
+        places_to_visit: { allOf: [{ $ref: "#/components/schemas/PlacesToVisitSection" }], nullable: true, description: "1.23, server-only. Places to visit from Google Places." }

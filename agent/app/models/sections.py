@@ -1006,6 +1006,46 @@ class FlightSection(_Lenient):
     chosen_flight_id: str | None = Field(default=None, pattern=r"^fp_[1-9][0-9]?$", json_schema_extra=SERVER_ONLY)
 
 
+# ----------------------------------------------------------------------------- GOOGLE PLACES (1.23)
+
+_GOOGLE_PRICE = {
+    "PRICE_LEVEL_INEXPENSIVE": PriceLevel.BUDGET,
+    "PRICE_LEVEL_MODERATE": PriceLevel.MODERATE,
+    "PRICE_LEVEL_EXPENSIVE": PriceLevel.EXPENSIVE,
+    "PRICE_LEVEL_VERY_EXPENSIVE": PriceLevel.VERY_EXPENSIVE,
+}
+
+
+def google_price_level(value: str | None) -> PriceLevel | None:
+    """Map a Google priceLevel string to our enum; anything else is None."""
+    return _GOOGLE_PRICE.get(value) if value else None
+
+
+class ReviewExcerpt(_Lenient):
+    text: str = Field(max_length=600)
+    author: Short
+    author_link: Link | None = None
+    rating: int | None = Field(default=None, ge=1, le=5)
+    when: Short | None = None
+
+
+class GoogleReviewSummary(_Lenient):
+    text: str = Field(max_length=1000)
+    disclosure: Short
+    reviews_link: Link
+    flag_link: Link
+
+
+class GooglePlaceFacts(_Lenient):
+    place_id: str = Field(max_length=300)
+    rating: float | None = Field(default=None, ge=1, le=5)
+    review_count: int | None = Field(default=None, ge=0)
+    price_level: PriceLevel | None = None
+    excerpts: Annotated[list[ReviewExcerpt], BeforeValidator(_cap(2))] = Field(default_factory=list)
+    review_summary: GoogleReviewSummary | None = None
+    maps_link: Link | None = None
+
+
 # ----------------------------------------------------------------------------- HOTELS
 
 
@@ -1029,6 +1069,8 @@ class HotelRecommendation(_Lenient):
     verify_links: list[Link] = Field(default_factory=list, json_schema_extra=SERVER_ONLY)
     # ---- 1.4 additive, server-only
     verification: PlaceVerification | None = Field(default=None, json_schema_extra=SERVER_ONLY)
+    # ---- 1.23 additive, server-only
+    google: GooglePlaceFacts | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class CityStay(_Lenient):
@@ -1039,6 +1081,9 @@ class CityStay(_Lenient):
     recommendations: list[HotelRecommendation] = Field(default_factory=list, description="At most 4")
     search_links: list[Link] = Field(default_factory=list)
     coverage_note: Short | None = Field(default=None, json_schema_extra=SERVER_ONLY)  # 1.6
+    google_hotels: Annotated[list[HotelRecommendation], BeforeValidator(_cap(5))] = Field(  # 1.23
+        default_factory=list, json_schema_extra=SERVER_ONLY
+    )
 
 
 class HotelSection(_Lenient):
@@ -1114,6 +1159,26 @@ class ItinerarySection(_Lenient):
     )
 
 
+# ----------------------------------------------------------------------------- PLACES TO VISIT (1.23)
+
+
+class Attraction(_Lenient):
+    id: str
+    name: Short
+    google: GooglePlaceFacts
+
+
+class CityPlaces(_Lenient):
+    city: Short
+    top: Annotated[list[Attraction], BeforeValidator(_cap(6))] = Field(default_factory=list)
+    gems: Annotated[list[Attraction], BeforeValidator(_cap(4))] = Field(default_factory=list)
+
+
+class PlacesToVisitSection(_Lenient):
+    cities: list[CityPlaces] = Field(default_factory=list)
+    attribution: str = "Google Maps"
+
+
 # ----------------------------------------------------------------------------- DINING
 
 
@@ -1144,6 +1209,8 @@ class Restaurant(_Lenient):
     review_links: Annotated[list[Link], BeforeValidator(_cap(3))] = Field(
         default_factory=list, json_schema_extra=SERVER_ONLY
     )
+    # ---- 1.23 additive, server-only
+    google: GooglePlaceFacts | None = Field(default=None, json_schema_extra=SERVER_ONLY)
 
 
 class Phrase(_Lenient):
