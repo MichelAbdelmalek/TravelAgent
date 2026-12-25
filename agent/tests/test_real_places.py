@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -162,3 +163,52 @@ def test_real_places_logs_clean(caplog):
     txt = caplog.text
     assert "Paris" not in txt and not any(n in txt for n in FIXTURE_NAMES + FIXTURE_REVIEW_SNIPPETS)
     assert real_places.logger.name == "app.real_places"
+
+
+async def test_hotels_section_not_requested_no_hotel_calls(settings):
+    req, brief = setup(sections=["DINING", "ITINERARY"])
+    c = FakeClient()
+    await fetch_real_places(c, on(settings), req, brief)
+    assert PlaceKind.HOTEL not in {k for _, k, _ in c.calls} and c.calls
+
+
+async def test_hotels_section_missing_no_hotel_calls(settings):
+    req, brief = setup()
+    c = FakeClient()
+    await fetch_real_places(c, on(settings), req, brief, {Section.DINING, Section.ITINERARY})
+    assert PlaceKind.HOTEL not in {k for _, k, _ in c.calls} and c.calls
+
+
+async def test_no_kind_left_no_calls(settings):
+    req, brief = setup(sections=["FLIGHTS"])
+    c = FakeClient()
+    assert await fetch_real_places(c, on(settings), req, brief) == ([], [])
+    assert c.calls == []
+
+
+def test_same_city_twice_uses_each_stays_dates():
+    import copy
+
+    req, brief = setup()
+    sec = fallbacks.hotels_fallback(req, brief, OFFICIAL)
+    s2 = copy.deepcopy(sec.city_stays[0])
+    s2.check_in, s2.check_out = s2.check_out, s2.check_out.replace(day=s2.check_out.day + 2)
+    sec.city_stays.append(s2)
+    apply_hotels(sec, [CityResults("Paris", fixture(PlaceKind.HOTEL), None, None)], req, brief, OFFICIAL, [])
+    u1, u2 = (st.google_hotels[0].links[0].url for st in sec.city_stays)
+    assert sec.city_stays[0].check_in.isoformat() in u1 and sec.city_stays[1].check_in.isoformat() in u2 and u1 != u2
+
+
+async def test_overall_timeout_keeps_finished(settings, monkeypatch):
+    monkeypatch.setattr(real_places, "OVERALL_TIMEOUT_S", 0.2)
+
+    class Slow(FakeClient):
+        async def text_search(self, query, kind, *, language, page_size):
+            if kind is PlaceKind.ATTRACTION:
+                await asyncio.sleep(5)
+            return await super().text_search(query, kind, language=language, page_size=page_size)
+
+    req, brief = setup()
+    res, warns = await fetch_real_places(Slow(), on(settings), req, brief)
+    assert res[0].hotels and res[0].restaurants and res[0].attractions is None
+    assert [w.code for w in warns] == ["PLACES_UNAVAILABLE"]

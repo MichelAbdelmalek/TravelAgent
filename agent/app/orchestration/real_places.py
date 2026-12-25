@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.models.brief import TripBrief
-from app.models.common import DataSource, LinkKind, Severity, Warning_
+from app.models.common import DataSource, LinkKind, Section, Severity, Warning_
 from app.models.request import PlanRequest
 from app.models.sections import (
     GooglePlaceFacts,
@@ -33,6 +33,7 @@ from app.tools.places import GPlace, PlaceKind, PlacesClient, PlacesSkip, Places
 logger = logging.getLogger("app.real_places")
 
 CONCURRENCY = 3
+OVERALL_TIMEOUT_S = 45.0
 _PAGE = {PlaceKind.HOTEL: 10, PlaceKind.RESTAURANT: 10, PlaceKind.ATTRACTION: 20}
 
 NOTICES: dict[str, str] = {
@@ -65,7 +66,8 @@ def _reason_code(reason: PlacesSkip) -> str:
 
 
 async def fetch_real_places(
-    client: PlacesClient | None, settings: Settings, req: PlanRequest, brief: TripBrief
+    client: PlacesClient | None, settings: Settings, req: PlanRequest, brief: TripBrief,
+    present: set[Section] | None = None,
 ) -> tuple[list[CityResults], list[Warning_]]:
     if not settings.places_flag:
         return [], []
@@ -89,9 +91,9 @@ async def fetch_real_places(
     reasons: list[PlacesSkip] = []
 
     async def one(city: str, country: str, kind: PlaceKind) -> list[GPlace] | None:
-        q = place_rank.query(kind, city, country_name(country), diet if kind is PlaceKind.RESTAURANT else None)
         async with sem:
             try:
+                q = place_rank.query(kind, city, country_name(country), diet if kind is PlaceKind.RESTAURANT else None)
                 return await client.text_search(q, kind, language=lang, page_size=_PAGE[kind])
             except PlacesUnavailable as e:
                 reasons.append(e.reason)
@@ -100,9 +102,32 @@ async def fetch_real_places(
                 reasons.append(PlacesSkip.HTTP_ERROR)
             return None
 
-    kinds = [PlaceKind.RESTAURANT, PlaceKind.ATTRACTION] if arranged else [PlaceKind.HOTEL, PlaceKind.RESTAURANT, PlaceKind.ATTRACTION]
-    jobs = [[one(s.city, s.country, k) for k in kinds] for s in stops]
-    flat = await asyncio.gather(*(c for row in jobs for c in row))
+    wanted = set(req.options.sections)
+
+    def usable(sec: Section) -> bool:
+        return sec in wanted and (present is None or sec in present)
+
+    kinds = []
+    if usable(Section.HOTELS) and not arranged:
+        kinds.append(PlaceKind.HOTEL)
+    if usable(Section.DINING):
+        kinds.append(PlaceKind.RESTAURANT)
+    if usable(Section.ITINERARY):
+        kinds.append(PlaceKind.ATTRACTION)
+    if not kinds:
+        return [], []
+    tasks = [asyncio.ensure_future(one(s.city, s.country, k)) for s in stops for k in kinds]
+    _done, pending = await asyncio.wait(tasks, timeout=OVERALL_TIMEOUT_S)
+    for t in pending:
+        t.cancel()
+    if pending:
+        reasons.append(PlacesSkip.TIMEOUT)
+    flat: list[list[GPlace] | None] = []
+    for t in tasks:
+        if t in pending or t.cancelled() or t.exception() is not None:
+            flat.append(None)
+        else:
+            flat.append(t.result())
     out: list[CityResults] = []
     n = len(kinds)
     for i, s in enumerate(stops):
@@ -167,19 +192,18 @@ def apply_hotels(
     sec: HotelSection, results: list[CityResults], req: PlanRequest, brief: TripBrief, official: OfficialDomains, urls: list[str]
 ) -> int:
     by_city = {r.city.casefold(): r for r in results if r.hotels}
-    stops = {s.city.casefold(): s for s in brief.city_plan}
     pty, acc = brief.party, req.preferences.accommodation
     added = 0
     for stay in sec.city_stays:
-        res, stop = by_city.get(stay.city.casefold()), stops.get(stay.city.casefold())
-        if res is None or res.hotels is None or stop is None:
+        res = by_city.get(stay.city.casefold())
+        if res is None or res.hotels is None:
             continue
         recs: list[HotelRecommendation] = []
         for p in place_rank.rank(res.hotels, place_rank.MAX_HOTELS):
             try:
                 facts = to_facts(p, official, urls)
                 url = dl.booking_search_url(
-                    f"{p.name}, {stop.city}", stop.check_in, stop.check_out, pty.adults,
+                    f"{p.name}, {stay.city}", stay.check_in, stay.check_out, pty.adults,
                     pty.children_ages + [1] * pty.infants, acc.rooms, None, None, req.budget.currency,
                 )
                 bk = make_link(url, f"Search {p.name} on Booking.com", LinkKind.BOOKING, official)

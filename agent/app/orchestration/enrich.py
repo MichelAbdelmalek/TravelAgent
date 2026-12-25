@@ -1161,7 +1161,9 @@ class Enricher:
         """Real Google places per stay city, no LLM, never raises. Hotels now; restaurants and attractions are kept in
         self.real_places for later steps. Flag off: nothing happens."""
         try:
-            results, warns = await real_places.fetch_real_places(self.ctx.places, self.settings, req, brief)
+            results, warns = await real_places.fetch_real_places(
+                self.ctx.places, self.settings, req, brief, {k for k, v in sections.items() if v is not None}
+            )
         except Exception:  # noqa: BLE001
             logger.info("real_places_failed")
             return
