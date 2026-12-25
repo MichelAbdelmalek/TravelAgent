@@ -373,7 +373,9 @@ def assemble(
 
     fl = sections.get(Section.FLIGHTS)
     ho = sections.get(Section.HOTELS)
-    used_places = any(getattr(sections.get(s), "attribution", None) for s in (Section.ITINERARY, Section.DINING))
+    used_places = any(getattr(sections.get(s), "attribution", None) for s in (Section.ITINERARY, Section.DINING)) or (
+        isinstance(ho, HotelSection) and ho.data_source is DataSource.GOOGLE_PLACES
+    )
     return PlanResult(
         job_id=job.job_id,
         generated_at=_now(),

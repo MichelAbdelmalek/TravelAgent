@@ -37,7 +37,7 @@ from app.models.sections import (
     ItinerarySection,
     VisaSection,
 )
-from app.orchestration import fallbacks, lean_text, places, tabs, visa_explain
+from app.orchestration import fallbacks, lean_text, places, real_places, tabs, visa_explain
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
 from app.orchestration.synthesizer import (
     build_flights_summary_prompt,
@@ -354,6 +354,7 @@ class Enricher:
         self._fx: Any = None
         self._deep_partial = False
         self._veg_done = False
+        self.real_places: list[real_places.CityResults] = []  # Google results of this job, for the dining and itinerary steps
         self._level = "MID"  # budget_level enum of this job (A9.5 stars check)
         self._moved = 0  # A9.3: suggestions moved to another stay city of the trip (counts only)
         self._dropped_wrong_city = 0
@@ -537,6 +538,7 @@ class Enricher:
                 "ai_fallback step=%s code=%s detail=%s", step, fcode, detail, extra={"event": "ai_fallback", "step": step, "reason": fcode}
             )
         await self._veg_osm(req, brief, sections, res, on_section)  # no-op when it already ran (or is disabled)
+        await self._real_places(req, brief, sections, res, on_section)
         self._order_dining(sections, res, on_section)
         if mode_allows_llm:
             self._place_meals(req, sections, res, on_section)
@@ -1152,6 +1154,27 @@ class Enricher:
             on_section(Section.DINING, dining, urls, ai_written_warning(STEP_DINING))
 
     # ------------------------------------------------------------------ nearby candidates (A7.5), no LLM
+    async def _real_places(
+        self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
+        on_section: SectionCallback | None,
+    ) -> None:
+        """Real Google places per stay city, no LLM, never raises. Hotels now; restaurants and attractions are kept in
+        self.real_places for later steps. Flag off: nothing happens."""
+        try:
+            results, warns = await real_places.fetch_real_places(self.ctx.places, self.settings, req, brief)
+        except Exception:  # noqa: BLE001
+            logger.info("real_places_failed")
+            return
+        self.real_places = results
+        res.warnings.extend(warns)
+        hotels = sections.get(Section.HOTELS)
+        if not isinstance(hotels, HotelSection) or not results:
+            return
+        urls: list[str] = []
+        if real_places.apply_hotels(hotels, results, req, brief, self.ctx.official, urls) and on_section is not None:
+            warn = ai_written_warning(STEP_HOTELS) if STEP_HOTELS in res.ai_tabs else rule_based_warning(STEP_HOTELS, _fb(res, STEP_HOTELS))
+            on_section(Section.HOTELS, hotels, urls, warn)
+
     async def _veg_osm(
         self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
         on_section: SectionCallback | None,
