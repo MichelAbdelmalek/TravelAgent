@@ -1,52 +1,56 @@
-# Hotels from Google Places, free tier only: design
+# Real places from Google Places (hotels, restaurants, attractions, hidden gems), free tier only: design
 
-Date: 2026-12-25. Status: approved by the user in conversation (the 800 calls per month cap is the assistant's call, open to change).
+Date: 2026-12-25. Status: DRAFT v2 awaiting the user's approval (v1 covered hotels only). The 800 calls per month cap and the "hidden gem" rule are the assistant's calls.
 
 ## Intent
-The user wants real hotels with user ratings and reviews in the hotels tab, "like flights do", and wants to stay inside Google's free monthly allowance so nothing is ever billed. Today the tab shows areas plus Booking.com and Google search links (`HOTELS_NAMED=false`), because no free price source exists (Amadeus is shut down, Hotellook closed on 20 Oct 2025, Booking.com Demand API and trivago need partner contracts).
+The user wants real, named places with user ratings and a summary of what reviewers say, "like flights do", for hotels, restaurants and tourist places including hidden gems in each city of the plan, and wants to stay inside Google's free monthly allowance ALL THE TIME so nothing is ever billed. Today the hotels tab shows areas and Booking.com/Google search links, the food tab shows AI-suggested restaurants flagged "may not exist, verify", and the itinerary is AI-written with an OpenStreetMap check. No free price source exists (Amadeus shut down, Hotellook closed 20 Oct 2025, Booking.com Demand API and trivago need partner contracts, Google has no public flights API).
 
 ## Goals
-- Per stay city, up to 5 real hotels from Google Places (New): name, rating out of 5, review count, price level when Google returns one, up to 2 review excerpts quoted exactly with author and attribution, Google Maps link.
-- Hard guard so the free allowance cannot be exceeded.
-- Everything else (areas, search links, indicative prices, budget estimate) stays as it is when the feature is off, over its cap, or fails.
+- Per stay city, from Google Places (New): up to 5 hotels, up to 5 restaurants (diet-aware), up to 6 top attractions and up to 4 hidden gems. Each shows name, rating out of 5, review count, price level when returned, Google Maps link, and Google's own review summary when Google provides one.
+- Up to 2 review excerpts per place (the API returns at most 5 reviews per place, so excerpts are labelled "sample of reviews"; the rating and Google's summary reflect all reviews).
+- A guard that keeps usage inside the free allowance at all times.
+- Everything else (areas, search links, AI sections, budget estimate) stays as today when the feature is off, over its cap, or failing.
 
 ## Non-goals
-- Real nightly prices or availability (no source; needs Duffel Stays or a partner contract, a later project).
-- Booking inside the app. Photos. Place Details calls. Caching Google content (their terms forbid storing it beyond the place ID).
-- Any AI-written text about these hotels: names, ratings and reviews come from Google only and are never rewritten by the LLM.
+- Real nightly prices or availability (no source; Duffel Stays or a partner contract later).
+- Booking inside the app. Photos. Place Details calls. Caching Google content (terms forbid storing it beyond the place ID).
+- Feeding Google text to our local LLM, or writing our own review summaries (terms risk and a weak model). Only Google's `reviewSummary` is used.
+- Rewriting the itinerary engine: phase 1 shows the real attractions and gems as their own lists; using them as inputs to the day-by-day AI itinerary is a possible phase 2, not part of this work.
+- Filtering by words found in reviews (that would be our own analysis of Google text); ranking uses Google's rating and review count only.
 
 ## Anti-goals
-Any Google bill. Any traveller data (names, dates of birth, nationality, party details) sent to Google. An invented or paraphrased review.
+Any Google bill. Any traveller data (names, birth dates, nationality, party details, passport) sent to Google. An invented, edited or paraphrased review or summary.
 
 ## Constraints
-- Security first: key only in env as `GOOGLE_PLACES_API_KEY` (secret, never logged), host `places.googleapis.com` added to the existing outbound allowlist and SSRF guard, response shape validated, output sanitised in the web app, URLs pass the existing provenance check.
-- Only the city and country text of the stay goes into the query ("hotels in Paris, France"). The request carries a field mask that asks for only the fields shown.
-- Free allowance: Google's pricing page lists Text Search Enterprise 1,000 free per month and Text Search Enterprise + Atmosphere 1,000 free per month (USD 35 and 40 per 1,000 beyond). Which tier holds `rating`, `userRatingCount`, `reviews` and `priceLevel` is NOT stated on that page: the builder must confirm it from the SKU details page and count against the smallest free cap of any tier the field mask touches.
-- No cache of Google content. Review text is shown with the attribution Google's policy requires (https://developers.google.com/maps/documentation/places/web-service/policies).
-- Contract change is additive (1.23): `contracts/openapi.yaml`, the Pydantic models in `agent/app/models` and the Java records in `web/.../contract` change together, then both test suites run.
-- Only the `web` service publishes a port. The agent container is read-only today with a tmpfs `/tmp`, so a persisted counter needs one new small named volume.
+- Security first: key only in env (`GOOGLE_PLACES_API_KEY`, secret, never logged), host `places.googleapis.com` on the outbound allowlist and SSRF guard, response shape validated, output sanitised in the web app, URLs through the existing provenance check, review text HTML-escaped.
+- Only the city and country text plus a generic category phrase ("hotels in Paris, France", "vegetarian restaurants in ...", "top tourist attractions in ...") goes to Google. A diet tag is not personal data but is sent only as a generic word.
+- Free allowance (Google pricing page, first tier): Text Search Pro 5,000, Enterprise 1,000, Enterprise + Atmosphere 1,000 free per month; USD 32/35/40 per 1,000 beyond. Which tier holds `rating`, `userRatingCount`, `reviews`, `priceLevel` and `reviewSummary` is NOT stated on that page: the builder must confirm it from the SKU details page. Every call counts against the SMALLEST free cap of any tier the field mask touches (1,000 at worst).
+- Google's required display rules: attribution for place details and reviews with author and links; `reviewSummary` must show "Summarized with Gemini", link to the reviews on Google Maps (`reviewSummary.reviewsUri`) and offer the flag-content link; the summary is not guaranteed for every place, so it is optional in the UI. Policies: https://developers.google.com/maps/documentation/places/web-service/policies and https://developers.google.com/maps/documentation/places/web-service/review-summaries
+- No cache of Google content; fetch live per plan.
+- Contract change additive (1.23): `contracts/openapi.yaml`, Pydantic models in `agent/app/models` and Java records in `web/.../contract` change together, then both suites run.
+- Only `web` publishes a port. The agent container is read-only with a tmpfs `/tmp`, so the persisted counter needs one new small named volume.
 
 ## Approaches considered
-1. **Google Places Text Search, one call per city, free-tier counter (chosen).** Self-serve, gives real named hotels with ratings and reviews, cost is zero while under the cap.
-2. Booking.com Demand API or trivago: closed to us (partner contract / invite only). Rejected.
-3. Duffel Stays: has real rates and ratings, but the account is test only and Stays access is unconfirmed. Kept as the later route for real prices.
-4. Scraping Google Hotels, Booking or trivago: breaks their rules. Rejected.
+1. **Google Places Text Search, shared free-tier counter, Google's own review summary (chosen).** Self-serve, real named places, summary reflects all reviews, zero cost under the cap.
+2. Local LLM summarises the (at most 5) excerpts: weaker, not "all reviews", and a terms risk. Rejected.
+3. Booking.com Demand API, trivago: closed to us. Duffel Stays: later, for prices. Scraping Google Maps/Flights/Hotels, Booking, trivago: breaks their rules. Rejected.
+4. TripAdvisor content API for reviews: unverified terms and also a handful of reviews. Not pursued.
 
 ## Design (the how)
-- **Flag and settings:** `PLACES_HOTELS_ENABLED` (default false), `GOOGLE_PLACES_API_KEY`, `PLACES_MONTHLY_CAP` (default 800; validated 1..900 so a typo cannot exceed the free 1,000), `PLACES_MAX_CITIES_PER_PLAN` (default 3), per-call timeout, one hotel list size of 5.
-- **Free-tier guard:** a monthly counter (calendar month, UTC) saved to a small JSON file on a new named volume, checked and incremented before every Google call, fail closed: if the file cannot be read or written, or the cap is reached, no Google call is made and the tab falls back to today's content with an INFO notice that says why. A failed or timed-out call still counts. A short circuit breaker stops repeat failures. The counter file holds only a month key and a number.
-- **Defence in depth outside the code:** the user sets a Google Cloud daily quota limit on the Places API and a budget alert at 1 USD. The final handoff lists the exact console steps. This is the only limit that holds if the counter has a bug.
-- **Where it runs:** in the hotels specialist's deterministic path, per stay city that has a real city name. A country-only destination (no city) makes no call and the tab says to name a city. The `arranged` accommodation case stays "skip hotel search".
-- **Ranking and filter (rules, no LLM):** drop hotels with fewer than 20 reviews or a rating under 3.5, sort by rating weighted by review count, keep 5. Respect `min_stars` only if Google returns a comparable field; otherwise ignore it and say so.
-- **Display:** hotels tab (web, print, Markdown) shows each hotel with rating, review count, excerpts with author and "Google" attribution, Google Maps link and the existing Booking.com search link per hotel; prices stay "indicative" with the existing links. Badge "Rated by Google users".
-- **Budget:** unchanged (tier estimate). A Google price level is shown as a hint only and never enters the budget.
-- **Notices (additive warning codes, free strings):** over the monthly cap, key missing, Google error or timeout, no named city. Never blocks the plan.
-- **Logs:** counts, status and seconds only. No query text, no hotel names, no review text, no key.
+- **Flags and settings:** `PLACES_ENABLED` (default false), `GOOGLE_PLACES_API_KEY`, `PLACES_MONTHLY_CAP` (default 800, validated 1..900, one counter shared by all categories), `PLACES_MAX_CITIES_PER_PLAN` (default 3), per-call timeout.
+- **Calls:** per stay city with a real city name, three Text Search calls: hotels, restaurants (diet word from the plan, otherwise "restaurants"), attractions. Hidden gems come from the attractions result (up to 20 places) with no fourth call: top attractions are the highest review counts; hidden gems are rated 4.5 or higher with about 50 to 500 reviews and not among the top ones (rule, builder may tune the numbers). About 266 one-city plans fit in 800 calls.
+- **Free-tier guard, fail closed:** a monthly counter (UTC calendar month) in a small JSON file on a new named volume, checked and incremented before every Google call. If the file is unreadable or unwritable, the cap is reached, the key is missing or the flag is off, no call is made and the plan shows today's content with an INFO notice saying why. A failed or timed-out call still counts. A short circuit breaker stops repeated failures. The file holds only a month key and a number.
+- **Hard stop outside the code (user action, listed in the final handoff):** in Google Cloud set a Places API (New) daily request quota of 30 (at most about 930 a month) and a budget alert at USD 1, and restrict the key to Places API (New). This holds even if the counter has a bug. A card on the billing account is required by Google even for the free tier.
+- **Ranking (rules only):** drop places under 20 reviews or rating under 3.5 (gems use their own rule), sort by rating weighted by review count.
+- **Display:** hotels tab, food tab and a new "Places to visit" block (top attractions and "Hidden gems") in web, print and Markdown: rating, review count, price level hint, excerpts labelled as a sample with author, Google summary with its three required elements, Google Maps link, existing Booking.com link for hotels. Real places replace the AI-suggested restaurants for a city when Google returns results; AI items keep their "verify" label when it does not.
+- **Budget:** unchanged. A price level never enters the budget.
+- **Notices (additive warning codes, free strings):** over the monthly cap, key missing, Google error or timeout, no named city. Never blocks the plan. Country-only destinations make no calls.
+- **Logs:** counts, status and seconds only. No query text, place names, review text or key.
 
 ## What the builder decides
-Exact Pydantic field names and types for the new hotel fields, the template layout, which tier each field belongs to (must be verified), test fixtures (hand-written from Google's documented response shape and marked UNVERIFIED until a real response is recorded), and how the counter file is locked for concurrent plans.
+Pydantic field names and types for the new fields, template layout, the exact tier of each field (must be verified), fixture shapes (hand-written from Google's documented Text Search response and marked UNVERIFIED until a real response is recorded), counter file locking for concurrent plans, how the restaurant diet word maps from the plan's diet tags.
 
 ## Open items for the user
-- Create the Google Cloud project, enable billing (a card is required even for the free tier), create a key restricted to the Places API (New), and set the quota and budget alert. The assistant never sees or prints the key; the user puts it in `.env`.
-- Confirm the 800 per month cap (about 800 city searches).
-- Deploy order: agent before web. Rollback: `PLACES_HOTELS_ENABLED=false`.
+- Create the Google Cloud project and billing account, create a key restricted to Places API (New), set the daily quota of 30 and the USD 1 budget alert, put the key in `.env` (the assistant never sees or prints it).
+- Confirm: 800 calls per month cap; phase 2 (real places feeding the AI itinerary) later.
+- Deploy: agent before web. Rollback: `PLACES_ENABLED=false`.
