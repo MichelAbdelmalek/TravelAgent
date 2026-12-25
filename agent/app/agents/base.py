@@ -39,7 +39,6 @@ class AgentContext:
     official: OfficialDomains
     amadeus: Any | None = None  # AmadeusClient
     places: PlacesClient | None = None
-    places_cache: dict = field(default_factory=dict)  # per job (Google terms: no long-term caching)
     entry_llm: Any | None = None  # EntryLlm for the entry-type research fallback (hybrid mode only)
     fares: Any | None = None  # FareService (contract 1.17); None = no fare sources
     pinned_choice: Any | None = None  # FlightChoice a re-plan keeps (contract 1.21); None = search fares as usual

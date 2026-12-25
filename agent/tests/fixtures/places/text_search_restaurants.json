@@ -1,0 +1,160 @@
+{
+  "places": [
+    {
+      "id": "r1",
+      "displayName": {
+        "text": "Chez Marie",
+        "languageCode": "en"
+      },
+      "rating": 4.6,
+      "userRatingCount": 980,
+      "googleMapsUri": "https://maps.google.com/?cid=r1",
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 3",
+            "uri": "https://www.google.com/maps/contrib/3"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 4",
+            "uri": "https://www.google.com/maps/contrib/4"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Chez Marie.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "r2",
+      "displayName": {
+        "text": "Green Table",
+        "languageCode": "en"
+      },
+      "rating": 4.4,
+      "userRatingCount": 210,
+      "googleMapsUri": "https://maps.google.com/?cid=r2",
+      "priceLevel": "PRICE_LEVEL_INEXPENSIVE",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Green Table.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "r3",
+      "displayName": {
+        "text": "Le Coin",
+        "languageCode": "en"
+      },
+      "rating": 4.0,
+      "userRatingCount": 15,
+      "googleMapsUri": "https://maps.google.com/?cid=r3"
+    }
+  ]
+}

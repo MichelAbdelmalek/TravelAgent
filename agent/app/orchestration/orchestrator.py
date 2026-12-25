@@ -148,7 +148,6 @@ class Orchestrator:
             official=self.svc.official,
             amadeus=self.svc.amadeus,
             places=self.svc.places,
-            places_cache={},
             fares=self.svc.fares,
             pinned_choice=job.pinned_choice,
             router=self.svc.router or ModelRouter(self.settings),

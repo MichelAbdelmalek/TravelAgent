@@ -1,0 +1,99 @@
+{
+  "places": [
+    {
+      "id": "no-name",
+      "rating": 4.0,
+      "userRatingCount": 3
+    },
+    {
+      "id": "q1",
+      "displayName": {
+        "text": "Quiet Inn"
+      },
+      "rating": 4.2,
+      "userRatingCount": 12,
+      "googleMapsUri": "https://www.google.com/maps/place/?q=place_id:q1"
+    },
+    {
+      "id": "hs",
+      "displayName": {
+        "text": "Half Summary Cafe"
+      },
+      "rating": 4.0,
+      "userRatingCount": 50,
+      "reviewSummary": {
+        "text": {
+          "text": "Nice."
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:hs"
+      }
+    },
+    {
+      "id": "mk",
+      "displayName": {
+        "text": "Markup Bar"
+      },
+      "rating": 4.3,
+      "userRatingCount": 80,
+      "reviews": [
+        {
+          "text": {
+            "text": "<script>alert(1)</script><b>x</b>"
+          },
+          "rating": 4,
+          "authorAttribution": {
+            "displayName": "Eve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "oh",
+      "displayName": {
+        "text": "Off Host"
+      },
+      "rating": 4.0,
+      "userRatingCount": 9,
+      "googleMapsUri": "https://evil.example.com/maps?cid=1"
+    },
+    {
+      "id": "long",
+      "displayName": {
+        "text": "Long Review Place"
+      },
+      "rating": 4.0,
+      "userRatingCount": 9,
+      "reviews": [
+        {
+          "text": {
+            "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          "rating": 5,
+          "authorAttribution": {
+            "displayName": "Ann"
+          }
+        },
+        {
+          "text": {
+            "text": "short ok"
+          },
+          "rating": 5,
+          "authorAttribution": {
+            "displayName": "Bob"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad",
+      "displayName": {
+        "text": "Bad Numbers"
+      },
+      "rating": 9.5,
+      "userRatingCount": -3
+    }
+  ]
+}
