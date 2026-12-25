@@ -14,13 +14,17 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.models.brief import TripBrief
-from app.models.common import DataSource, LinkKind, Section, Severity, Warning_
+from app.models.common import Confidence, DataSource, LinkKind, Section, Severity, Warning_
 from app.models.request import PlanRequest
 from app.models.sections import (
+    DiningSection,
     GooglePlaceFacts,
     GoogleReviewSummary,
     HotelRecommendation,
     HotelSection,
+    PlaceSource,
+    PriceLevel,
+    Restaurant,
     ReviewExcerpt,
     google_price_level,
 )
@@ -222,4 +226,57 @@ def apply_hotels(
             added += len(recs)
     if added:
         sec.data_source = DataSource.GOOGLE_PLACES
+    return added
+
+
+ATTRIBUTION = "Contains data from Google Maps"
+
+
+def _next_r(taken: set[str]) -> int:
+    n = 0
+    for i in taken:
+        if i.startswith("r") and i[1:].isdigit():
+            n = max(n, int(i[1:]))
+    return n + 1
+
+
+def apply_dining(
+    sec: DiningSection, results: list[CityResults], diet: str | None, official: OfficialDomains, urls: list[str]
+) -> int:
+    """Per city with usable Google restaurants: drop that city's AI rows, keep every other row, add the Google rows.
+    A city without Google results keeps its rows unchanged. Returns the number of rows added."""
+    added = 0
+    for res in results:
+        if not res.restaurants:
+            continue
+        city = res.city.casefold()
+        ranked = place_rank.rank(res.restaurants, place_rank.MAX_RESTAURANTS)
+        if not ranked:
+            continue
+        taken = {r.id for r in sec.restaurants}
+        nxt = _next_r(taken)
+        new: list[Restaurant] = []
+        for p in ranked:
+            try:
+                facts = to_facts(p, official, urls)
+                new.append(
+                    Restaurant(
+                        id=f"r{nxt}", name=p.name, city=res.city, source=PlaceSource.GOOGLE_PLACES, google=facts,
+                        price_level=facts.price_level or PriceLevel.UNKNOWN, diet_tags=[], diet_confidence=Confidence.LOW,
+                        notes=f"Found by a Google search for {diet} restaurants; check the menu." if diet else None,
+                        map_link=facts.maps_link,
+                    )
+                )
+                nxt += 1
+            except Exception:  # noqa: BLE001, S112  (one invalid place never fails the plan)
+                continue
+        if not new:
+            continue
+        sec.restaurants = [
+            r for r in sec.restaurants
+            if not (r.city.casefold() == city and (r.source is PlaceSource.AI_SUGGESTION or r.ai_generated))
+        ] + new
+        added += len(new)
+    if added:
+        sec.attribution = ATTRIBUTION
     return added

@@ -50,7 +50,7 @@ from app.orchestration.synthesizer import (
     synth_payload_compact,
 )
 from app.services import cost_levels as cl
-from app.services import place_match, seasonal, transfers
+from app.services import place_match, place_rank, seasonal, transfers
 from app.services.cache import ResultCache
 from app.services.usage import TokenBudgetExceeded
 from app.tools import restaurant_research as rr
@@ -1169,13 +1169,21 @@ class Enricher:
             return
         self.real_places = results
         res.warnings.extend(warns)
-        hotels = sections.get(Section.HOTELS)
-        if not isinstance(hotels, HotelSection) or not results:
+        if not results:
             return
-        urls: list[str] = []
-        if real_places.apply_hotels(hotels, results, req, brief, self.ctx.official, urls) and on_section is not None:
-            warn = ai_written_warning(STEP_HOTELS) if STEP_HOTELS in res.ai_tabs else rule_based_warning(STEP_HOTELS, _fb(res, STEP_HOTELS))
-            on_section(Section.HOTELS, hotels, urls, warn)
+        hotels = sections.get(Section.HOTELS)
+        if isinstance(hotels, HotelSection):
+            urls: list[str] = []
+            if real_places.apply_hotels(hotels, results, req, brief, self.ctx.official, urls) and on_section is not None:
+                warn = ai_written_warning(STEP_HOTELS) if STEP_HOTELS in res.ai_tabs else rule_based_warning(STEP_HOTELS, _fb(res, STEP_HOTELS))
+                on_section(Section.HOTELS, hotels, urls, warn)
+        dining = sections.get(Section.DINING)
+        if isinstance(dining, DiningSection):
+            durls: list[str] = []
+            diet = place_rank.diet_word(req.dietary.tags)
+            if real_places.apply_dining(dining, results, diet, self.ctx.official, durls) and on_section is not None:
+                dwarn = ai_written_warning(STEP_DINING) if STEP_DINING in res.ai_tabs else rule_based_warning(STEP_DINING, _fb(res, STEP_DINING))
+                on_section(Section.DINING, dining, durls, dwarn)
 
     async def _veg_osm(
         self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
