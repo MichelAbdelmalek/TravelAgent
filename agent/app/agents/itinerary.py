@@ -27,11 +27,7 @@ class ItineraryAgent(BaseSpecialist):
     max_fetches = 4
 
     def tools(self, req: PlanRequest, brief: TripBrief) -> list[ToolSpec]:
-        return (
-            self.places_tools()
-            + self.link_tools(["build_map_link", "build_directions_link"])
-            + self.web_tools(FetchPolicy(mode="open"))
-        )
+        return self.link_tools(["build_map_link", "build_directions_link"]) + self.web_tools(FetchPolicy(mode="open"))
 
     def payload(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any]:
         p = base_payload(req, brief)
@@ -60,6 +56,4 @@ class ItineraryAgent(BaseSpecialist):
                         trace.add_url(mk.url)
                         item.place.map_link = mk
         draft.local_transport_tips = draft.local_transport_tips[:8]
-        if trace.tool_counts.get("places_text_search"):
-            draft.attribution = "Contains data from Google Maps"
         return draft

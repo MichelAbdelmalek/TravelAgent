@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     amadeus_client_secret: SecretStr | None = None
     amadeus_base_url: str = "https://test.api.amadeus.com"
     google_places_api_key: SecretStr | None = None
+    places_flag: bool = Field(False, validation_alias="PLACES_ENABLED")
+    places_monthly_cap: int = Field(800, ge=1, le=900)
+    places_max_cities_per_plan: int = Field(3, ge=1, le=6)
+    places_timeout_s: float = Field(8.0, ge=2, le=20)
+    places_breaker_ttl_s: int = Field(900, ge=60, le=86400)
+    places_counter_path: str = "/data/places/usage.json"
+    places_base_url: str = "https://places.googleapis.com"
     fx_api_base_url: str = "https://api.frankfurter.dev/v1"
 
     # ---- limits
@@ -408,6 +415,7 @@ class Settings(BaseSettings):
             ("TRAVELPAYOUTS_BASE_URL", self.travelpayouts_base_url, "api.travelpayouts.com"),
             ("AVIASALES_BOOK_BASE_URL", self.aviasales_book_base_url, "www.aviasales.com"),
             ("DUFFEL_BASE_URL", self.duffel_base_url, "api.duffel.com"),
+            ("PLACES_BASE_URL", self.places_base_url, "places.googleapis.com"),
         ):
             parts = urlsplit(url)
             try:
@@ -545,7 +553,11 @@ class Settings(BaseSettings):
 
     @property
     def places_enabled(self) -> bool:
-        return self.google_places_api_key is not None
+        return self.places_flag and self.google_places_api_key is not None
+
+    @property
+    def places_key_missing(self) -> bool:
+        return self.places_flag and self.google_places_api_key is None
 
     @property
     def debug(self) -> bool:

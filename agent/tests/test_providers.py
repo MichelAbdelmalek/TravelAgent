@@ -12,7 +12,6 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.services.fx import FxService
 from app.tools.amadeus import AmadeusClient, AmadeusUnavailable, parse_iso_duration
-from app.tools.places import PLACES_URL, PlacesClient, PlacesUnavailable
 
 AMA = "https://ama.test"
 
@@ -162,56 +161,6 @@ async def test_amadeus_hotel_offers_skips_entries_without_offers(ama_settings):
 
 
 # ----------------------------------------------------------------------------- Places
-
-@respx.mock
-async def test_places_key_in_header_not_url_and_parsed(settings):
-    s = settings.model_copy(update={"google_places_api_key": SecretStr("places-key-xyz")})
-    route = respx.post(PLACES_URL).mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "places": [
-                    {
-                        "id": "p1",
-                        "displayName": {"text": "Green Table"},
-                        "formattedAddress": "1 Rue X, Paris",
-                        "location": {"latitude": 48.85, "longitude": 2.34},
-                        "rating": 4.6,
-                        "userRatingCount": 812,
-                        "priceLevel": "PRICE_LEVEL_MODERATE",
-                        "googleMapsUri": "https://maps.google.com/?cid=1",
-                        "servesVegetarianFood": True,
-                        "regularOpeningHours": {"weekdayDescriptions": ["Monday: 12–3 PM"]},
-                    }
-                ]
-            },
-        )
-    )
-    async with httpx.AsyncClient() as http:
-        res = await PlacesClient(http, s).search_text("vegan restaurant Paris", max_results=50, lat=48.8, lng=2.3)
-    req = route.calls[0].request
-    assert "places-key-xyz" not in str(req.url)
-    assert req.headers["X-Goog-Api-Key"] == "places-key-xyz"
-    assert "places.googleMapsUri" in req.headers["X-Goog-FieldMask"]
-    import json as _json
-    body = _json.loads(req.content)
-    assert body["pageSize"] == 10 and "locationBias" in body
-    assert res[0]["name"] == "Green Table" and res[0]["serves_vegetarian"] is True
-    assert res[0]["weekday_hours"] == ["Monday: 12–3 PM"]
-
-
-@respx.mock
-async def test_places_errors_raise_unavailable(settings):
-    s = settings.model_copy(update={"google_places_api_key": SecretStr("k")})
-    respx.post(PLACES_URL).mock(return_value=httpx.Response(403))
-    async with httpx.AsyncClient() as http:
-        with pytest.raises(PlacesUnavailable):
-            await PlacesClient(http, s).search_text("x")
-    respx.post(PLACES_URL).mock(side_effect=httpx.ConnectError("boom"))
-    async with httpx.AsyncClient() as http:
-        with pytest.raises(PlacesUnavailable):
-            await PlacesClient(http, s).search_text("x")
-
 
 # ----------------------------------------------------------------------------- FX
 

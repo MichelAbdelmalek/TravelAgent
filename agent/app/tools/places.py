@@ -7,10 +7,9 @@ job (dict passed in by the orchestrator), in line with Google's terms.
 from __future__ import annotations
 
 import httpx
-from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.tools.registry import ToolSpec, truncate, wrap_data
+from app.tools.registry import truncate
 
 PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
 FIELD_MASK = ",".join(
@@ -91,34 +90,3 @@ class PlacesClient:
                 }
             )
         return out
-
-
-class PlacesSearchIn(BaseModel):
-    query: str = Field(min_length=2, max_length=200, description="e.g. 'halal restaurant Le Marais Paris'")
-    city: str = Field(max_length=80)
-    included_type: str | None = Field(default=None, description="e.g. restaurant, museum")
-    min_rating: float | None = Field(default=None, ge=1, le=5)
-    max_results: int = Field(default=8, ge=1, le=10)
-
-
-def places_tool(client: PlacesClient, job_cache: dict) -> ToolSpec:
-    async def handler(a: PlacesSearchIn) -> dict:
-        key = (a.query.lower(), a.city.lower(), a.included_type, a.min_rating, a.max_results)
-        if key in job_cache:
-            return wrap_data(job_cache[key])
-        try:
-            results = await client.search_text(
-                f"{a.query} {a.city}".strip(), included_type=a.included_type, min_rating=a.min_rating, max_results=a.max_results
-            )
-        except PlacesUnavailable:
-            return {"error": "provider_unavailable"}
-        job_cache[key] = results
-        return wrap_data(results)
-
-    return ToolSpec(
-        "places_text_search",
-        "Search Google Places for restaurants and attractions. Returns ids, addresses, ratings, hours, map links.",
-        PlacesSearchIn,
-        handler,
-        "Searching places",
-    )
