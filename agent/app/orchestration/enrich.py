@@ -35,6 +35,7 @@ from app.models.sections import (
     FlightSection,
     HotelSection,
     ItinerarySection,
+    PlacesToVisitSection,
     VisaSection,
 )
 from app.orchestration import fallbacks, lean_text, places, real_places, tabs, visa_explain
@@ -224,6 +225,7 @@ class EnrichResult:
     budget: BudgetSection | None = None  # the final budget (refreshed after the tab steps), A7.12
     ai_lean_text: bool = False
     fallback: dict[str, tuple[str, str]] = field(default_factory=dict)  # A12.6: step -> (code, closed detail)
+    places_to_visit: PlacesToVisitSection | None = None  # 1.23: Google top attractions and hidden gems, never LLM text
 
 
 
@@ -1171,6 +1173,15 @@ class Enricher:
         res.warnings.extend(warns)
         if not results:
             return
+        try:  # Google can never fail a plan: on any error the sections stay as they were (log the class name only)
+            self._apply_real(req, brief, sections, res, results, on_section)
+        except Exception as exc:  # noqa: BLE001
+            logger.info("real_places_apply_failed reason=%s", type(exc).__name__)
+
+    def _apply_real(
+        self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
+        results: list[real_places.CityResults], on_section: SectionCallback | None,
+    ) -> None:
         hotels = sections.get(Section.HOTELS)
         if isinstance(hotels, HotelSection):
             urls: list[str] = []
@@ -1184,6 +1195,8 @@ class Enricher:
             if real_places.apply_dining(dining, results, diet, self.ctx.official, durls) and on_section is not None:
                 dwarn = ai_written_warning(STEP_DINING) if STEP_DINING in res.ai_tabs else rule_based_warning(STEP_DINING, _fb(res, STEP_DINING))
                 on_section(Section.DINING, dining, durls, dwarn)
+        if sections.get(Section.ITINERARY) is not None:
+            res.places_to_visit = real_places.build_places_to_visit(results, self.ctx.official, [])
 
     async def _veg_osm(
         self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,

@@ -17,12 +17,15 @@ from app.models.brief import TripBrief
 from app.models.common import Confidence, DataSource, LinkKind, Section, Severity, Warning_
 from app.models.request import PlanRequest
 from app.models.sections import (
+    Attraction,
+    CityPlaces,
     DiningSection,
     GooglePlaceFacts,
     GoogleReviewSummary,
     HotelRecommendation,
     HotelSection,
     PlaceSource,
+    PlacesToVisitSection,
     PriceLevel,
     Restaurant,
     ReviewExcerpt,
@@ -287,3 +290,32 @@ def apply_dining(
     if added:
         sec.attribution = ATTRIBUTION
     return added
+
+
+def build_places_to_visit(results: list[CityResults], official: OfficialDomains, urls: list[str]) -> PlacesToVisitSection | None:
+    """Top attractions (pa1..) and hidden gems (pg1..) per city. A place that fails model construction is skipped; a city
+    with neither is omitted; None when no city has any."""
+    cities: list[CityPlaces] = []
+    for res in results:
+        if not res.attractions:
+            continue
+        top_p, gem_p = place_rank.split_attractions(res.attractions)
+
+        def build(places: list[GPlace], prefix: str) -> list[Attraction]:
+            out: list[Attraction] = []
+            for p in places:
+                try:
+                    out.append(Attraction(id=f"{prefix}{len(out) + 1}", name=p.name, google=to_facts(p, official, urls)))
+                except (ValidationError, ValueError):  # noqa: S112
+                    continue
+            return out
+
+        top, gems = build(top_p, "pa"), build(gem_p, "pg")
+        if top or gems:
+            try:
+                cities.append(CityPlaces(city=res.city, top=top, gems=gems))
+            except (ValidationError, ValueError):  # noqa: S112
+                continue
+    if not cities:
+        return None
+    return PlacesToVisitSection(cities=cities, attribution=ATTRIBUTION)

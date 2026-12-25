@@ -447,6 +447,9 @@ class Orchestrator:
             AgentStatus.SUCCEEDED,
             "Summary ready" if enriched.ai_overview else "Rule-based summary ready",
         )
+        if enriched.places_to_visit is not None:
+            for ln in iter_links(enriched.places_to_visit):
+                job.provenance.add(ln.url)
         return assemble(
             job=job,
             req=req,
@@ -456,6 +459,7 @@ class Orchestrator:
             synth=draft,
             official=self.svc.official,
             extra_warnings=enriched.warnings,
+            places_to_visit=enriched.places_to_visit,
         )
 
     def _entry_llm(self, ctx: AgentContext, sched: DeadlineScheduler):  # type: ignore[no-untyped-def]
