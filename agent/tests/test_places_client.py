@@ -67,6 +67,30 @@ async def call(c):
     return await c.text_search(Q, PlaceKind.HOTEL, language="en", page_size=10)
 
 
+def test_parse_length_bounds():
+    base = "https://www.google.com/maps?cid="
+
+    def url(n):
+        return base + "1" * (n - len(base))
+
+    def one(uri):
+        return parse_places({"places": [{"id": "a", "displayName": {"text": "A"}, "googleMapsUri": uri}]})[0].maps_uri
+
+    assert one(url(2048)) == url(2048)
+    assert one(url(2049)) is None
+    ok = parse_places({"places": [{"id": "i" * 300, "displayName": {"text": "A"}}]})
+    assert [x.place_id for x in ok] == ["i" * 300]
+    assert parse_places({"places": [{"id": "i" * 301, "displayName": {"text": "A"}}]}) == []
+
+    def summ(reviews, flag="https://www.google.com/f"):
+        return parse_places({"places": [{"id": "a", "displayName": {"text": "A"}, "reviewSummary": {
+            "text": {"text": "s"}, "disclosureText": {"text": "d"}, "reviewsUri": reviews, "flagContentUri": flag}}]})[0].summary
+
+    assert summ(url(2048)) is not None
+    assert summ(url(2049)) is None
+    assert summ("https://www.google.com/m", url(2049)) is None
+
+
 @respx.mock
 async def test_request_shape(client):
     r = route().respond(200, json=load("text_search_hotels.json"), headers=JSON_H)

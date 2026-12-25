@@ -40,6 +40,8 @@ FIELD_MASK = (
 )
 _ALLOWED_URL_HOSTS = frozenset({"maps.google.com", "www.google.com", "google.com"})
 MAX_NAME = 120
+MAX_ID = 300  # GooglePlaceFacts.place_id cap
+MAX_URL = 2048  # Link.url cap
 MAX_REVIEW = 600
 MAX_SUMMARY = 1000
 MAX_REVIEWS = 5
@@ -107,7 +109,7 @@ def _text(v: object) -> str | None:
 
 def _url(v: object) -> str | None:
     s = _str(v)
-    if s is None:
+    if s is None or len(s) > MAX_URL:
         return None
     try:
         parts = urlsplit(s)
@@ -152,7 +154,7 @@ def _place(raw: object) -> GPlace | None:
     if not isinstance(raw, dict):
         return None
     pid, name = _str(raw.get("id")), _text(raw.get("displayName"))
-    if pid is None or name is None or len(name) > MAX_NAME:
+    if pid is None or name is None or len(name) > MAX_NAME or len(pid) > MAX_ID:
         return None
     rating = raw.get("rating")
     ok_rating = isinstance(rating, int | float) and not isinstance(rating, bool) and 1 <= rating <= 5

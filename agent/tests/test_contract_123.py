@@ -113,3 +113,16 @@ def test_new_fields_server_only():
         schema = json.dumps(tool_schema(model))
         for n in names:
             assert f'"{n}"' not in schema, (model.__name__, n)
+
+
+def test_summary_text_and_place_id_limits():
+    from app.models.sections import GoogleReviewSummary
+
+    link = {"url": "https://www.google.com/maps", "label": "L", "kind": "MAP"}
+    ok = {"text": "s" * 1000, "disclosure": "d", "reviews_link": link, "flag_link": link}
+    GoogleReviewSummary.model_validate(ok)
+    with pytest.raises(ValidationError):
+        GoogleReviewSummary.model_validate({**ok, "text": "s" * 1001})
+    GooglePlaceFacts.model_validate({"place_id": "p" * 300})
+    with pytest.raises(ValidationError):
+        GooglePlaceFacts.model_validate({"place_id": "p" * 301})
