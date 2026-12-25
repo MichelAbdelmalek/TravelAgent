@@ -212,6 +212,10 @@ services:
       AMADEUS_CLIENT_SECRET: ${AMADEUS_CLIENT_SECRET:-}
       AMADEUS_BASE_URL: ${AMADEUS_BASE_URL:-https://test.api.amadeus.com}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      PLACES_ENABLED: ${PLACES_ENABLED:-false}   # needs the key too; free tier only, shared monthly counter
+      PLACES_MONTHLY_CAP: ${PLACES_MONTHLY_CAP:-800}
+      PLACES_MAX_CITIES_PER_PLAN: ${PLACES_MAX_CITIES_PER_PLAN:-3}
+      PLACES_TIMEOUT_S: ${PLACES_TIMEOUT_S:-8}
       FX_API_BASE_URL: ${FX_API_BASE_URL:-https://api.frankfurter.dev/v1}
       MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-1}
       MAX_QUEUED_JOBS: ${MAX_QUEUED_JOBS:-20}
@@ -235,6 +239,7 @@ services:
       searxng: { condition: service_healthy }
     read_only: true
     tmpfs: ["/tmp"]
+    volumes: ["places_usage:/data/places"]   # monthly Google Places call counter (survives restarts)
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
@@ -308,3 +313,4 @@ networks:
 
 volumes:
   ollama_models: {}
+  places_usage: {}
