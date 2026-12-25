@@ -123,3 +123,32 @@ async def test_enrich_flow_no_google_text_in_prompts(settings, monkeypatch):
     assert len(ids) == len(set(ids))
     blob = [c.system + c.user for c in rt.calls]
     assert not any(n in p for p in blob for n in FIXTURE_NAMES + FIXTURE_REVIEW_SNIPPETS)
+
+
+def test_new_ids_never_reuse_removed_ids():
+    sec = DiningSection(
+        restaurants=[row(f"r{i}", "Paris", ai=True) for i in range(5, 11)] + [row(f"r{i}", "Lyon", ai=True) for i in range(1, 5)]
+    )
+    removed = {r.id for r in sec.restaurants}
+    apply_dining(sec, paris() + [CityResults("Lyon", None, fixture(PlaceKind.RESTAURANT), None)], None, OFFICIAL, [])
+    new = [r.id for r in sec.restaurants if r.source is PlaceSource.GOOGLE_PLACES]
+    assert new and not (set(new) & removed) and all(int(i[1:]) > 10 for i in new)
+    assert len({r.id for r in sec.restaurants}) == len(sec.restaurants)
+
+
+def _verified(rid: str) -> Restaurant:
+    from app.models.sections import PlaceVerification, VerifyStatus
+
+    r = row(rid, "Paris", ai=True)
+    r.verification = PlaceVerification(status=VerifyStatus.VERIFIED, lat=48.85, lon=2.35)
+    return r
+
+
+def test_verified_ai_row_survives_and_stays_a_meal_candidate():
+    from app.orchestration import places
+
+    sec = DiningSection(restaurants=[_verified("r1"), row("r2", "Paris", ai=True)])
+    apply_dining(sec, paris(), None, OFFICIAL, [])
+    ids = [r.id for r in sec.restaurants]
+    assert "r1" in ids and "r2" not in ids
+    assert [c.restaurant_id for c in places.candidates(sec, [])] == ["r1"]

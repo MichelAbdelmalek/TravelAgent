@@ -26,6 +26,7 @@ from app.models.sections import (
     PriceLevel,
     Restaurant,
     ReviewExcerpt,
+    VerifyStatus,
     google_price_level,
 )
 from app.orchestration.fallbacks import country_name
@@ -240,12 +241,20 @@ def _next_r(taken: set[str]) -> int:
     return n + 1
 
 
+def _removable_ai(r: Restaurant) -> bool:
+    """An AI row that the place check did not verify. Verified rows are real and stay usable for meal placement."""
+    if not (r.source is PlaceSource.AI_SUGGESTION or r.ai_generated):
+        return False
+    return r.verification is None or r.verification.status is not VerifyStatus.VERIFIED
+
+
 def apply_dining(
     sec: DiningSection, results: list[CityResults], diet: str | None, official: OfficialDomains, urls: list[str]
 ) -> int:
     """Per city with usable Google restaurants: drop that city's AI rows, keep every other row, add the Google rows.
     A city without Google results keeps its rows unchanged. Returns the number of rows added."""
     added = 0
+    nxt = _next_r({r.id for r in sec.restaurants})  # from the ORIGINAL ids: a removed id is never reused
     for res in results:
         if not res.restaurants:
             continue
@@ -253,8 +262,6 @@ def apply_dining(
         ranked = place_rank.rank(res.restaurants, place_rank.MAX_RESTAURANTS)
         if not ranked:
             continue
-        taken = {r.id for r in sec.restaurants}
-        nxt = _next_r(taken)
         new: list[Restaurant] = []
         for p in ranked:
             try:
@@ -268,13 +275,13 @@ def apply_dining(
                     )
                 )
                 nxt += 1
-            except Exception:  # noqa: BLE001, S112  (one invalid place never fails the plan)
+            except (ValidationError, ValueError):  # one invalid place is dropped, never fails the plan  # noqa: S112
                 continue
         if not new:
             continue
         sec.restaurants = [
             r for r in sec.restaurants
-            if not (r.city.casefold() == city and (r.source is PlaceSource.AI_SUGGESTION or r.ai_generated))
+            if not (r.city.casefold() == city and _removable_ai(r))
         ] + new
         added += len(new)
     if added:
