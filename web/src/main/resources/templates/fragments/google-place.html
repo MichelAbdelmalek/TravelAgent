@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Google facts of one place (contract 1.23). All text via th:text; every link is already policy-checked
+       (links.google). Renders nothing for a place without Google facts. */-->
+<th:block th:fragment="place(facts)" th:with="gv=${links.google(facts)}"><div class="small ta-google" th:if="${gv != null}">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="fw-semibold" th:if="${gv.rating() != null}" th:text="${gv.rating()}">4.6 / 5</span>
+    <span th:if="${gv.reviews() != null}" th:text="${gv.reviews()}">(1,234 reviews)</span>
+    <span class="badge text-bg-light border" th:if="${gv.price() != null and gv.price() != ''}" th:text="${gv.price()}">Moderate</span>
+    <th:block th:if="${gv.maps() != null}"><th:block th:replace="~{fragments/link :: ext(${gv.maps()})}"></th:block></th:block>
+  </div>
+  <div class="mt-1 ta-google-summary" th:if="${gv.summary() != null}">
+    <span th:text="${gv.summary().text()}">Summary</span>
+    <span class="text-body-secondary" th:text="${gv.summary().disclosure()}">Summarized with Gemini</span>
+    <a th:href="${gv.summary().reviews().url()}" th:text="${gv.summary().reviews().label()}" target="_blank" rel="noopener noreferrer nofollow">Read reviews on Google Maps</a>
+    <a th:href="${gv.summary().flag().url()}" th:text="${gv.summary().flag().label()}" target="_blank" rel="noopener noreferrer nofollow">Report this summary</a>
+  </div>
+  <div class="mt-1 ta-google-excerpts" th:if="${!gv.excerpts().isEmpty()}">
+    <div class="fw-semibold">Sample of reviews</div>
+    <ul class="mb-1 ps-3">
+      <li th:each="e : ${gv.excerpts()}">
+        <span th:text="${e.text()}">Quiet room.</span>
+        <span class="text-body-secondary" th:if="${e.author() != null and e.authorLink() == null}" th:text="'by ' + ${e.author()}">by A. Reviewer</span>
+        <a th:if="${e.author() != null and e.authorLink() != null}" th:href="${e.authorLink().url()}" th:text="'by ' + ${e.author()}" target="_blank" rel="noopener noreferrer nofollow">by A. Reviewer</a>
+      </li>
+    </ul>
+  </div>
+  <div class="text-body-secondary">Data from Google Maps</div>
+</div></th:block>
+</body>
+</html>

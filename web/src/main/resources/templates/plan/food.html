@@ -39,7 +39,7 @@
               <div><th:block th:replace="~{fragments/ai-label :: place(${r.verification()})}"></th:block></div>
               <div class="small text-body-secondary ta-walk" th:if="${e.walkText() != ''}" th:text="${g.label() + ': ' + e.walkText()}">Day 1 lunch: about 6 min walk (straight-line estimate)</div>
               <div class="small text-body-secondary" th:if="${r.cuisine() != null}" th:text="${r.cuisine()}">Lebanese</div>
-              <div class="small" th:if="${r.address() != null}" th:text="${r.address()}">Address</div>
+              <div class="small" th:if="${r.address() != null}" th:text="${r.address()}">Address</div><th:block th:if="${r.google() != null}"><th:block th:replace="~{fragments/google-place :: place(${r.google()})}"></th:block></th:block>
               <div class="small ta-rest-notes" th:if="${r.notes() != null}" th:text="${r.notes()}">Notes</div>
               <div class="small ta-diet-evidence" th:if="${r.verification() != null and !r.verification().dietEvidence().isEmpty()}">
                 <div th:each="ev : ${r.verification().dietEvidence()}" th:text="${ev}">OSM: diet:halal=yes</div>
