@@ -92,6 +92,8 @@ async def fetch_real_places(
             seen.add(key)
             stops.append(stop)
     stops = stops[: settings.places_max_cities_per_plan]
+    if not stops:
+        return [], [_notice("PLACES_NO_CITY")]
     diet = place_rank.diet_word(req.dietary.tags)
     lang = req.preferences.output_language
     arranged = req.preferences.accommodation.arranged

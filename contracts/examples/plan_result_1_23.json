@@ -1515,7 +1515,17 @@
             "why": null,
             "amenities": [],
             "within_budget": null,
-            "links": [],
+            "links": [
+              {
+                "url": "https://www.booking.com/searchresults.html?ss=Example+Google+Hotel+1%2C+Paris&checkin=2027-05-10&checkout=2027-05-14",
+                "label": "Search Example Google Hotel 1 on Booking.com",
+                "kind": "BOOKING",
+                "domain": "www.booking.com",
+                "trust": "COMMERCIAL",
+                "from_tool": true,
+                "verified": false
+              }
+            ],
             "map_link": {
               "url": "https://www.google.com/maps/search/?api=1&query=Paris&query_place_id=ChIJhotel1",
               "label": "Google Maps",

@@ -76,6 +76,14 @@ async def test_country_only_no_calls(settings):
     assert res == [] and [w.code for w in warns] == ["PLACES_NO_CITY"] and c.calls == []
 
 
+async def test_empty_city_plan_gives_no_city_notice(settings):
+    req, brief = setup()
+    brief = brief.model_copy(update={"city_plan": []})
+    c = FakeClient()
+    res, warns = await fetch_real_places(c, on(settings), req, brief)
+    assert res == [] and [w.code for w in warns] == ["PLACES_NO_CITY"] and c.calls == []
+
+
 async def test_arranged_skips_hotels_only(settings):
     req, brief = setup()
     req.preferences.accommodation.arranged = True

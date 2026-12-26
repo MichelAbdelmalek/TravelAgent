@@ -148,4 +148,26 @@ class GooglePlacesTemplateTest extends AbstractWebTest {
             }
         }
     }
+
+    @Test
+    void googleHotelCardShowsBookingLink() throws Exception {
+        for (String path : new String[] {"", "/print"}) {
+            String html = render(example("plan_result_1_23.json"), path);
+            int a = html.indexOf("Example Google Hotel 1");
+            String card = html.substring(a, html.indexOf("Example Google Hotel 2", a));
+            assertTrue(card.contains("booking.com"), path);
+        }
+    }
+
+    @Test
+    void headersDoNotContradictGoogleRows() throws Exception {
+        String html = render(example("plan_result_1_23.json"), "");
+        assertFalse(html.contains("They are not hotel recommendations"));
+        assertFalse(html.contains("They are not verified restaurants"));
+        assertTrue(html.contains("Real places come from Google Maps; area and AI suggestions below are not verified."));
+        String old = render(example("plan_result_1_22.json"), "");
+        assertTrue(old.contains("They are not hotel recommendations"));
+        assertTrue(old.contains("They are not verified restaurants"));
+        assertFalse(old.contains("Real places come from Google Maps"));
+    }
 }

@@ -389,6 +389,12 @@ class MarkdownExporterTest {
     }
 
     @Test
+    void markdownGoogleHotelHasBookingLink() throws IOException {
+        String md = exporter.export(example(r -> { }), Map.of());
+        assertTrue(md.contains("](https://www.booking.com/"), md);
+    }
+
+    @Test
     void markdownEscapesReviewText() throws IOException {
         String md = exporter.export(example(r -> {
             var g = (com.fasterxml.jackson.databind.node.ObjectNode) r.get("hotels").get("city_stays").get(0)

@@ -793,6 +793,9 @@ public class MarkdownExporter {
             sb.append("- **").append(esc(h.name())).append("**");
             googleFacts(sb, h.google());
             sb.append("\n");
+            for (Link l : nz(h.links())) {
+                policy.toView(l, false).ifPresent(v -> sb.append("  - ").append(render(v)).append("\n"));
+            }
         }
         sb.append("\n");
     }

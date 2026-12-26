@@ -5,8 +5,8 @@
   <th:block th:replace="~{fragments/section-status :: banner('DINING')}"></th:block>
   <div th:if="${d == null}" class="alert alert-secondary ta-empty">No dining information is available for this plan.</div>
 
-  <th:block th:if="${d != null}">
-    <th:block th:replace="~{fragments/ai-label :: header(${d.contentOrigin()}, 'Food ideas were written by an AI model. They are not verified restaurants: check menus for your diet and tell staff about allergies.')}"></th:block>
+  <th:block th:if="${d != null}" th:with="hasGoogle=${d.restaurants() != null and !d.restaurants().?[google() != null].isEmpty()}">
+    <th:block th:replace="~{fragments/ai-label :: header(${d.contentOrigin()}, ${hasGoogle} ? 'Real places come from Google Maps; area and AI suggestions below are not verified.' : 'Food ideas were written by an AI model. They are not verified restaurants: check menus for your diet and tell staff about allergies.')}"></th:block>
     <div class="alert alert-warning small" role="note">
       <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
       <strong>Allergies and strict diets:</strong> diet labels below are estimates. Always tell the staff about allergies and

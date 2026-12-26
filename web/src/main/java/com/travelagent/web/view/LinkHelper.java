@@ -99,6 +99,9 @@ public class LinkHelper {
         if (v == null || v.domain() == null) {
             return null;
         }
+        if (v.url() == null || !v.url().regionMatches(true, 0, "https://", 0, 8)) {
+            return null;
+        }
         String host = v.domain().toLowerCase(java.util.Locale.ROOT);
         if (!host.equals("google.com") && !host.endsWith(".google.com")) {
             return null;
