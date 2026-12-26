@@ -10,13 +10,9 @@ assert _spec and _spec.loader
 check_links = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check_links)
 
-# Temporary allowlist: these two files are SHA-256 pinned in agent/app/data/CHECKSUMS, so Task 2 does not edit
-# them. Removed in Task 3 (which updates the references and the checksums together).
-PINNED_ALLOWLIST = {"agent/app/data/visa_kb.yaml", "agent/app/data/diet_terms.yaml"}
-
 
 def test_no_broken_process_references():
-    broken = [b for b in check_links.find_broken(REPO) if b[0] not in PINNED_ALLOWLIST]
+    broken = check_links.find_broken(REPO)
     assert broken == []
 
 

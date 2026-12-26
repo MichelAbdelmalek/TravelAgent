@@ -1,4 +1,4 @@
-# Diet deny-lists for the AI dining check (PLAN_AMENDMENT_FLIGHTS A2.11.2).
+# Diet deny-lists for the AI dining check (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.11.2).
 # CURATED BY HAND. Verify before adding: a wrong entry silently drops good ideas, a missing entry lets a bad idea through.
 # This is a safety net, not a guarantee: the UI still says "AI-suggested, verify" and tells people to ask the restaurant.
 #
