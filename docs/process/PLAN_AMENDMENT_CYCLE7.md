@@ -12,7 +12,7 @@
 
 **Contract:** Part 1: **no contract change** (stays 1.8). Part 2: **contract 1.9, additive only** (A13.P2.5).
 
-**Git rule for this whole plan:** never rewrite pushed history (no `rebase` of `langgraph`, no `push --force`, no `reset` of `main`/`langgraph`/`origin/*`). Never switch branches in the main working tree `/Users/michelwakim/Downloads/TravelAgent` (it stays on `main`). All Part 1 work happens in a new worktree.
+**Git rule for this whole plan:** never rewrite pushed history (no `rebase` of `langgraph`, no `push --force`, no `reset` of `main`/`langgraph`/`origin/*`). Never switch branches in the main working tree `<repo>` (it stays on `main`). All Part 1 work happens in a new worktree.
 
 ---
 
@@ -229,7 +229,7 @@ Cherry-pick `de093ea` (resolve per C3/C4), then:
 Every task: `make test-py` (or `cd agent && pytest -q`), `make lint`; from T2 on also `make audit-py`. Work in the new worktree only.
 
 **Wave 0 (serial)**
-- **T1 Branch and worktree.** `cd /Users/michelwakim/Downloads/TravelAgent && git fetch origin && git worktree add ../TravelAgent-lgmain -b langgraph-on-main main`. Record `git log --oneline d23f69d..5dff297` and the overlap list in the PR description draft. Acceptance: the main working tree still reports `main`; `git -C ../TravelAgent-lgmain status` clean.
+- **T1 Branch and worktree.** `cd <repo> && git fetch origin && git worktree add ../TravelAgent-lgmain -b langgraph-on-main main`. Record `git log --oneline d23f69d..5dff297` and the overlap list in the PR description draft. Acceptance: the main working tree still reports `main`; `git -C ../TravelAgent-lgmain status` clean.
 
 **Wave 1 (serial)**
 - **T2 Infra cherry-picks.** `git cherry-pick -x 2c4a3b3 1f2a412 150b738`; resolve C1 to C3 per A13.P1.2 (C2 for `Makefile`, `.env.example`, compose; C3 for `main.py`). Rebuild the test image (`make test-py`). Acceptance: main's 1735 tests plus `test_no_telemetry.py`, `test_licences.py` green; image builds with `--require-hashes --no-deps`; `pip-audit` clean.

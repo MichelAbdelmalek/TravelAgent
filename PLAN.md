@@ -2,7 +2,7 @@
 
 # TravelAgent: Implementation Plan (PLAN.md)
 
-> I checked the target folder `/Users/michelwakim/Downloads/TravelAgent/` and it is empty, so this is a greenfield plan. You (the implementer) have only this document. Follow it literally. Where it says "verify", check the vendor's current documentation before you hard-code a value. Defaults are given so that work can continue.
+> I checked the target folder `<repo>/` and it is empty, so this is a greenfield plan. You (the implementer) have only this document. Follow it literally. Where it says "verify", check the vendor's current documentation before you hard-code a value. Defaults are given so that work can continue.
 
 ---
 
@@ -1820,10 +1820,10 @@ Do the phases in order. Each phase ends with its tests green.
 ---
 
 ### Critical Files for Implementation
-- /Users/michelwakim/Downloads/TravelAgent/contracts/openapi.yaml (plus `contracts/examples/plan-result.json` and `contracts/test-vectors/hmac.json`, the shared source of truth for both stacks)
-- /Users/michelwakim/Downloads/TravelAgent/agent/app/agents/runtime.py (the Claude tool loop: pause_turn, submit-tool validation and repair, URL provenance, cost caps)
-- /Users/michelwakim/Downloads/TravelAgent/agent/app/orchestration/orchestrator.py (planner, parallel specialists, fallbacks, budget, synthesis)
-- /Users/michelwakim/Downloads/TravelAgent/agent/app/services/link_policy.py (and its Java twin `web/src/main/java/com/travelagent/web/security/LinkPolicy.java`; official-domain classification and link safety)
-- /Users/michelwakim/Downloads/TravelAgent/web/src/main/java/com/travelagent/web/config/SecurityConfig.java (CSRF, CSP and headers, optional auth), with `client/AgentServiceClient.java` and `mapping/TripFormMapper.java` (HMAC and pseudonymization)
+- <repo>/contracts/openapi.yaml (plus `contracts/examples/plan-result.json` and `contracts/test-vectors/hmac.json`, the shared source of truth for both stacks)
+- <repo>/agent/app/agents/runtime.py (the Claude tool loop: pause_turn, submit-tool validation and repair, URL provenance, cost caps)
+- <repo>/agent/app/orchestration/orchestrator.py (planner, parallel specialists, fallbacks, budget, synthesis)
+- <repo>/agent/app/services/link_policy.py (and its Java twin `web/src/main/java/com/travelagent/web/security/LinkPolicy.java`; official-domain classification and link safety)
+- <repo>/web/src/main/java/com/travelagent/web/config/SecurityConfig.java (CSRF, CSP and headers, optional auth), with `client/AgentServiceClient.java` and `mapping/TripFormMapper.java` (HMAC and pseudonymization)
 
 
