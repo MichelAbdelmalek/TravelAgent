@@ -34,3 +34,15 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - name: Tests (Maven in a container)
         run: make test-java
+
+  eval:
+    name: Deterministic eval (visa facts, labels, provenance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # Offline and deterministic: the model is stubbed and the network is blocked.
+      # AI-text validation and latency metrics are NOT run here because they depend
+      # on a model; they are reported by `make eval` only, from recorded outputs.
+      - name: Eval with thresholds (fails on regression)
+        run: make eval-ci
