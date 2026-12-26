@@ -320,3 +320,24 @@ Unpinned or weakly pinned:
 | Trivy image python:3.12.8-slim-bookworm | 9 | 150 | 295 (+36 unknown) | 179 |
 | Trivy image eclipse-temurin:21.0.8_9-jre | 0 | 21 | 519 | 148 |
 | Trivy image searxng | 0 | 0 | 0 | 0 (OS not detected) |
+
+## Applied upgrades (task 14, 2026-12-27)
+
+Patch and minor bumps only. After each group `make test-java` passed (481 run, 0 failures, 4 skipped); after group C also `make test-py` (3081 passed, 1 skipped) and `make lint` (ruff and mypy clean). No test, guard, CSP or allowlist was edited.
+
+| Group | Change | Result |
+|---|---|---|
+| A | `web/pom.xml` spring-boot parent 3.5.6 to 3.5.16 (latest 3.5.x on Maven Central). Resolved: Spring Framework 6.2.19, Spring Security 6.5.11, logback-core 1.5.34, micrometer-core 1.15.12, Thymeleaf and thymeleaf-spring6 3.1.5, assertj-core 3.27.7, jackson 2.21.4 | Java tests pass |
+| B | `web/pom.xml` property overrides: `jackson-bom.version` 2.21.7, `tomcat.version` 10.1.62, `log4j2.version` 2.25.5; `owasp-sanitizer.version` 20240325.1 to 20260101.1 | Java tests pass (sanitizer API compatible) |
+| C | `agent/Dockerfile` python 3.12.8 to 3.12.16-slim-bookworm; `web/Dockerfile` eclipse-temurin 21.0.8_9 to 21.0.13_9 JRE (both tags verified with `docker manifest inspect`) | Python tests, lint pass; web runtime stage builds |
+
+Not reverted: nothing. Findings tables above are the pre-upgrade scan; the scans were not re-run after the upgrades.
+
+## Deferred (needs your decision)
+
+- Spring Framework 7.0.x and Spring Security 7.0.x (Spring Boot 4 migration): major. Covers GHSA-cqhh-73qg-8434, GHSA-j9f9-w8pj-32f8, GHSA-pc63-qcmh-9cmg, GHSA-96vf-qc2m-7q49, GHSA-53cv-4frm-9p27, GHSA-549f-4rpc-3rw9, GHSA-vj7f-9q44-g5xv, GHSA-jvvm-h938-83p5.
+- spring-boot-autoconfigure / actuator GHSA-qrf8-rpgm-gx6r: no fix listed for 3.5; re-scan after the bump.
+- orjson 3.13.0: no fixed release; left unchanged.
+- Newer than audit targets but not applied: jackson 2.21.10, tomcat 10.1.63, log4j-api 2.25.6, sanitizer 20261226.1, Spring Boot 3.5.x later patches.
+- Not re-verified: other images (`ollama/ollama:0.9.6`, `maven:3.9.11-eclipse-temurin-21`, searxng), pip 24.3.1 inside the Python image, digest pinning, and the full re-scan (OSV, Trivy, Dependency-Check with an NVD key).
+- Lint prints a Docker warning `SecretsUsedInArgOrEnv` for `agent/Dockerfile` line 25 (test stage); unchanged.
