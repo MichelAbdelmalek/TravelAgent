@@ -12,7 +12,7 @@ SPEC = (Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml").read
 
 
 def test_openapi_version_120_and_field_documented():
-    assert 'version: "1.22"' in SPEC
+    assert 'version: "1.23"' in SPEC
     assert "1.20 adds FlightChoice.dates_differ (additive and server-only; the request is unchanged)." in SPEC
     assert "dates_differ: { type: boolean, default: false" in SPEC
     assert "FLIGHT_NEARBY_DATES (1.20, INFO, every flight choice is a nearby-dates fare)" in SPEC

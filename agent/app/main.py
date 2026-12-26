@@ -36,6 +36,8 @@ from app.services.fx import FxService
 from app.services.link_checker import LinkChecker
 from app.services.link_policy import load_official_domains
 from app.services.passport_index import entry_table_status
+from app.services.places_budget import shared_places_budget
+from app.services.politeness import CircuitBreaker
 from app.telemetry_guard import assert_no_tracing
 from app.tools.amadeus import AmadeusClient
 from app.tools.places import PlacesClient
@@ -139,7 +141,13 @@ def create_app(settings: Settings | None = None, *, orchestrator_factory=None) -
             fx=fx,
             link_checker=LinkChecker(http, settings),
             amadeus=AmadeusClient(http, settings) if settings.amadeus_enabled else None,
-            places=PlacesClient(http, settings) if settings.places_enabled else None,
+            places=(
+                PlacesClient(
+                    http, settings, shared_places_budget(settings), CircuitBreaker(ttl_s=settings.places_breaker_ttl_s)
+                )
+                if settings.places_enabled
+                else None
+            ),
             router=router,
             fares=build_fare_service(http, settings, fx, cache),
         )

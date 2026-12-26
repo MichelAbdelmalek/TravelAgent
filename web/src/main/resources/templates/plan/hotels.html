@@ -5,8 +5,8 @@
   <th:block th:replace="~{fragments/section-status :: banner('HOTELS')}"></th:block>
   <div th:if="${h == null}" class="alert alert-secondary">No accommodation information is available for this plan.</div>
 
-  <th:block th:if="${h != null}">
-    <th:block th:replace="~{fragments/ai-label :: header(${h.contentOrigin()}, 'Area suggestions were written by an AI model. They are not hotel recommendations: compare places and prices with the search links.')}"></th:block>
+  <th:block th:if="${h != null}" th:with="hasGoogle=${!h.cityStays().?[googleHotels() != null and !googleHotels().isEmpty()].isEmpty()}">
+    <th:block th:replace="~{fragments/ai-label :: header(${h.contentOrigin()}, ${hasGoogle} ? 'Real places come from Google Maps; area and AI suggestions below are not verified.' : 'Area suggestions were written by an AI model. They are not hotel recommendations: compare places and prices with the search links.')}"></th:block>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <span class="badge" th:classappend="${h.dataSource() == 'AMADEUS'} ? 'text-bg-success' : 'text-bg-secondary'"
             th:text="${h.dataSource() == 'AMADEUS'} ? 'Live Amadeus test data' : 'Estimates and search links'">Estimates and search links</span>
@@ -22,7 +22,21 @@
       <div class="card-body">
         <div class="alert alert-secondary py-2 small coverage-note" th:if="${s.coverageNote() != null}">
           <i class="bi bi-info-circle me-1" aria-hidden="true"></i><span th:text="${s.coverageNote()}">No AI suggestions for this city this time.</span>
-        </div>
+        </div><th:block th:if="${fmt.notEmpty(s.googleHotels())}"><div class="mb-3 ta-google-hotels">
+          <h4 class="h6">Real hotels from Google</h4>
+          <div class="row g-3">
+            <div class="col-md-6" th:each="gh : ${s.googleHotels()}">
+              <div class="card h-100"><div class="card-body">
+                <h5 class="h6 mb-1" th:text="${gh.name()}">Hotel</h5>
+                <div class="small text-body-secondary mb-1" th:if="${gh.neighborhood() != null}" th:text="${gh.neighborhood()}">Le Marais</div>
+                <th:block th:replace="~{fragments/google-place :: place(${gh.google()})}"></th:block>
+                <div class="d-flex flex-column gap-1 mt-2">
+                  <div th:each="lv : ${links.all(gh.links())}"><th:block th:replace="~{fragments/link :: ext(${lv})}"></th:block></div>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </div></th:block>
         <div class="row g-3">
           <div class="col-md-6" th:each="r : ${s.recommendations()}">
             <div class="card h-100"><div class="card-body">

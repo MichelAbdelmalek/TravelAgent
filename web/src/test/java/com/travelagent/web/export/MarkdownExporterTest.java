@@ -367,4 +367,65 @@ class MarkdownExporterTest {
         assertFalse(flights.contains("<script>"), flights);
         assertFalse(flights.contains("[l](http://e.example)"), flights);
     }
+
+    private static PlanResult example(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> edit)
+            throws IOException {
+        var root = (com.fasterxml.jackson.databind.node.ObjectNode) AgentJson.lenient()
+                .readTree(java.nio.file.Path.of("..", "contracts", "examples", "plan_result_1_23.json").toFile());
+        edit.accept(root);
+        return AgentJson.lenient().treeToValue(root, PlanResult.class);
+    }
+
+    @Test
+    void markdownHasAttribution() throws IOException {
+        String md = exporter.export(example(r -> { }), Map.of());
+        assertTrue(md.contains("Summarized with Gemini"), md);
+        assertTrue(md.contains("[Read reviews on Google Maps](https://www.google.com/maps/"), md);
+        assertTrue(md.contains("[Report this summary](https://www.google.com/maps/"), md);
+        assertTrue(md.contains("Data from Google Maps"), md);
+        assertTrue(md.contains("## Places to visit"), md);
+        assertTrue(md.contains("Hidden gems"), md);
+        assertTrue(md.contains("Real hotels from Google"), md);
+    }
+
+    @Test
+    void markdownGoogleHotelHasBookingLink() throws IOException {
+        String md = exporter.export(example(r -> { }), Map.of());
+        assertTrue(md.contains("](https://www.booking.com/"), md);
+    }
+
+    @Test
+    void markdownEscapesReviewText() throws IOException {
+        String md = exporter.export(example(r -> {
+            var g = (com.fasterxml.jackson.databind.node.ObjectNode) r.get("hotels").get("city_stays").get(0)
+                    .get("google_hotels").get(0).get("google");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) g.get("excerpts").get(0))
+                    .put("text", "<script>alert(1)</script>");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) g.get("review_summary"))
+                    .put("text", "<script>alert(2)</script>");
+        }), Map.of());
+        assertFalse(md.contains("<script>"), md);
+        assertTrue(md.contains("\\<script\\>alert(1)"), md);
+    }
+
+    @Test
+    void markdownOffPolicyLinkAndFlagOff() throws IOException {
+        String md = exporter.export(example(r -> ((com.fasterxml.jackson.databind.node.ObjectNode) r.get("hotels")
+                .get("city_stays").get(0).get("google_hotels").get(0).get("google").get("review_summary")
+                .get("reviews_link")).put("url", "https://evil.example/r")), Map.of());
+        assertFalse(md.contains("evil.example"), md);
+        String off = exporter.export(PlanResultLoader.v122(), Map.of());
+        for (String s : new String[] {"Real hotels from Google", "Places to visit", "Data from Google Maps",
+                "Summarized with Gemini"}) {
+            assertFalse(off.contains(s), s);
+        }
+    }
+
+    private static final class PlanResultLoader {
+        static PlanResult v122() throws IOException {
+            return AgentJson.lenient().readValue(
+                    java.nio.file.Path.of("..", "contracts", "examples", "plan_result_1_22.json").toFile(),
+                    PlanResult.class);
+        }
+    }
 }

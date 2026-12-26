@@ -25,7 +25,7 @@ class DiningAgent(BaseSpecialist):
     max_searches = 5
 
     def tools(self, req: PlanRequest, brief: TripBrief) -> list[ToolSpec]:
-        return self.places_tools() + self.link_tools(["build_map_link"]) + self.web_tools()
+        return self.link_tools(["build_map_link"]) + self.web_tools()
 
     def payload(self, req: PlanRequest, brief: TripBrief) -> dict[str, Any]:
         p = base_payload(req, brief)
@@ -48,17 +48,13 @@ class DiningAgent(BaseSpecialist):
         official = self.ctx.official
         draft.restaurants = draft.restaurants[:30]
         assign_ids(draft.restaurants, "r")
-        used_places = bool(trace.tool_counts.get("places_text_search"))
         for r in draft.restaurants:
             if r.map_link is None:
                 mk = make_link(dl.google_maps_search_url(f"{r.name} {r.city}"), "Map", LinkKind.MAP, official)
                 if mk:
                     trace.add_url(mk.url)
                     r.map_link = mk
-            if not used_places:
-                r.source = PlaceSource.WEB_SEARCH
+            r.source = PlaceSource.WEB_SEARCH
         draft.phrases = draft.phrases[:8]
         draft.tips = draft.tips[:8]
-        if used_places:
-            draft.attribution = "Contains data from Google Maps"
         return draft

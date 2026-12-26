@@ -29,7 +29,9 @@ public record PlanResult(
         ChecklistSection checklist,
         List<Source> sources,
         // ---- 1.21 ----
-        String basedOnJobId) {
+        String basedOnJobId,
+        // ---- 1.23 ----
+        PlacesToVisitSection placesToVisit) {
 
     // ---------- common ----------
 
@@ -552,7 +554,9 @@ public record PlanResult(
             List<HotelRecommendation> recommendations,
             List<Link> searchLinks,
             // ---- 1.6 ----
-            String coverageNote) {
+            String coverageNote,
+            // ---- 1.23 ----
+            List<HotelRecommendation> googleHotels) {
     }
 
     public record HotelRecommendation(
@@ -572,7 +576,9 @@ public record PlanResult(
             Link mapLink,
             Boolean aiGenerated,
             List<Link> verifyLinks,
-            PlaceVerification verification) {
+            PlaceVerification verification,
+            // ---- 1.23 ----
+            GooglePlaceFacts google) {
     }
 
     // ---------- itinerary ----------
@@ -663,7 +669,46 @@ public record PlanResult(
             PlaceVerification verification,
             RestaurantMenu menu,
             List<ReviewPoint> reviewPoints,
-            List<Link> reviewLinks) {
+            List<Link> reviewLinks,
+            // ---- 1.23 ----
+            GooglePlaceFacts google) {
+    }
+
+    // ---------- google places (1.23) ----------
+
+    public record ReviewExcerpt(String text, String author, Link authorLink, Integer rating, String when) {
+    }
+
+    public record GoogleReviewSummary(String text, String disclosure, Link reviewsLink, Link flagLink) {
+    }
+
+    public record GooglePlaceFacts(
+            String placeId,
+            BigDecimal rating,
+            Integer reviewCount,
+            String priceLevel,
+            List<ReviewExcerpt> excerpts,
+            GoogleReviewSummary reviewSummary,
+            Link mapsLink) {
+        public GooglePlaceFacts {
+            excerpts = nz(excerpts);
+        }
+    }
+
+    public record Attraction(String id, String name, GooglePlaceFacts google) {
+    }
+
+    public record CityPlaces(String city, List<Attraction> top, List<Attraction> gems) {
+        public CityPlaces {
+            top = nz(top);
+            gems = nz(gems);
+        }
+    }
+
+    public record PlacesToVisitSection(List<CityPlaces> cities, String attribution) {
+        public PlacesToVisitSection {
+            cities = nz(cities);
+        }
     }
 
     public record Phrase(String language, String phrase, String translation) {

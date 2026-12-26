@@ -87,4 +87,55 @@ public class LinkHelper {
         }
         return sources.stream().map(s -> source(s, visaContext)).filter(java.util.Objects::nonNull).toList();
     }
+
+    // ---- Google places (contract 1.23)
+
+    /** A link to a Google page: it must pass the link policy AND point at google.com or a subdomain of it. */
+    private LinkView googleLink(Link link, String label) {
+        if (link == null) {
+            return null;
+        }
+        LinkView v = policy.toView(link, false).orElse(null);
+        if (v == null || v.domain() == null) {
+            return null;
+        }
+        if (v.url() == null || !v.url().regionMatches(true, 0, "https://", 0, 8)) {
+            return null;
+        }
+        String host = v.domain().toLowerCase(java.util.Locale.ROOT);
+        if (!host.equals("google.com") && !host.endsWith(".google.com")) {
+            return null;
+        }
+        return label == null ? v : new LinkView(v.url(), label, v.domain(), v.trust(), v.kind(), v.official(),
+                v.warning(), v.unverified(), v.checkLabel());
+    }
+
+    /** Presentation model of the Google facts of one place, or null when there are none. */
+    public GooglePlaceView google(PlanResult.GooglePlaceFacts g) {
+        if (g == null) {
+            return null;
+        }
+        String rating = g.rating() == null ? null
+                : g.rating().setScale(1, java.math.RoundingMode.HALF_UP).toPlainString() + " / 5";
+        String reviews = g.reviewCount() == null ? null : "(" + String.format(java.util.Locale.ENGLISH, "%,d",
+                g.reviewCount()) + (g.reviewCount() == 1 ? " review)" : " reviews)");
+        String price = g.priceLevel() == null || g.priceLevel().isBlank() ? null : new Fmt().priceLevel(g.priceLevel());
+        GooglePlaceView.Summary summary = null;
+        PlanResult.GoogleReviewSummary rs = g.reviewSummary();
+        if (rs != null && rs.text() != null && !rs.text().isBlank() && rs.disclosure() != null
+                && !rs.disclosure().isBlank()) {
+            LinkView rl = googleLink(rs.reviewsLink(), GooglePlaceView.SUMMARY_REVIEWS_LABEL);
+            LinkView fl = googleLink(rs.flagLink(), GooglePlaceView.SUMMARY_FLAG_LABEL);
+            if (rl != null && fl != null) {
+                summary = new GooglePlaceView.Summary(rs.text(), rs.disclosure(), rl, fl);
+            }
+        }
+        List<GooglePlaceView.Excerpt> ex = new java.util.ArrayList<>();
+        for (PlanResult.ReviewExcerpt e : g.excerpts()) {
+            if (e != null && e.text() != null && !e.text().isBlank()) {
+                ex.add(new GooglePlaceView.Excerpt(e.text(), e.author(), googleLink(e.authorLink(), null)));
+            }
+        }
+        return new GooglePlaceView(rating, reviews, price, googleLink(g.mapsLink(), null), summary, ex);
+    }
 }

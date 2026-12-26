@@ -19,7 +19,7 @@ def _schema_block(name: str) -> str:
 
 
 def test_openapi_version_116_and_code_documented():
-    assert 'version: "1.22"' in SPEC and "FLIGHT_MONTH_HINT" in _schema_block("Warning")
+    assert 'version: "1.23"' in SPEC and "FLIGHT_MONTH_HINT" in _schema_block("Warning")
 
 
 def test_example_116_month_hint_matches_server_text():

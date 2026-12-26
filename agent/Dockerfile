@@ -30,6 +30,8 @@ FROM base AS runtime
 COPY app ./app
 # Non-root user; the container runs with a read-only root filesystem (writable tmpfs at /tmp).
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
+# Named volume for the Google Places monthly counter; owned by the app user so a fresh volume is writable.
+RUN mkdir -p /data/places && chown 10001:10001 /data/places
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \

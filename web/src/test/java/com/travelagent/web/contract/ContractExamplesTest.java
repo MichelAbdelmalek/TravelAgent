@@ -298,6 +298,29 @@ class ContractExamplesTest {
     }
 
     @Test
+    void plan_result_1_23_parses_google_places() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_23.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertEquals("1.23", p.contractVersion());
+        assertEquals(2, p.hotels().cityStays().get(0).googleHotels().size());
+        assertEquals("Summarized with Gemini",
+                p.hotels().cityStays().get(0).googleHotels().get(0).google().reviewSummary().disclosure());
+        assertEquals("Google Maps", p.placesToVisit().attribution());
+        assertTrue(!p.placesToVisit().cities().get(0).gems().isEmpty());
+        assertEquals(2, p.dining().restaurants().stream().filter(r -> r.google() != null).count());
+        check(res, PlanResult.class);
+    }
+
+    @Test
+    void plan_result_1_22_has_no_places_to_visit() throws IOException {
+        Path res = Path.of("..", "contracts", "examples", "plan_result_1_22.json");
+        assumeTrue(Files.isRegularFile(res), "contracts/examples not available");
+        PlanResult p = strict.readValue(res.toFile(), PlanResult.class);
+        assertNull(p.placesToVisit());
+    }
+
+    @Test
     void plan_result_1_22_parses() throws IOException {
         Path res = Path.of("..", "contracts", "examples", "plan_result_1_22.json");
         assumeTrue(Files.isRegularFile(res), "contracts/examples not available");

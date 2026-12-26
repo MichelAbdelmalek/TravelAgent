@@ -103,6 +103,23 @@
     </div>
     <th:block th:replace="~{fragments/ai-label :: osm-attribution(${ai.osmItinerary(it)})}"></th:block>
     <p class="small text-body-secondary ta-attribution" th:if="${it.attribution() != null}" th:text="${it.attribution()}">Contains data from Google Maps</p>
+  </th:block><th:block th:if="${plan.placesToVisit() != null and fmt.notEmpty(plan.placesToVisit().cities())}">
+    <h3 class="h5 mt-4 section-title ta-places">Places to visit</h3>
+    <div class="mb-3" th:each="c : ${plan.placesToVisit().cities()}">
+      <h4 class="h6" th:text="${c.city()}">Paris</h4>
+      <th:block th:each="grp : ${ {'Top attractions', 'Hidden gems'} }">
+        <th:block th:with="list=${grp == 'Top attractions' ? c.top() : c.gems()}" th:if="${fmt.notEmpty(grp == 'Top attractions' ? c.top() : c.gems())}">
+          <div class="fw-semibold small" th:text="${grp}">Top attractions</div>
+          <ul class="list-unstyled">
+            <li class="mb-2" th:each="a : ${list}">
+              <strong th:text="${a.name()}">Place</strong>
+              <th:block th:replace="~{fragments/google-place :: place(${a.google()})}"></th:block>
+            </li>
+          </ul>
+        </th:block>
+      </th:block>
+    </div>
+    <p class="small text-body-secondary" th:if="${plan.placesToVisit().attribution() != null}" th:text="${plan.placesToVisit().attribution()}">Attribution</p>
   </th:block>
 </div>
 </body>

@@ -41,6 +41,7 @@ from app.models.sections import (
     FlightSection,
     HotelSection,
     ItinerarySection,
+    PlacesToVisitSection,
     Requirement,
     TimelineCategory,
     TimelineItem,
@@ -274,6 +275,7 @@ def assemble(
     official: OfficialDomains,
     extra_warnings: list[Warning_] | None = None,
     today: date | None = None,
+    places_to_visit: PlacesToVisitSection | None = None,
 ) -> PlanResult:
     today = today or date.today()
     visa = sections.get(Section.VISA)
@@ -373,7 +375,9 @@ def assemble(
 
     fl = sections.get(Section.FLIGHTS)
     ho = sections.get(Section.HOTELS)
-    used_places = any(getattr(sections.get(s), "attribution", None) for s in (Section.ITINERARY, Section.DINING))
+    used_places = any(getattr(sections.get(s), "attribution", None) for s in (Section.ITINERARY, Section.DINING)) or (
+        isinstance(ho, HotelSection) and ho.data_source is DataSource.GOOGLE_PLACES
+    ) or places_to_visit is not None
     return PlanResult(
         job_id=job.job_id,
         generated_at=_now(),
@@ -404,6 +408,7 @@ def assemble(
         checklist=checklist if Section.CHECKLIST in req.options.sections else None,
         sources=sources,
         based_on_job_id=job.based_on_job_id,
+        places_to_visit=places_to_visit,
     )
 
 

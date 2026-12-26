@@ -1,0 +1,452 @@
+{
+  "places": [
+    {
+      "id": "a0",
+      "displayName": {
+        "text": "Attraction 0",
+        "languageCode": "en"
+      },
+      "rating": 4.8,
+      "userRatingCount": 25000,
+      "googleMapsUri": "https://maps.google.com/?cid=a0",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 0.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a1",
+      "displayName": {
+        "text": "Attraction 1",
+        "languageCode": "en"
+      },
+      "rating": 4.8,
+      "userRatingCount": 18000,
+      "googleMapsUri": "https://maps.google.com/?cid=a1",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a2",
+      "displayName": {
+        "text": "Attraction 2",
+        "languageCode": "en"
+      },
+      "rating": 4.7,
+      "userRatingCount": 9000,
+      "googleMapsUri": "https://maps.google.com/?cid=a2",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 2.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a3",
+      "displayName": {
+        "text": "Attraction 3",
+        "languageCode": "en"
+      },
+      "rating": 4.6,
+      "userRatingCount": 5200,
+      "googleMapsUri": "https://maps.google.com/?cid=a3",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a4",
+      "displayName": {
+        "text": "Attraction 4",
+        "languageCode": "en"
+      },
+      "rating": 4.6,
+      "userRatingCount": 3100,
+      "googleMapsUri": "https://maps.google.com/?cid=a4",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 3",
+            "uri": "https://www.google.com/maps/contrib/3"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 4.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a5",
+      "displayName": {
+        "text": "Attraction 5",
+        "languageCode": "en"
+      },
+      "rating": 4.5,
+      "userRatingCount": 1800,
+      "googleMapsUri": "https://maps.google.com/?cid=a5"
+    },
+    {
+      "id": "a6",
+      "displayName": {
+        "text": "Attraction 6",
+        "languageCode": "en"
+      },
+      "rating": 4.5,
+      "userRatingCount": 1200,
+      "googleMapsUri": "https://maps.google.com/?cid=a6",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 6.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a7",
+      "displayName": {
+        "text": "Attraction 7",
+        "languageCode": "en"
+      },
+      "rating": 4.5,
+      "userRatingCount": 900,
+      "googleMapsUri": "https://maps.google.com/?cid=a7"
+    },
+    {
+      "id": "a8",
+      "displayName": {
+        "text": "Attraction 8",
+        "languageCode": "en"
+      },
+      "rating": 4.4,
+      "userRatingCount": 640,
+      "googleMapsUri": "https://maps.google.com/?cid=a8",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 8.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a9",
+      "displayName": {
+        "text": "Attraction 9",
+        "languageCode": "en"
+      },
+      "rating": 4.3,
+      "userRatingCount": 420,
+      "googleMapsUri": "https://maps.google.com/?cid=a9"
+    },
+    {
+      "id": "a10",
+      "displayName": {
+        "text": "Attraction 10",
+        "languageCode": "en"
+      },
+      "rating": 4.3,
+      "userRatingCount": 300,
+      "googleMapsUri": "https://maps.google.com/?cid=a10",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 10.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a11",
+      "displayName": {
+        "text": "Attraction 11",
+        "languageCode": "en"
+      },
+      "rating": 4.2,
+      "userRatingCount": 210,
+      "googleMapsUri": "https://maps.google.com/?cid=a11"
+    },
+    {
+      "id": "a12",
+      "displayName": {
+        "text": "Attraction 12",
+        "languageCode": "en"
+      },
+      "rating": 4.2,
+      "userRatingCount": 150,
+      "googleMapsUri": "https://maps.google.com/?cid=a12",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 12.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a13",
+      "displayName": {
+        "text": "Attraction 13",
+        "languageCode": "en"
+      },
+      "rating": 4.1,
+      "userRatingCount": 95,
+      "googleMapsUri": "https://maps.google.com/?cid=a13"
+    },
+    {
+      "id": "a14",
+      "displayName": {
+        "text": "Attraction 14",
+        "languageCode": "en"
+      },
+      "rating": 4.1,
+      "userRatingCount": 60,
+      "googleMapsUri": "https://maps.google.com/?cid=a14",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 14.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a15",
+      "displayName": {
+        "text": "Attraction 15",
+        "languageCode": "en"
+      },
+      "rating": 4.0,
+      "userRatingCount": 40,
+      "googleMapsUri": "https://maps.google.com/?cid=a15"
+    },
+    {
+      "id": "a16",
+      "displayName": {
+        "text": "Attraction 16",
+        "languageCode": "en"
+      },
+      "rating": 4.0,
+      "userRatingCount": 22,
+      "googleMapsUri": "https://maps.google.com/?cid=a16",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 16.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a17",
+      "displayName": {
+        "text": "Attraction 17",
+        "languageCode": "en"
+      },
+      "rating": 3.9,
+      "userRatingCount": 12,
+      "googleMapsUri": "https://maps.google.com/?cid=a17"
+    },
+    {
+      "id": "a18",
+      "displayName": {
+        "text": "Attraction 18",
+        "languageCode": "en"
+      },
+      "rating": 3.9,
+      "userRatingCount": 5,
+      "googleMapsUri": "https://maps.google.com/?cid=a18",
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Attraction 18.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "a19",
+      "displayName": {
+        "text": "Attraction 19",
+        "languageCode": "en"
+      },
+      "rating": null,
+      "userRatingCount": null,
+      "googleMapsUri": "https://maps.google.com/?cid=a19"
+    }
+  ]
+}

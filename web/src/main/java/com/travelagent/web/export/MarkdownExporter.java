@@ -18,6 +18,7 @@ import com.travelagent.web.view.DiningView;
 import com.travelagent.web.view.ItineraryView;
 import com.travelagent.web.view.FlightView;
 import com.travelagent.web.view.Fmt;
+import com.travelagent.web.view.GooglePlaceView;
 import com.travelagent.web.view.LinkHelper;
 import com.travelagent.web.view.LinkView;
 import com.travelagent.web.view.VisaView;
@@ -64,6 +65,7 @@ public class MarkdownExporter {
         flights(sb, r);
         hotels(sb, r);
         itinerary(sb, r);
+        placesToVisit(sb, r);
         food(sb, r);
         budget(sb, r);
         checklist(sb, r);
@@ -750,6 +752,7 @@ public class MarkdownExporter {
         for (CityStay s : nz(h.cityStays())) {
             sb.append("### ").append(esc(s.city())).append(" (").append(esc(fmt.date(s.checkIn()))).append(" to ")
                     .append(esc(fmt.date(s.checkOut()))).append(")\n\n");
+            googleHotels(sb, s);
             for (HotelRecommendation rec : nz(s.recommendations())) {
                 sb.append("- ").append(ai.isAi(rec.aiGenerated()) ? AiLabels.MD_ITEM_MARK + " " : "")
                         .append("**").append(esc(rec.name())).append("**");
@@ -775,6 +778,114 @@ public class MarkdownExporter {
         }
         sb.append("_Prices stay indicative: live prices and availability cannot be verified for free._\n\n");
         osmLine(sb, ai.osmHotels(h));
+    }
+
+    // ---- Google places (contract 1.23)
+
+    private void googleHotels(StringBuilder sb, CityStay s) {
+        List<HotelRecommendation> list = nz(s.googleHotels()).stream().filter(java.util.Objects::nonNull)
+                .filter(h -> h.google() != null || h.name() != null).toList();
+        if (list.isEmpty()) {
+            return;
+        }
+        sb.append("**Real hotels from Google:**\n\n");
+        for (HotelRecommendation h : list) {
+            sb.append("- **").append(esc(h.name())).append("**");
+            googleFacts(sb, h.google());
+            sb.append("\n");
+            for (Link l : nz(h.links())) {
+                policy.toView(l, false).ifPresent(v -> sb.append("  - ").append(render(v)).append("\n"));
+            }
+        }
+        sb.append("\n");
+    }
+
+    private void googleRestaurants(StringBuilder sb, List<Restaurant> restaurants) {
+        boolean any = false;
+        for (Restaurant rest : nz(restaurants)) {
+            if (rest == null || rest.google() == null) {
+                continue;
+            }
+            if (!any) {
+                sb.append("**Restaurants from Google:**\n\n");
+                any = true;
+            }
+            sb.append("- **").append(esc(rest.name())).append("**");
+            googleFacts(sb, rest.google());
+            sb.append("\n");
+        }
+        if (any) {
+            sb.append("\n");
+        }
+    }
+
+    private void placesToVisit(StringBuilder sb, PlanResult r) {
+        var p = r.placesToVisit();
+        if (p == null || !notEmpty(p.cities())) {
+            return;
+        }
+        sb.append("## Places to visit\n\n");
+        for (PlanResult.CityPlaces c : p.cities()) {
+            if (c == null) {
+                continue;
+            }
+            sb.append("### ").append(esc(c.city())).append("\n\n");
+            for (String heading : new String[] {"Top attractions", "Hidden gems"}) {
+                List<PlanResult.Attraction> list = "Top attractions".equals(heading) ? c.top() : c.gems();
+                if (!notEmpty(list)) {
+                    continue;
+                }
+                sb.append("**").append(heading).append(":**\n\n");
+                for (PlanResult.Attraction a : list) {
+                    if (a == null) {
+                        continue;
+                    }
+                    sb.append("- **").append(esc(a.name())).append("**");
+                    googleFacts(sb, a.google());
+                    sb.append("\n");
+                }
+                sb.append("\n");
+            }
+        }
+        line(sb, p.attribution());
+    }
+
+    /** Rating line, summary with its three required parts, excerpts and the attribution, links only if valid. */
+    private void googleFacts(StringBuilder sb, PlanResult.GooglePlaceFacts facts) {
+        GooglePlaceView g = new LinkHelper(policy).google(facts);
+        if (g == null) {
+            return;
+        }
+        StringBuilder head = new StringBuilder();
+        if (g.rating() != null) {
+            head.append(' ').append(g.rating());
+        }
+        if (g.reviews() != null) {
+            head.append(' ').append(g.reviews());
+        }
+        if (g.price() != null && !g.price().isBlank()) {
+            head.append(", ").append(esc(g.price()));
+        }
+        sb.append(head);
+        if (g.maps() != null) {
+            sb.append(" (").append(render(g.maps())).append(")");
+        }
+        if (g.summary() != null) {
+            sb.append("\n  - ").append(esc(g.summary().text())).append(" _").append(esc(g.summary().disclosure()))
+                    .append("_ ").append(render(g.summary().reviews())).append(" ").append(render(g.summary().flag()));
+        }
+        if (!g.excerpts().isEmpty()) {
+            sb.append("\n  - ").append(GooglePlaceView.EXCERPTS_HEADING).append(":");
+            for (GooglePlaceView.Excerpt e : g.excerpts()) {
+                sb.append("\n    - ").append(esc(e.text()));
+                if (e.author() != null) {
+                    sb.append(" ").append(e.authorLink() == null ? "by " + esc(e.author())
+                            : "[by " + esc(e.author()) + "](" + e.authorLink().url().replace("(", "%28")
+                                    .replace(")", "%29") + ")");
+                }
+            }
+        }
+        sb.append("\n  - _").append(GooglePlaceView.ATTRIBUTION).append("_");
     }
 
     /** Verification result of one place, in plain words. UNCHECKED and null print nothing. */
@@ -876,6 +987,7 @@ public class MarkdownExporter {
             }
             sb.append("\n");
             restaurantDetails(sb, r);
+            googleRestaurants(sb, d.restaurants());
         }
         if (notEmpty(d.phrases())) {
             sb.append("### Useful phrases\n\n");

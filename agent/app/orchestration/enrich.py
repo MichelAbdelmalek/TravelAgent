@@ -35,9 +35,10 @@ from app.models.sections import (
     FlightSection,
     HotelSection,
     ItinerarySection,
+    PlacesToVisitSection,
     VisaSection,
 )
-from app.orchestration import fallbacks, lean_text, places, tabs, visa_explain
+from app.orchestration import fallbacks, lean_text, places, real_places, tabs, visa_explain
 from app.orchestration.deadline import DeadlineScheduler, estimate_tokens
 from app.orchestration.synthesizer import (
     build_flights_summary_prompt,
@@ -50,7 +51,7 @@ from app.orchestration.synthesizer import (
     synth_payload_compact,
 )
 from app.services import cost_levels as cl
-from app.services import place_match, seasonal, transfers
+from app.services import place_match, place_rank, seasonal, transfers
 from app.services.cache import ResultCache
 from app.services.usage import TokenBudgetExceeded
 from app.tools import restaurant_research as rr
@@ -224,6 +225,7 @@ class EnrichResult:
     budget: BudgetSection | None = None  # the final budget (refreshed after the tab steps), A7.12
     ai_lean_text: bool = False
     fallback: dict[str, tuple[str, str]] = field(default_factory=dict)  # A12.6: step -> (code, closed detail)
+    places_to_visit: PlacesToVisitSection | None = None  # 1.23: Google top attractions and hidden gems, never LLM text
 
 
 
@@ -354,6 +356,7 @@ class Enricher:
         self._fx: Any = None
         self._deep_partial = False
         self._veg_done = False
+        self.real_places: list[real_places.CityResults] = []  # Google results of this job, for the dining and itinerary steps
         self._level = "MID"  # budget_level enum of this job (A9.5 stars check)
         self._moved = 0  # A9.3: suggestions moved to another stay city of the trip (counts only)
         self._dropped_wrong_city = 0
@@ -537,6 +540,7 @@ class Enricher:
                 "ai_fallback step=%s code=%s detail=%s", step, fcode, detail, extra={"event": "ai_fallback", "step": step, "reason": fcode}
             )
         await self._veg_osm(req, brief, sections, res, on_section)  # no-op when it already ran (or is disabled)
+        await self._real_places(req, brief, sections, res, on_section)
         self._order_dining(sections, res, on_section)
         if mode_allows_llm:
             self._place_meals(req, sections, res, on_section)
@@ -1152,6 +1156,48 @@ class Enricher:
             on_section(Section.DINING, dining, urls, ai_written_warning(STEP_DINING))
 
     # ------------------------------------------------------------------ nearby candidates (A7.5), no LLM
+    async def _real_places(
+        self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
+        on_section: SectionCallback | None,
+    ) -> None:
+        """Real Google places per stay city, no LLM, never raises. Hotels now; restaurants and attractions are kept in
+        self.real_places for later steps. Flag off: nothing happens."""
+        try:
+            results, warns = await real_places.fetch_real_places(
+                self.ctx.places, self.settings, req, brief, {k for k, v in sections.items() if v is not None}
+            )
+        except Exception:  # noqa: BLE001
+            logger.info("real_places_failed")
+            return
+        self.real_places = results
+        res.warnings.extend(warns)
+        if not results:
+            return
+        try:  # Google can never fail a plan: on any error the sections stay as they were (log the class name only)
+            self._apply_real(req, brief, sections, res, results, on_section)
+        except Exception as exc:  # noqa: BLE001
+            logger.info("real_places_apply_failed reason=%s", type(exc).__name__)
+
+    def _apply_real(
+        self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
+        results: list[real_places.CityResults], on_section: SectionCallback | None,
+    ) -> None:
+        hotels = sections.get(Section.HOTELS)
+        if isinstance(hotels, HotelSection):
+            urls: list[str] = []
+            if real_places.apply_hotels(hotels, results, req, brief, self.ctx.official, urls) and on_section is not None:
+                warn = ai_written_warning(STEP_HOTELS) if STEP_HOTELS in res.ai_tabs else rule_based_warning(STEP_HOTELS, _fb(res, STEP_HOTELS))
+                on_section(Section.HOTELS, hotels, urls, warn)
+        dining = sections.get(Section.DINING)
+        if isinstance(dining, DiningSection):
+            durls: list[str] = []
+            diet = place_rank.diet_word(req.dietary.tags)
+            if real_places.apply_dining(dining, results, diet, self.ctx.official, durls) and on_section is not None:
+                dwarn = ai_written_warning(STEP_DINING) if STEP_DINING in res.ai_tabs else rule_based_warning(STEP_DINING, _fb(res, STEP_DINING))
+                on_section(Section.DINING, dining, durls, dwarn)
+        if sections.get(Section.ITINERARY) is not None:
+            res.places_to_visit = real_places.build_places_to_visit(results, self.ctx.official, [])
+
     async def _veg_osm(
         self, req: PlanRequest, brief: TripBrief, sections: dict[Section, object], res: EnrichResult,
         on_section: SectionCallback | None,

@@ -167,12 +167,14 @@ All settings are environment variables (see `.env.example`). Key ones:
 | `MAX_TOKENS_PER_JOB` | 400000 | token budget per plan (no USD tracking) |
 | `AGENT_CONCURRENCY` | 2 | concurrent LLM requests |
 | `LINK_CHECK_ENABLED` | true | dead links are marked `verified=false` |
-| `AMADEUS_*`, `GOOGLE_PLACES_API_KEY` | empty | optional; without them the app uses links and estimates |
+| `AMADEUS_*` | empty | optional; without them the app uses links and estimates |
+| `PLACES_ENABLED`, `GOOGLE_PLACES_API_KEY` | false, empty | both needed; real hotels, restaurants and places from Google (free tier only, see below) |
+| `PLACES_MONTHLY_CAP` / `PLACES_MAX_CITIES_PER_PLAN` / `PLACES_TIMEOUT_S` | 800 / 3 / 8 | shared monthly call cap (1..900), cities per plan, request timeout |
 
 **Amadeus:** Amadeus decommissioned its Self-Service portal on 17 July 2026; `test.api.amadeus.com` no longer resolves and new keys cannot be created (verified 2026-12-01). The Amadeus client is kept for Enterprise users who set `AMADEUS_CLIENT_ID/SECRET` and `AMADEUS_BASE_URL`; by default the app falls back to web search plus deep links (Skyscanner, Google Flights, Booking, etc.) and marks prices as estimates.
 
 **Google Places (New):** enable "Places API (New)" in Google Cloud, create a key, restrict it to that API and your
-server IP, set a billing alert, put it in `GOOGLE_PLACES_API_KEY`. Google attribution is shown when Places data is used.
+server IP, set a daily quota of 30 and a USD 1 budget alert, put the key in `GOOGLE_PLACES_API_KEY` and set `PLACES_ENABLED=true`. The key alone no longer enables Places. Every call is counted in a shared monthly counter (UTC month, file on the `places_usage` volume, default cap 800); if the counter cannot be read, no Google call is made. Google text is never sent to the local LLM. Attribution is shown wherever Places data appears.
 
 ## Ask only what is missing (`HITL_ENABLED`, contract 1.10, off by default)
 

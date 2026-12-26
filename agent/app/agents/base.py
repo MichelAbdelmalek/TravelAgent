@@ -23,7 +23,7 @@ from app.models.request import PlanRequest
 from app.services.link_policy import OfficialDomains, process_links
 from app.tools.amadeus import amadeus_tools
 from app.tools.deeplinks import deeplink_tools
-from app.tools.places import PlacesClient, places_tool
+from app.tools.places import PlacesClient
 from app.tools.registry import ToolSpec
 from app.tools.web import FetchPolicy, WebToolkit
 
@@ -39,7 +39,6 @@ class AgentContext:
     official: OfficialDomains
     amadeus: Any | None = None  # AmadeusClient
     places: PlacesClient | None = None
-    places_cache: dict = field(default_factory=dict)  # per job (Google terms: no long-term caching)
     entry_llm: Any | None = None  # EntryLlm for the entry-type research fallback (hybrid mode only)
     fares: Any | None = None  # FareService (contract 1.17); None = no fare sources
     pinned_choice: Any | None = None  # FlightChoice a re-plan keeps (contract 1.21); None = search fares as usual
@@ -170,11 +169,6 @@ class BaseSpecialist:
     def link_tools(self, names: list[str]) -> list[ToolSpec]:
         specs = deeplink_tools()
         return [specs[n] for n in names]
-
-    def places_tools(self) -> list[ToolSpec]:
-        if self.ctx.places is None:
-            return []
-        return [places_tool(self.ctx.places, self.ctx.places_cache)]
 
     def web_tools(self, fetch_policy: FetchPolicy | None = None) -> list[ToolSpec]:
         s = self.ctx.settings

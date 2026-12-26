@@ -1,0 +1,187 @@
+{
+  "places": [
+    {
+      "id": "h1",
+      "displayName": {
+        "text": "Hotel Lumiere",
+        "languageCode": "en"
+      },
+      "rating": 4.5,
+      "userRatingCount": 1200,
+      "googleMapsUri": "https://maps.google.com/?cid=h1",
+      "priceLevel": "PRICE_LEVEL_EXPENSIVE",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 3",
+            "uri": "https://www.google.com/maps/contrib/3"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 4",
+            "uri": "https://www.google.com/maps/contrib/4"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Hotel Lumiere.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "h2",
+      "displayName": {
+        "text": "Hotel du Parc",
+        "languageCode": "en"
+      },
+      "rating": 4.1,
+      "userRatingCount": 340,
+      "googleMapsUri": "https://maps.google.com/?cid=h2",
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 3,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 2",
+            "uri": "https://www.google.com/maps/contrib/2"
+          }
+        }
+      ],
+      "reviewSummary": {
+        "text": {
+          "text": "Guests praise the location of Hotel du Parc.",
+          "languageCode": "en"
+        },
+        "disclosureText": {
+          "text": "Summarized with Gemini",
+          "languageCode": "en"
+        },
+        "reviewsUri": "https://www.google.com/maps/place/?q=place_id:x",
+        "flagContentUri": "https://www.google.com/local/review/rap/report?postId=x"
+      }
+    },
+    {
+      "id": "h3",
+      "displayName": {
+        "text": "Petit Sommeil",
+        "languageCode": "en"
+      },
+      "rating": 3.8,
+      "userRatingCount": 45,
+      "googleMapsUri": "https://maps.google.com/?cid=h3",
+      "priceLevel": "PRICE_LEVEL_INEXPENSIVE",
+      "reviews": [
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 5,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 0",
+            "uri": "https://www.google.com/maps/contrib/0"
+          }
+        },
+        {
+          "text": {
+            "text": "Lovely stay, friendly staff.",
+            "languageCode": "en"
+          },
+          "rating": 4,
+          "relativePublishTimeDescription": "a month ago",
+          "authorAttribution": {
+            "displayName": "Reviewer 1",
+            "uri": "https://www.google.com/maps/contrib/1"
+          }
+        }
+      ]
+    }
+  ]
+}
