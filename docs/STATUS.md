@@ -46,3 +46,54 @@ Last verified 2026-12-01 on an Apple M2 Mac, Docker Desktop (about 9.7 GiB RAM, 
 - **Plans live in the agent's memory:** restarting or recreating the `agent` container loses plans in progress (the page then says the plan expired). Plans are kept for `JOB_TTL_SECONDS`.
 - **Not done yet:** merging the LangGraph work into `main` (branch `langgraph-on-main`, see above) and a clean Java `make audit` report.
 
+
+## Moved from the README (2026-12-27)
+
+### Current status (README text, unchanged)
+
+Flight fare sources, milestones 1 and 2 (2026-12-15, branch `claude/flight-fare-sources`, contract 1.17, additive, server-only; plan `docs/superpowers/plans/2026-12-14-flight-fare-sources.md`): see the config paragraph above and `docs/STATUS.md`. Milestone 2 (Duffel click-time Book button, contract 1.18): see the config paragraph above. 2714 Python tests pass, 418 Java tests run with 0 failures (4 skipped), ruff and mypy clean. Not rebuilt, not run live; the Aviasales response shape is UNVERIFIED until a real response is recorded, and the Duffel fixtures are hand-written (UNVERIFIED) until real test-environment responses are recorded; the Book button must stay off until Duffel confirms Links for the account (R10) and the merchant-of-record question is settled.
+
+Human-pasted official sources, visa phases 1 and 2 (2026-12-07, contract 1.13, `docs/superpowers/specs/2026-12-07-human-pasted-sources-design.md`): `make curate-visa` prints a draft centre row from pasted official page text (nothing is written; a person confirms it), and the visa tab has a "Paste what the page says" form that shows an unverified result for the traveller's own plan only (stateless, never stored, no link built from the text). Flights (phase 3) are not done. Deploy the agent before web; no rebuild or manual run. Counts: `docs/STATUS.md`.
+
+Cycle 9 (A15, `docs/process/PLAN_AMENDMENT_CYCLE9.md`) implemented 2026-12-05 on `main`, contract 1.11 (visa: every traveller's pair is checked, per-row failure reasons with an official start link, embassy-direct and portal channels, sourced application facts, optional `residence.city`; centres are "Likely channel (not confirmed)" until a person signs them off; deploy the agent before web). No rebuild or manual run. New settings: `ENTRY_RESEARCH_MAX_PAIRS` 4, `ENTRY_RESEARCH_MAX_SEARCHES` 8, `ENTRY_RESEARCH_MAX_FETCHES` 6, `..._PER_PAIR` 2 each.
+
+Cycle 8 (A14, `docs/process/PLAN_AMENDMENT_CYCLE8.md`) implemented 2026-12-04 on `main`, contract 1.9 (new optional fields `dates.skip_dates` and `preferences.accommodation.arranged`; deploy the agent before web). Test counts are in `docs/STATUS.md`; no rebuild or manual plan was run; the EG to Schengen visa row and the airport data are AI drafts pending H10.
+
+Last verified 2026-12-03 (branch `langgraph-on-main`; `main` itself had 1735): 1989 Python tests (ruff and mypy clean, `make check-visa-kb` OK, `pip-audit` clean) and 310 Java tests (last run 2026-12-02, Java untouched), on an Apple M2 Mac with Docker Desktop (CPU only). Default pipeline: `hybrid` with `qwen3:4b-instruct-2507-q4_K_M`. Only `web` publishes a port, on `127.0.0.1:8080`. A typical plan finishes in about 8 to 15 minutes on CPU. Per-cycle details: [docs/STATUS.md](docs/STATUS.md).
+
+### How it was evaluated (README text, unchanged)
+
+The project was improved in six cycles with an independent loop: a researcher with web access writes a reference plan for the same
+brief; the project produces its own plan; a separate reviewer compares both, ranks the gaps and finds root causes in the code; an
+architect writes the change plan; an engineer implements it and the full test suites run (about 1,700 Python and 300 Java tests, ruff and mypy).
+The reviews and plans are in the repo: `docs/process/CYCLE_REVIEW_1.md` to `docs/process/CYCLE_REVIEW_6.md` and `docs/process/PLAN_AMENDMENT_CYCLE1.md` to `docs/process/PLAN_AMENDMENT_CYCLE6.md`.
+Two cases were used: Cairo to Amsterdam on USD 500, and Beirut to Berlin and Munich, vegetarian, on USD 2,500.
+
+### Limitations and next steps (README text before the restructure, unchanged)
+
+Honest list, as of 2026-12-03:
+
+- **Some data is drafted and not human-confirmed.** Since 2026-12-07 a person has confirmed the Lebanon, Egypt and US Schengen rows (original 2018 text of Regulation (EU) 2018/1806, later amendments not checked) and four application centres (EG to NL, LB to NL, LB to DE, LB to FR); the UK and Canada rows were AI-checked only. Pending: Egypt to Greece (H10), the residence-permit rule (H15), ETIAS, and the flight data checks. The plan pages label these as drafts.
+- **Human data tasks (H0 to H8):** confirm those entry rows, add plug types, emergency numbers and the EES border note, add a German rail rate, review the German diet phrases and country-facts aliases, re-read the seasonal events file each cycle, and review the Dutch cost levels. See `docs/process/PLAN_AMENDMENT_CYCLE5.md`.
+- **Map data depends on a public service.** The public Overpass API often answers 502, so the OpenStreetMap vegetarian list and day-trip lookups can be missing; the page says so instead of inventing places.
+- **Small local model.** The default CPU model (Qwen3 4B Instruct) limits how rich the AI text can be. A larger model through a host Ollama is possible (`make up-hostllm`).
+- **Prices are estimates.** No paid fare source is used; flight figures are teaser prices or a distance estimate, labelled as such. Cost levels are rough planning figures.
+- **Not yet done:** a mobile-width visual check, a clean Java dependency audit, and the Docker end-to-end comparison of the two orchestrators. The LangGraph orchestrator exists only on the branch `langgraph-on-main` (not merged); `main` still runs the classic orchestrator.
+- **No licence has been chosen yet.** Add one before reusing the code.
+
+Status details by cycle: [docs/STATUS.md](docs/STATUS.md).
+
+### Tests and troubleshooting (README text, unchanged)
+
+## Tests
+```bash
+make test-py     # agent: pytest in a container (LLM mocked with respx, --network none)
+make test-java   # web: mvn test in a maven:3.9-temurin-21 container
+make hmac-vectors  # optional: shared HMAC test vectors used by both test suites
+make lint
+```
+
+## Troubleshooting
+- First start is slow: `ollama-init` is downloading models. Watch with `make logs`.
+- `agent` unhealthy: check `docker compose logs agent` (missing `AGENT_HMAC_SECRET` fails fast).
+- Plans time out on CPU: use a smaller model or the host-llm profile.
