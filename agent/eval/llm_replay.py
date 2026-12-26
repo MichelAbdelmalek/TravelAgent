@@ -55,21 +55,42 @@ def load_recording(brief_id: str, root: Path = LLM_FIXTURES) -> list[dict] | Non
 class ReplayLLM:
     def __init__(self, brief_id: str, recording: list[dict]) -> None:
         self.brief_id, self.recording, self.index = brief_id, recording, 0
+        self.mismatches: list[ReplayMismatch] = []
 
     async def chat(self, model, messages, tools=None, response_format=None, temperature=None, max_tokens=None, tool_choice=None):  # noqa: ARG002
         i = self.index
         self.index += 1
         got = task_of(messages)
         if i >= len(self.recording):
-            raise ReplayMismatch(self.brief_id, i, None, got, "call beyond the recording")
+            self._fail(ReplayMismatch(self.brief_id, i, None, got, "call beyond the recording"))
         rec = self.recording[i]
         h = request_hash(messages, _params(tools, response_format, temperature, max_tokens, tool_choice))
         if rec["task"] != got or rec["request_hash"] != h:
-            raise ReplayMismatch(self.brief_id, i, rec["task"], got, "request differs from the recording")
+            self._fail(ReplayMismatch(self.brief_id, i, rec["task"], got, "request differs from the recording"))
         return ChatResult(content=rec["content"])
+
+    def _fail(self, err: ReplayMismatch) -> None:
+        self.mismatches.append(err)  # the app swallows exceptions from chat (logged as an outage), so run_replayed re-raises
+        raise err
+
+    def unconsumed(self) -> int:
+        return max(0, len(self.recording) - self.index)
 
     async def aclose(self) -> None:
         return None
+
+
+async def run_replayed(brief: Any, recording: list[dict]) -> Any:
+    """Run a brief against a recording; fail loudly on any drift, unrecorded call or unused recorded call."""
+    from eval.harness import run_brief
+
+    llm = ReplayLLM(brief.id, recording)
+    rec = await run_brief(brief, llm=llm)
+    if llm.mismatches:
+        raise llm.mismatches[0]
+    if llm.unconsumed():
+        raise ReplayMismatch(brief.id, llm.index, None, None, f"{llm.unconsumed()} of {len(recording)} recorded calls were never made")
+    return rec
 
 
 class RecordingLLM:

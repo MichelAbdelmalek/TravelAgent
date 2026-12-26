@@ -11,7 +11,14 @@ import pytest
 from app.llm.client import ChatResult
 from eval.ai_metrics import score_ai_text
 from eval.harness import RunRecord, run_brief
-from eval.llm_replay import RecordingLLM, ReplayLLM, ReplayMismatch, load_recording, request_hash
+from eval.llm_replay import (
+    RecordingLLM,
+    ReplayLLM,
+    ReplayMismatch,
+    load_recording,
+    request_hash,
+    run_replayed,
+)
 from eval.metrics import Score
 
 from .test_eval_harness import brief
@@ -73,7 +80,7 @@ def test_score_ai_text_counts_fallbacks():
              _call("HOTELS", None), _call("SYNTH", "AI_UNAVAILABLE"), _call("MENU_READ", "NOT_RUN")]
     s = score_ai_text(_rec(calls))
     assert s["validator_pass"] == Score(2, 4)  # outage and NOT_RUN excluded
-    assert s["correct_fallback"] == Score(2, 2)  # no result to contradict the fallbacks (result None -> no AI text survived)
+    assert s["correct_fallback"] == Score(0, 0)  # no result: nothing checkable, excluded (never counted correct)
 
 
 def test_score_ai_text_empty_is_na():
@@ -95,11 +102,48 @@ async def test_scripted_bad_output_gives_failed_checks():
     assert rec.result.visa is not None
     codes = {c["fallback_code"] for c in rec.llm_calls}
     assert codes & {"FAILED_CHECKS", "UNREADABLE"}, codes
+    r = rec.result
+    assert r.itinerary and r.dining and r.hotels and r.overview
+    assert not any(i.ai_generated for d in r.itinerary.days for i in d.items)
+    assert not any(x.ai_generated for x in r.dining.restaurants)
+    assert not any(h.ai_generated for c in r.hotels.city_stays for h in c.recommendations)
+    assert r.itinerary.content_origin.value == "RULES"
+    lean = getattr(r.budget, "lean_plan", None)
+    assert not (lean and lean.intro_ai_generated)
 
 
 def test_record_refuses_without_flag():
     env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
-    argv = [sys.executable, "-m", "eval.record", "--briefs", "b01", "--model", "m", "--base-url", "http://x/v1"]
+    argv = [sys.executable, "-m", "eval.record", "--briefs", "b01", "--model", "m", "--base-url", "http://127.0.0.1:9"]
     p = subprocess.run(argv,  # noqa: S603 - fixed argv, our own module
                        cwd=AGENT_DIR, env=env, capture_output=True, text=True, timeout=60, check=False)  # noqa: S603 - fixed argv, our own module
     assert p.returncode != 0 and "EVAL_RECORD" in p.stderr
+
+
+async def test_run_replayed_mismatch_raises():
+    bad = [{"task": "nope", "request_hash": "0" * 64, "content": "x", "seconds": 0.0}]
+    with pytest.raises(ReplayMismatch):
+        await run_replayed(brief(), bad)
+
+
+async def test_run_replayed_unconsumed_raises():
+    rec = RecordingLLM(GarbageLLM(), model="m")
+    await run_brief(brief(), llm=rec)
+    calls = [*rec.calls, {"task": "extra", "request_hash": "1" * 64, "content": "x", "seconds": 0.0}]
+    with pytest.raises(ReplayMismatch, match="never made"):
+        await run_replayed(brief(), calls)
+
+
+async def test_run_replayed_faithful_roundtrip():
+    rec = RecordingLLM(GarbageLLM(), model="m")
+    first = await run_brief(brief(), llm=rec)
+    assert rec.calls
+    again = await run_replayed(brief(), rec.calls)
+    assert again.llm_calls == first.llm_calls
+
+
+def test_record_unknown_brief_exits_nonzero(monkeypatch):
+    from eval import record
+
+    monkeypatch.setenv("EVAL_RECORD", "1")
+    assert record.main(["--briefs", "zzz", "--model", "m", "--base-url", "http://127.0.0.1:9"]) == 2
