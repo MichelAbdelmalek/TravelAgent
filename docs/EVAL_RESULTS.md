@@ -1,10 +1,10 @@
 # Eval results
 
-- Date: 2026-12-26
+- Date: 2026-12-27
 - Model tag: qwen3:4b-instruct-2507-q4_K_M
-- Commit: 829840c
+- Commit: 004ca44
 - Briefs: 25
-- Expectations checked (links not counted): 22 confirmed, 50 unconfirmed
+- Expectations checked (provenance excluded, it counts links): 22 confirmed, 50 unconfirmed
 
 ## Confirmed data
 
@@ -35,8 +35,8 @@
 - Links dropped by the provenance check: 0
 - AI text, validator pass: not recorded
 - AI text, correct fallback when a check failed: not recorded
-- Latency: n/a: not recorded
+- Latency: not recorded
 
 ## How to read this
 
-This run is offline and deterministic: it uses saved web pages and no network, so the same code gives the same numbers. Denominators are small, so every score is shown as a fraction on purpose; read 3/3 as three checks, not as a large sample. AI text and latency come from recorded real-model outputs and read "not recorded" until those outputs are recorded; latency is never measured by this offline run. Diet briefs are not scored on diet behaviour. Nothing here calls Google Places or live sites.
+This run is offline and deterministic: it uses saved web pages and no network, so the same code gives the same numbers. Denominators are small, so every score is shown as a fraction on purpose; read 3/3 as three checks, not as a large sample. AI text and latency come from recorded real-model outputs and read "not recorded" until those outputs are recorded; latency is never measured by this offline run. Diet briefs are not scored on diet behaviour. Nothing here calls Google Places or live sites. Only entry rule, source labels and provenance are checked against human-confirmed data. Apply-by date, documents, honesty and budget are n/a in the confirmed table because those expectations rest on agent-curated rows, so they appear only in the unconfirmed table. A score is the share of our own written expectations that the app met. It is not an accuracy rate for real visa advice, and the expectations and the app share an author. Unconfirmed means the expected answer is a draft that a person has not confirmed; treat those rows as regression checks, not correctness. Provenance counts every link in the plans (thousands) and mostly reflects the link check working, so read it separately from the other rows.
