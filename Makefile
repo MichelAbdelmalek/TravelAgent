@@ -144,7 +144,7 @@ eval: ## offline eval of the 25 labeled briefs, writes docs/EVAL_RESULTS.md (no 
 	  $(AGENT_TEST_IMAGE) python -m eval.run --out /repo/docs/EVAL_RESULTS.md --commit "$$(git rev-parse --short HEAD)" --date "$$(date +%F)" --model $(MODEL)
 	@cat docs/EVAL_RESULTS.md
 
-eval-ci: ## eval gate: exit 1 if a deterministic metric is below eval/thresholds.yaml (no recordings, no file written)
+eval-ci: ## eval gate: exit 1 if a deterministic metric is below eval/thresholds.yaml (no recordings; writes no file, the repo mount is read-only)
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
 	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
 	  $(AGENT_TEST_IMAGE) python -m eval.run --ci

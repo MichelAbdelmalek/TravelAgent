@@ -51,6 +51,9 @@ async def _run_all(briefs: list[Brief], use_recordings: bool) -> dict[str, Any]:
 
 def check_thresholds(scores: dict[str, Any], thresholds: dict[str, float]) -> tuple[list[str], bool]:
     """Pooled (confirmed + unconfirmed) per metric against its threshold. Returns table lines and ok."""
+    unknown = sorted(set(thresholds) - {k for k, _ in METRICS})
+    if unknown:
+        raise ValueError(f"unknown threshold keys: {', '.join(unknown)}")
     lines, ok = [], True
     for key, _ in METRICS:
         pooled = sum(scores[key].values(), Score())

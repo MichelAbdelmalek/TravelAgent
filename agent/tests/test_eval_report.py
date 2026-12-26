@@ -27,7 +27,7 @@ def test_render_markdown_has_all_metric_rows():
         assert label in md
     assert "3/4 (75.0%)" in md and "5/5 (100.0%)" in md
     assert "2026-12-26" in md and "m:tag" in md and "abc1234" in md
-    assert "n/a: not recorded" in md and "How to read this" in md
+    assert "Latency: not recorded" in md and "n/a: not" not in md and "How to read this" in md
 
 
 def test_render_markdown_is_deterministic_and_has_no_clock(monkeypatch):
@@ -77,9 +77,27 @@ def test_ci_mode_exits_nonzero_below_threshold(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("env", [None, "1"])
-def test_live_requires_env_flag(monkeypatch, env):
+def test_live_requires_env_flag(monkeypatch, env, capsys):
     if env is None:
         monkeypatch.delenv("EVAL_LIVE", raising=False)
     else:
         monkeypatch.setenv("EVAL_LIVE", env)
     assert run.main(["--live"]) == 2
+    err = capsys.readouterr().err
+    assert ("live mode refused" in err) if env is None else ("live mode is not wired in this version" in err)
+
+
+def test_zero_denominator_threshold():
+    assert not run.check_thresholds(_scores(), {"labels": 1.0})[1]
+    assert run.check_thresholds(_scores(), {"labels": 0.0})[1]
+
+
+def test_unknown_threshold_key_rejected():
+    with pytest.raises(ValueError, match="unknown threshold keys: lables"):
+        run.check_thresholds(_scores(), {"lables": 1.0})
+
+
+def test_how_to_read_states_limits():
+    md = render_markdown(_scores(), META)
+    for phrase in ("human-confirmed data", "not an accuracy rate", "regression checks", "read it separately"):
+        assert phrase in md
