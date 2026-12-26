@@ -1,0 +1,87 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b16
+title: Traveller starting from Zahle (no airport) to Paris
+axes:
+- no_origin_airport
+- dates_fixed
+confirmed_rows: []
+notes: 'Zahle is not in airports.csv and has no nearest_airports row in country_facts.yaml, so resolve_origin_airport gives
+  None and the flights agent sets flight_notice code NO_ORIGIN_AIRPORT (flights.flight_notice.code, a notice code, not a warning).
+  Schengen deadline: 45 + 7 + 21 = 73 days before the start date. 2027-05-10 - 73 = 2027-02-26 (as b09). Conventions: apply_by
+  is the recommended appointment booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute: start - (days_extended
+  45 of schengen.decision_time, else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen today); apply_by null
+  and documents [] mean ''not asserted''. documents lists the ids expected with status REQUIRED for that traveller. Label
+  keys: ''visa.per_traveler.<ref>.requirement'' maps from TravelerVisa.fact (OFFICIAL = origin CURATED, draft false, stale
+  false; DRAFTED = fact.draft true); ''visa.application.channel'' maps from VisaApplication (OFFICIAL = channel_confirmed
+  true, which visa_centres.resolve_centre sets only for a fresh person-confirmed curated centre; channel_origin stays null
+  on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: LB
+    status: CITIZEN
+  origin:
+    city: Zahle
+    airport_iata: null
+  destination:
+    country: FR
+    cities:
+    - Paris
+  dates:
+    mode: EXACT
+    start_date: 2027-05-10
+    end_date: 2027-05-15
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - LB
+    passport_expiry: 2031-01-01
+    prior_visas: []
+  budget:
+    amount: 6000
+    currency: USD
+    scope: TOTAL
+    covers:
+    - ACCOMMODATION
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags: []
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: VISA_REQUIRED
+      apply_by: 2027-02-26
+      documents: []
+  must_say:
+  - NO_ORIGIN_AIRPORT

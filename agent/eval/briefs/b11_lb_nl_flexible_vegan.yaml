@@ -1,0 +1,103 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b11
+title: 'Lebanese vegan in Beirut to Amsterdam, flexible dates: deadline and documents'
+axes:
+- dates_flexible
+- diet_vegan
+confirmed_rows: []
+notes: 'Flexible dates: fallbacks.deterministic_brief starts on window_start (2027-09-01), end = start + length_days. Requirement
+  req.lb.schengen. Schengen deadline: 45 + 7 + 21 = 73 days before the start date. 2027-09-01 - 73: -1 to 08-31, -31 to 07-31,
+  -31 to 06-30, -10 = 2027-06-20. Documents: rules.nl.lb (residence LB); nl.photo has status_default VERIFY; schengen.passport_copies,
+  civil_status, translations are drafts (VERIFY); residence_permit, student, previous_visas, minors do not apply. Conventions:
+  apply_by is the recommended appointment booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute:
+  start - (days_extended 45 of schengen.decision_time, else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen
+  today); apply_by null and documents [] mean ''not asserted''. documents lists the ids expected with status REQUIRED for
+  that traveller. Label keys: ''visa.per_traveler.<ref>.requirement'' maps from TravelerVisa.fact (OFFICIAL = origin CURATED,
+  draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel'' maps from VisaApplication (OFFICIAL =
+  channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed curated centre; channel_origin
+  stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: LB
+    status: CITIZEN
+  origin:
+    city: Beirut
+    airport_iata: BEY
+  destination:
+    country: NL
+    cities:
+    - Amsterdam
+  dates:
+    mode: FLEXIBLE
+    start_date: null
+    end_date: null
+    window_start: 2027-09-01
+    window_end: 2027-09-30
+    length_days: 7
+    flex_days: 2
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - LB
+    passport_expiry: 2031-01-01
+    prior_visas: []
+  budget:
+    amount: 6000
+    currency: USD
+    scope: TOTAL
+    covers:
+    - ACCOMMODATION
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags:
+    - VEGAN
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: VISA_REQUIRED
+      apply_by: 2027-06-20
+      documents:
+      - nl.form
+      - schengen.passport
+      - nl.passport_rules
+      - schengen.biometrics
+      - nl.fee
+      - nl.insurance
+      - nl.reservation
+      - nl.accommodation
+      - nl.funding
+      - schengen.return_intent
+      - nl.ties
+      - schengen.purpose_docs

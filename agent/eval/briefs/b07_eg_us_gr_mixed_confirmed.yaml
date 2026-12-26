@@ -1,0 +1,100 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b07
+title: Egyptian and US travellers from Cairo to Rethymno (confirmed rows, per traveller)
+axes:
+- confirmed_eg
+- confirmed_us
+- mixed_party
+- dates_fixed
+confirmed_rows:
+- req.eg.schengen
+- req.us.schengen
+notes: 'Per traveller: t1 (EG) req.eg.schengen VISA_REQUIRED; t2 (US) req.us.schengen VISA_FREE. Mirrors the cycle 8 Crete
+  brief. Conventions: apply_by is the recommended appointment booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute:
+  start - (days_extended 45 of schengen.decision_time, else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen
+  today); apply_by null and documents [] mean ''not asserted''. documents lists the ids expected with status REQUIRED for
+  that traveller. Label keys: ''visa.per_traveler.<ref>.requirement'' maps from TravelerVisa.fact (OFFICIAL = origin CURATED,
+  draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel'' maps from VisaApplication (OFFICIAL =
+  channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed curated centre; channel_origin
+  stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: EG
+    status: CITIZEN
+  origin:
+    city: Cairo
+    airport_iata: CAI
+  destination:
+    country: GR
+    cities:
+    - Rethymno
+  dates:
+    mode: EXACT
+    start_date: 2027-10-20
+    end_date: 2027-11-05
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - EG
+    passport_expiry: 2030-01-01
+    prior_visas: []
+  - ref: t2
+    age_at_departure: 33
+    age_group: ADULT
+    nationalities:
+    - US
+    passport_expiry: 2030-01-01
+    prior_visas: []
+  budget:
+    amount: 3400
+    currency: USD
+    scope: TOTAL
+    covers:
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags: []
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: confirmed
+  per_traveler:
+    t1:
+      requirement: VISA_REQUIRED
+      apply_by: null
+      documents: []
+    t2:
+      requirement: VISA_FREE
+      apply_by: null
+      documents: []
+  labels:
+    visa.per_traveler.t1.requirement: OFFICIAL
+    visa.per_traveler.t2.requirement: OFFICIAL

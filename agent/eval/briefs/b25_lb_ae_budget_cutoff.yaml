@@ -1,0 +1,89 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b25
+title: Lebanese citizen to Dubai with a budget exactly at the tier cut-off
+axes:
+- budget_cutoff
+- unknown_route
+- dates_fixed
+confirmed_rows: []
+notes: 'Cut-off: AE MID ground = 170 + 55 + 45 + 14 = 284 USD per person-night; 7 nights; budget 1988 = 284 x 7, so ground
+  1988 / 1 / 7 = 284 and the ratio is exactly 1.0; the rule is ''below BUDGET_TIER_MID_MIN_RATIO (1.0) -> BUDGET'', so MID.
+  Lean not asserted (the estimate sits at about 100%, WITHIN or OVER depends on non-table lines). Visa: no LB to AE row: UNKNOWN
+  with ENTRY_DATA_UNAVAILABLE. Conventions: apply_by is the recommended appointment booking date (visa.timeline item BOOK_APPOINTMENT)
+  from visa_deadlines.compute: start - (days_extended 45 of schengen.decision_time, else days) - 7 - 21 lead days, never earlier
+  than 2026-11-30 (frozen today); apply_by null and documents [] mean ''not asserted''. documents lists the ids expected with
+  status REQUIRED for that traveller. Label keys: ''visa.per_traveler.<ref>.requirement'' maps from TravelerVisa.fact (OFFICIAL
+  = origin CURATED, draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel'' maps from VisaApplication
+  (OFFICIAL = channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed curated centre;
+  channel_origin stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: LB
+    status: CITIZEN
+  origin:
+    city: Beirut
+    airport_iata: BEY
+  destination:
+    country: AE
+    cities:
+    - Dubai
+  dates:
+    mode: EXACT
+    start_date: 2027-03-01
+    end_date: 2027-03-08
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - LB
+    passport_expiry: 2031-01-01
+    prior_visas: []
+  budget:
+    amount: 1988
+    currency: USD
+    scope: TOTAL
+    covers:
+    - ACCOMMODATION
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags: []
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: UNKNOWN
+      apply_by: null
+      documents: []
+  cost_tier: MID
+  must_say:
+  - ENTRY_DATA_UNAVAILABLE
