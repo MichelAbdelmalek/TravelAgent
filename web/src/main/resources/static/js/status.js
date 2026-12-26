@@ -1,4 +1,4 @@
-/* Progress page: polls status.json and draws the flight path and route tracker (PLAN_AMENDMENT_UI.md A4.3.5, A4.3.5b).
+/* Progress page: polls status.json and draws the flight path and route tracker (docs/process/PLAN_AMENDMENT_UI.md A4.3.5, A4.3.5b).
    Nothing is parsed as markup, no inline handlers, same-origin fetch only. All text is set with textContent. */
 (function () {
   'use strict';

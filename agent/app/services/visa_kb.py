@@ -1,4 +1,4 @@
-"""Curated visa knowledge base (PLAN_AMENDMENT_VISA A3.2): schema validation, fail-closed loader, staleness.
+"""Curated visa knowledge base (docs/process/PLAN_AMENDMENT_VISA.md A3.2): schema validation, fail-closed loader, staleness.
 
 Five YAML files under `data/` (`visa_kb`, `visa_requirements`, `visa_centres`, `visa_sources`, `visa_guidance`) are
 pinned in `data/CHECKSUMS`. All five are verified when the KB is first loaded. A missing file, a checksum mismatch or

@@ -1,4 +1,4 @@
-/* U9 boarding passes, flight table, segments, hotels (PLAN_AMENDMENT_UI.md A4.3.11, A4.3.12). Tokens only, logical properties. */
+/* U9 boarding passes, flight table, segments, hotels (docs/process/PLAN_AMENDMENT_UI.md A4.3.11, A4.3.12). Tokens only, logical properties. */
 
 /* Header params, research line, disclaimer */
 #tab-flights .flight-disclaimer { font-size: 13px; line-height: 20px; color: var(--ta-ink-2); }

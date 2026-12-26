@@ -70,7 +70,7 @@ Qwen3: Apache-2.0. Llama 3.x: Llama Community License (accept it yourself before
 
 ## Python dependency licences
 The licence of every installed distribution is checked by `agent/tests/test_licences.py` (read from the image's package metadata,
-not from a list). The measured table for the LangGraph change is in `PLAN_AMENDMENT_LANGGRAPH.md` (A3.11). On `langgraph-on-main` these two exceptions are approved and live in `test_licences.py`. Everything is MIT, BSD-2/3,
+not from a list). The measured table for the LangGraph change is in `docs/process/PLAN_AMENDMENT_LANGGRAPH.md` (A3.11). On `langgraph-on-main` these two exceptions are approved and live in `test_licences.py`. Everything is MIT, BSD-2/3,
 Apache-2.0, ISC, PSF-2.0 or MPL-2.0 except two pre-existing packages that predate the migration and are named explicitly in the
 test: `pycountry` (LGPL-2.1, used unmodified as a library) and `regex` (Apache-2.0 AND CNRI-Python).
 

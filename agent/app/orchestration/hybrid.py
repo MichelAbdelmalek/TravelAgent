@@ -1,4 +1,4 @@
-"""Deterministic section builders for hybrid mode (A2.2.7, PLAN_AMENDMENT_VISA A3.3 to A3.6).
+"""Deterministic section builders for hybrid mode (A2.2.7, docs/process/PLAN_AMENDMENT_VISA.md A3.3 to A3.6).
 
 `build_visa_hybrid` classifies every traveller, resolves the application centre, LIVE-checks the exact official pages
 (every request, no cross-job cache), runs the checklist engine (`services.visa_checklist`) and assembles the visa

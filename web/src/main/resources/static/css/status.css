@@ -1,4 +1,4 @@
-/* U6 status page: flight path, route tracker (legs and stops), AI note (PLAN_AMENDMENT_UI.md A4.3.5, A4.3.5b, A4.5 M5 and M6).
+/* U6 status page: flight path, route tracker (legs and stops), AI note (docs/process/PLAN_AMENDMENT_UI.md A4.3.5, A4.3.5b, A4.5 M5 and M6).
    Tokens from app.css only, logical properties, 4px grid. Bootstrap Icons codepoints verified in the 1.11.3 WebJar:
    check f26e, exclamation-lg f63c, link-45deg f470. */
 

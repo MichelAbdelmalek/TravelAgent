@@ -8,7 +8,7 @@
 
 **Tech Stack:** YAML data in `agent/app/data/`, `make check-visa-kb`, `make test-py`, `caffeinate -i` around test runs.
 
-**Spec:** `PLAN_AMENDMENT_CYCLE9.md` section 6 (H1, H10, H13 to H16), `PLAN_AMENDMENT_CYCLE10.md` section 6 (H-F1 to H-F4), `PLAN_AMENDMENT_CYCLE8.md` (H0, H9, H9b).
+**Spec:** `docs/process/PLAN_AMENDMENT_CYCLE9.md` section 6 (H1, H10, H13 to H16), `docs/process/PLAN_AMENDMENT_CYCLE10.md` section 6 (H-F1 to H-F4), `docs/process/PLAN_AMENDMENT_CYCLE8.md` (H0, H9, H9b).
 
 ## Global Constraints
 
@@ -119,11 +119,11 @@
 ### Task 6: Residence-permit rule (H15)
 
 **Files:**
-- Modify: `agent/app/data/visa_requirements.yaml` (new row) or `agent/app/data/visa_guidance.yaml`; the current warning text is built from `req.residence` fields in `agent/app/agents/visa.py:50-55`, so read A15.ASK 3 in `PLAN_AMENDMENT_CYCLE9.md` before choosing the file
+- Modify: `agent/app/data/visa_requirements.yaml` (new row) or `agent/app/data/visa_guidance.yaml`; the current warning text is built from `req.residence` fields in `agent/app/agents/visa.py:50-55`, so read A15.ASK 3 in `docs/process/PLAN_AMENDMENT_CYCLE9.md` before choosing the file
 - Test: `agent/tests/test_shipped_visa_data.py` (`test_residence_permit_rule_not_a_warning_only`)
 
 **Interfaces:**
-- Consumes: the A15.ASK 3 wording in `PLAN_AMENDMENT_CYCLE9.md`.
+- Consumes: the A15.ASK 3 wording in `docs/process/PLAN_AMENDMENT_CYCLE9.md`.
 - Produces: a sourced rule that a Schengen residence permit lets the holder enter without a visa, replacing the warning-only text.
 
 - [ ] **Step 1: Read (person).** The EC page on residence permits and the Schengen Borders Code article on residence permits. Paste the rule and the URLs, or "keep the warning".
@@ -134,7 +134,7 @@
 **Files:**
 - Modify: `agent/app/data/airlines.yaml` (only `A3 -> ATH` and `SEARCH_ONLY_HOME` entries Michel confirms)
 - Modify: `agent/app/data/CHECKSUMS`
-- Modify: `PLAN_AMENDMENT_CYCLE10.md` (record the robots verdicts under H-F3)
+- Modify: `docs/process/PLAN_AMENDMENT_CYCLE10.md` (record the robots verdicts under H-F3)
 
 **Interfaces:**
 - Consumes: nothing.

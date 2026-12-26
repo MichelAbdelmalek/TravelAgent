@@ -1,4 +1,4 @@
-/* TravelAgent UI, "Route paper" (PLAN_AMENDMENT_UI.md A4). Tokens, Bootstrap mapping and global components.
+/* TravelAgent UI, "Route paper" (docs/process/PLAN_AMENDMENT_UI.md A4). Tokens, Bootstrap mapping and global components.
    Page-specific styles live in landing, wizard, status and plan-* CSS files. Strict CSP: no inline styles anywhere, nothing external. */
 
 :root {

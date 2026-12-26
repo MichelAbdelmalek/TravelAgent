@@ -1,4 +1,4 @@
-> See PLAN_AMENDMENT_OSS.md — it overrides this plan for the LLM/search/Docker layer.
+> See docs/process/PLAN_AMENDMENT_OSS.md — it overrides this plan for the LLM/search/Docker layer.
 
 # TravelAgent: Implementation Plan (PLAN.md)
 

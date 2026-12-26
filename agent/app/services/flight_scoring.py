@@ -1,4 +1,4 @@
-"""Deterministic comfort and value scoring for flight options (PLAN_AMENDMENT_FLIGHTS A2.4, version fs-3: A16.ASK 4,
+"""Deterministic comfort and value scoring for flight options (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.4, version fs-3: A16.ASK 4,
 no comfort or value number unless the stop count is STATED; an estimated duration is never scored).
 
 Pure functions: no LLM, no network, no clock. Every string written to ``reasons``, ``missing`` and

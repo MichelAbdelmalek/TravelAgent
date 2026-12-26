@@ -1,4 +1,4 @@
-"""Fail-closed telemetry guard (PLAN_AMENDMENT_LANGGRAPH A3.4).
+"""Fail-closed telemetry guard (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.4).
 
 `langchain-core` hard-depends on `langsmith`, so tracing code ships in the image even though it is never used. Tracing
 must stay off: trip data must never leave the stack. `assert_no_tracing` refuses to start the service when any

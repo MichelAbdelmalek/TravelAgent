@@ -1,4 +1,4 @@
-"""LIVE check of exact official visa pages (PLAN_AMENDMENT_VISA A3.3.3 as amended: visa rules change daily). Fixed
+"""LIVE check of exact official visa pages (docs/process/PLAN_AMENDMENT_VISA.md A3.3.3 as amended: visa rules change daily). Fixed
 pipeline, NOT LLM-driven.
 
 * every plan request re-reads the pages: `VISA_SOURCE_CACHE_TTL` defaults to 0 (no cross-job cache). Results are

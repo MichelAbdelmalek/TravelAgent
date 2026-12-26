@@ -1,4 +1,4 @@
-"""Visa knowledge-base source tooling (PLAN_AMENDMENT_VISA A3.3.3, tasks V2/V3). Dev tool, run inside the agent image:
+"""Visa knowledge-base source tooling (docs/process/PLAN_AMENDMENT_VISA.md A3.3.3, tasks V2/V3). Dev tool, run inside the agent image:
 
     make check-visa-kb                         # offline: checksums, schema, every URL on an official domain (no network)
     make probe-visa-sources                    # polite probe of official pages; prints statuses and hashes only

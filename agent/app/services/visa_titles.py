@@ -1,4 +1,4 @@
-"""Clean search-result titles for `sources[].title` (PLAN_AMENDMENT_VISA A3.3.2).
+"""Clean search-result titles for `sources[].title` (docs/process/PLAN_AMENDMENT_VISA.md A3.3.2).
 
 Titles from search results often carry the site brand once or twice ("Schengen visa | vfsglobal | vfsglobal").
 `clean_source_title` removes brand segments and duplicates. Pure, no network.

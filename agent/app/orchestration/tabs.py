@@ -1,4 +1,4 @@
-"""LLM-written itinerary, dining and hotels tabs for hybrid mode (PLAN_AMENDMENT_FLIGHTS A2.11.2).
+"""LLM-written itinerary, dining and hotels tabs for hybrid mode (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.11.2).
 
 Everything the model sees is built here from enums and numbers (no names, DOB, passports, free text, allergy
 text or accessibility data, no URLs). Everything the model returns is untrusted: it is parsed, cleaned, filtered

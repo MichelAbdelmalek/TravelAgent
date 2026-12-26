@@ -1,4 +1,4 @@
-"""Pure parsers for entry-type research (PLAN_AMENDMENT_RESEARCH A6.2, amended by A6.D).
+"""Pure parsers for entry-type research (docs/process/PLAN_AMENDMENT_RESEARCH.md A6.2, amended by A6.D).
 
 Only official-page text is parsed here: a deterministic keyword extractor around the nationality name, and the
 validator for the optional LLM fallback. There is no Wikipedia/Wikivoyage table parser (not approved).

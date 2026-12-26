@@ -1,4 +1,4 @@
-"""Place verification (PLAN_AMENDMENT_RESEARCH A6.5; user-approved). A fixed pipeline, NO LLM.
+"""Place verification (docs/process/PLAN_AMENDMENT_RESEARCH.md A6.5; user-approved). A fixed pipeline, NO LLM.
 
 Looks the AI-written places up on OpenStreetMap (public Nominatim + Overpass, 1 request per second to Nominatim,
 2 s to Overpass, one request at a time per host, breaker on 429/503/504, generic User-Agent) and, as a second

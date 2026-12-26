@@ -1,4 +1,4 @@
-"""Licence gate (PLAN_AMENDMENT_LANGGRAPH A3.4 / T31).
+"""Licence gate (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.4 / T31).
 
 Every installed distribution must carry a licence in the allowlist. The metadata is read with importlib.metadata, so
 this test is authoritative for what is really in the image (not a hand-written list). An unknown or unrecognised

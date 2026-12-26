@@ -1,4 +1,4 @@
-"""Telemetry is off, and that is proven (PLAN_AMENDMENT_LANGGRAPH A3.4 / T32).
+"""Telemetry is off, and that is proven (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.4 / T32).
 
 `langchain-core` hard-depends on `langsmith`, so the tracing client is in the image. These tests prove it never runs:
 the env guard refuses to start, the code never imports it, a full job opens no socket, no langsmith thread appears.

@@ -1,4 +1,4 @@
-/* U8 visa tab: visa page, stamps, steps, checklist, live check (PLAN_AMENDMENT_UI.md A4.3.10). Tokens only; logical properties; 4px grid. */
+/* U8 visa tab: visa page, stamps, steps, checklist, live check (docs/process/PLAN_AMENDMENT_UI.md A4.3.10). Tokens only; logical properties; 4px grid. */
 
 /* 1. legal banner */
 .visa-banner { padding: var(--ta-s-3) var(--ta-s-4); margin-block-end: var(--ta-s-4); color: var(--ta-ink); }
