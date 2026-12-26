@@ -7,6 +7,10 @@ Rule for absent expectations (one rule for the whole module): `apply_by: None` a
 asserted" and are SKIPPED, that is neither scored nor counted in the denominator. So are `cost_tier: None` and
 `lean_expected: None`. An asserted expectation the plan cannot answer (no timeline date, unknown label key) is a
 miss, never a skip. `Score.pct` is None when the denominator is 0 (never 100 percent).
+
+`iter_urls` yields only string VALUES that start with http:// or https:// (a URL inside a sentence is not counted) and
+counts every occurrence (duplicates count). Provenance is matched like the app does (`link_policy.Provenance`). Small
+denominators are common here: the reporter must show the denominator next to every score.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any
 
 from app.models.common import DocStatus, FactOrigin, TimelineKind
 from app.models.result import PlanResult
+from app.services.link_policy import Provenance
 from eval.harness import RunRecord
 from eval.schema import Brief
 
@@ -77,14 +82,12 @@ def score_visa(brief: Brief, rec: RunRecord) -> dict[str, dict[str, Score]]:
             out["deadline"] = merge(out["deadline"], _one(brief, book == exp.apply_by))
         if exp.documents:
             required: set[str] = set()
-            present: set[str] = set()
             for d in visa.documents if visa else []:
                 if d.id is None or (d.applies_to and not set(d.applies_to) & {ref, "ALL"}):
                     continue
-                present.add(d.id)
                 if d.status is DocStatus.REQUIRED:
                     required.add(d.id)
-            ok = set(exp.documents) <= present and required <= set(exp.documents)
+            ok = set(exp.documents) == required
             out["documents"] = merge(out["documents"], _one(brief, ok))
     return out
 
@@ -99,8 +102,8 @@ def _fact_label(fact: Any) -> str | None:
         return "DRAFTED"
     if fact.origin is FactOrigin.AI_EXPLANATION:
         return "AI_WRITTEN"
-    if fact.origin in (FactOrigin.CURATED, FactOrigin.FETCHED, FactOrigin.DATASET, FactOrigin.RULE):
-        return "OFFICIAL" if not fact.stale else "ESTIMATED"
+    if fact.origin is FactOrigin.CURATED and not fact.stale:
+        return "OFFICIAL"
     return "ESTIMATED"
 
 
@@ -134,7 +137,8 @@ def score_labels(brief: Brief, rec: RunRecord) -> dict[str, Score]:
 
 def score_provenance(brief: Brief, rec: RunRecord) -> tuple[dict[str, Score], int]:
     urls = list(iter_urls(rec.result))
-    score = Score(sum(u in rec.provenance_urls for u in urls), len(urls))
+    prov = Provenance(rec.provenance_urls)  # same match as the app: normalised, with the no-query fallback
+    score = Score(sum(u in prov for u in urls), len(urls))
     return ({brief.expected.basis: score} if urls else {}), rec.dropped_urls
 
 

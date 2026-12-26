@@ -84,11 +84,13 @@ def test_visa_documents_missing_is_miss():
 
 def test_provenance_flags_unknown_url():
     rec = make_rec()
-    urls = set(iter_urls(rec.result))
+    all_urls = list(iter_urls(rec.result))
+    urls = set(all_urls)
     assert urls
+    dropped_url = sorted(urls)[0]
     rec2 = make_rec(provenance=set(sorted(urls)[1:]))
     score, _ = score_provenance(make_brief(), rec2)
-    assert score["unconfirmed"].num == len(urls) - 1 or score["unconfirmed"].den > score["unconfirmed"].num
+    assert score["unconfirmed"] == Score(len(all_urls) - all_urls.count(dropped_url), len(all_urls))
 
 
 def test_provenance_counts_dropped():
@@ -170,3 +172,39 @@ def test_all_briefs_score_without_crash():
         score_budget(brief, rec)
         assert sum(v["entry_rule"].values(), Score(0, 0)).den > 0, brief.id
     assert entry.den > 0
+
+
+def test_provenance_matches_like_the_app():
+    def mut(d):
+        d["sources"] = [{"url": "https://Example.org", "title": "t", "domain": "example.org", "trust": "GOVERNMENT",
+                         "accessed_at": "2026-11-30T10:16:00Z"},
+                        {"url": "https://example.org/p#frag", "title": "t", "domain": "example.org", "trust": "GOVERNMENT",
+                         "accessed_at": "2026-11-30T10:16:00Z"},
+                        {"url": "https://unknown.example.net/x", "title": "t", "domain": "unknown.example.net",
+                         "trust": "GOVERNMENT", "accessed_at": "2026-11-30T10:16:00Z"}]
+
+    rec = make_rec(mut)
+    known = {u for u in iter_urls(rec.result) if "unknown.example.net" not in u}
+    independent = {"https://example.org/", "https://example.org/p"} | {u for u in known if "example.org" not in u}
+    rec = RunRecord(result=rec.result, provenance_urls=independent, dropped_urls=0, seconds=0.0)
+    urls = list(iter_urls(rec.result))
+    score, _ = score_provenance(make_brief(), rec)
+    assert score["unconfirmed"] == Score(len(urls) - 1, len(urls))
+
+
+def test_documents_exact_downgrade_to_verify_scores_zero():
+    rec = make_rec()
+    doc = next(d for d in rec.result.visa.documents if d.id and d.status is not None and d.status.value == "REQUIRED")
+    brief = make_brief(per_traveler={"t1": {"requirement": "VISA_REQUIRED", "documents": [doc.id]}})
+    only = [d for d in rec.result.visa.documents if d.id and d.status and d.status.value == "REQUIRED"]
+    exact = make_brief(per_traveler={"t1": {"requirement": "VISA_REQUIRED", "documents": [d.id for d in only]}})
+    assert score_visa(exact, rec)["documents"] == {"unconfirmed": Score(1, 1)}
+
+    def downgrade(d):
+        for x in d["visa"]["documents"]:
+            if x.get("id") == doc.id:
+                x["status"] = "VERIFY"
+
+    rec2 = make_rec(downgrade)
+    assert score_visa(exact, rec2)["documents"] == {"unconfirmed": Score(0, 1)}
+    assert brief is not None
