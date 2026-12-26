@@ -1,0 +1,8 @@
+# Minimum score per metric, each a float from 0 to 1. Task 11 raises these once real numbers exist.
+visa_entry_rule: 0.0
+visa_deadline: 0.0
+visa_documents: 0.0
+labels: 0.0
+provenance: 1.0
+honesty: 0.0
+budget: 0.0
