@@ -3,7 +3,7 @@
 # Pin the base images by digest for reproducible builds, e.g.
 #   docker build --build-arg MAVEN_IMAGE=maven:3.9.11-eclipse-temurin-21@sha256:<digest> ...
 ARG MAVEN_IMAGE=maven:3.9.11-eclipse-temurin-21
-ARG JRE_IMAGE=eclipse-temurin:21.0.8_9-jre
+ARG JRE_IMAGE=eclipse-temurin:21.0.13_9-jre
 
 # ---------- dependencies (cached layer) ----------
 FROM ${MAVEN_IMAGE} AS deps
