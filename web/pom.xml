@@ -21,13 +21,17 @@
     <java.version>21</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <bucket4j.version>8.14.0</bucket4j.version>
-    <owasp-sanitizer.version>20240325.1</owasp-sanitizer.version>
+    <owasp-sanitizer.version>20260101.1</owasp-sanitizer.version>
     <commonmark.version>0.22.0</commonmark.version>
     <openhtmltopdf.version>1.0.10</openhtmltopdf.version>
     <bootstrap.version>5.3.3</bootstrap.version>
     <bootstrap-icons.version>1.11.3</bootstrap-icons.version>
     <wiremock.version>3.9.2</wiremock.version>
     <jacoco.version>0.8.12</jacoco.version>
+    <!-- security overrides of Boot-managed versions (see docs/SECURITY_AUDIT.md) -->
+    <jackson-bom.version>2.21.7</jackson-bom.version>
+    <tomcat.version>10.1.62</tomcat.version>
+    <log4j2.version>2.25.5</log4j2.version>
   </properties>
 
   <dependencies>
