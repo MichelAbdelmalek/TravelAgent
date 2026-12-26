@@ -1,6 +1,6 @@
-# Security audit findings (DRAFT)
+# Security audit findings
 
-Branch `portfolio-readiness`, audit date 2026-12-26/27. Read-only audit: no code, dependency, Dockerfile, test or config was changed. Raw scan output is kept outside the repo (scratchpad), not committed.
+Branch `portfolio-readiness`, audit date 2026-12-27 (scans ran 2026-12-26/27). Phase 1 (sections 1 to 6) was read-only; the upgrades in "Applied upgrades" were applied afterwards and only OSV-Scanner was re-run (section 7). Tools used: OSV-Scanner v2.8.1, Trivy 0.77.0, gitleaks v8.30.1, pip-audit 2.7.3, OWASP Dependency-Check plugin 10.0.4 (did not complete). Raw scan output is kept outside the repo (scratchpad), not committed.
 
 ## 1. Tools, tags and database dates
 
@@ -19,7 +19,7 @@ Not run: Trivy fs on `web/`, Dependency-Check results, Trivy image for maven and
 
 - `.env` is ignored: `.gitignore:2:.env`. `git log --all --oneline -- .env` returns nothing (never committed).
 - `.env.example` header says all values are placeholders; secret-named keys checked (values not inspected beyond placeholder look): `AGENT_HMAC_SECRET`, `LLM_API_KEY` (a placeholder-style value), bcrypt password empty. No finding.
-- gitleaks: 3 findings, all rule `generic-api-key`, all in test or planning text, values contain the word "test" (appear synthetic); values redacted and not recorded here. A person should confirm they are fixtures and, if so, add a `.gitleaksignore` or allowlist.
+- gitleaks: 3 findings, all rule `generic-api-key`, all in test or planning text, values redacted and not recorded here. Checked by reading each location on 2026-12-27 (values not copied): all three are fixtures or false positives. Still not confirmed by a person; if you agree, add a `.gitleaksignore` entry.
 
 | Rule | File | Commit | Line |
 |---|---|---|---|
@@ -27,7 +27,15 @@ Not run: Trivy fs on `web/`, Dependency-Check results, Trivy image for maven and
 | generic-api-key | `agent/tests/test_fares_aviasales.py` | 217e641c | 410 |
 | generic-api-key | `docs/superpowers/plans/2026-12-14-flight-fare-sources.md` | f94d78f8 | 784 |
 
-- Personal data (basic grep, tracked files and history): no real email addresses in committed files (only `user@evil.example`-style test strings). Git author metadata is one address (the owner's own, expected, not a finding). Low finding: the absolute local path `/Users/<username>/Downloads/TravelAgent` appears in `PLAN.md` (lines 5, 1823 to 1827) and `docs/process/PLAN_AMENDMENT_CYCLE7.md` (lines 15, 232) and reveals the local account name; consider redacting before publishing.
+Inspection result (my reading, not a person's confirmation):
+
+| Location | Verdict |
+|---|---|
+| `agent/tests/test_places_client.py:23` (commit fc2c62f5) | Fixture: a test constant `KEY` for the Places client tests, value contains "test". |
+| `agent/tests/test_fares_aviasales.py:410` (commit 217e641c) | Not a secret: an expected cache-key hash string in an assertion. |
+| `docs/superpowers/plans/2026-12-14-flight-fare-sources.md:784` (commit f94d78f8) | Not a secret: a documentation step that names an environment flag (`..._ENABLED`) and `DUFFEL_TOKEN=` (empty); no token value. |
+
+- Personal data (basic grep, tracked files and history): no real email addresses in committed files (only `user@evil.example`-style test strings). Git author metadata is one address (the owner's own, expected, not a finding). Low finding (FIXED, commit "docs: replace absolute local path with placeholder": replaced by `<repo>`): the absolute local path `/Users/<username>/Downloads/TravelAgent` appeared in `PLAN.md` (lines 5, 1823 to 1827) and `docs/process/PLAN_AMENDMENT_CYCLE7.md` (lines 15, 232) and reveals the local account name; consider redacting before publishing.
 
 ## 3. Dependency findings
 
@@ -341,3 +349,38 @@ Not reverted: nothing. Findings tables above are the pre-upgrade scan; the scans
 - Newer than audit targets but not applied: jackson 2.21.10, tomcat 10.1.63, log4j-api 2.25.6, sanitizer 20261226.1, Spring Boot 3.5.x later patches.
 - Not re-verified: other images (`ollama/ollama:0.9.6`, `maven:3.9.11-eclipse-temurin-21`, searxng), pip 24.3.1 inside the Python image, digest pinning, and the full re-scan (OSV, Trivy, Dependency-Check with an NVD key).
 - Lint prints a Docker warning `SecretsUsedInArgOrEnv` for `agent/Dockerfile` line 25 (test stage); unchanged.
+
+## 7. Re-scan after the upgrades (2026-12-27)
+
+Only OSV-Scanner v2.8.1 was re-run (same image tag, repo mounted read-only), on `web/pom.xml` and `agent/requirements.txt`. No Maven Central 429 appeared in the log this time (0 lines mention 429); it reported the same package counts as before (17 and 65). Raw JSON stays outside the repo. Caveat: the earlier run was rate limited and may have been incomplete, so the before and after counts are not perfectly like for like; the same-major fixes themselves are the same ones listed in 3.2.
+
+| Scope | Before (unique advisories) | After | Remaining |
+|---|---|---|---|
+| Java (web) CRITICAL | 16 | 4 | GHSA-qrf8-rpgm-gx6r (spring-boot-autoconfigure, actuator-autoconfigure; no fix listed for 3.5.16), GHSA-cqhh-73qg-8434, GHSA-j9f9-w8pj-32f8, GHSA-pc63-qcmh-9cmg (spring-webmvc 6.2.19; fixed only in 7.0.9) |
+| Java HIGH | 28 | 2 | GHSA-96vf-qc2m-7q49 (spring-beans), GHSA-53cv-4frm-9p27 (spring-web); both need 7.0.9 |
+| Java MODERATE | 29 | 3 | GHSA-vj7f-9q44-g5xv, GHSA-jvvm-h938-83p5 (Spring Security, need 7.0.x), GHSA-549f-4rpc-3rw9 (spring-web, 7.0.9) |
+| Java LOW | 10 | 0 | none |
+| Java total | 83 | 9 | 8 need the Spring Framework 7 / Boot 4 major, 1 (qrf8) has no fix listed |
+| Python (agent) | orjson 3.13.0: 1 CRITICAL, 2 HIGH, 1 MODERATE | unchanged | all four orjson advisories (GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm; OSV now lists them under their PYSEC ids) have no fixed release |
+
+Not re-run (still as in sections 1 and 3.3, i.e. pre-upgrade): Trivy fs (agent and web), pip-audit, OWASP Dependency-Check (never completed), gitleaks, Trivy image scans of the two rebuilt base images (python 3.12.16 and temurin 21.0.13 tags are newer than the scanned ones but were not re-scanned), maven, ollama and searxng images. The base-image CVE table in 3.3 therefore describes the old tags.
+
+## 8. Other security concerns noticed
+
+From reading only; no behaviour was changed. Only concerns I verified in the code are listed.
+
+| Rating | Where | Concern |
+|---|---|---|
+| High | `web/pom.xml` (Spring Framework 6.2.19 via Boot 3.5.16) | Three CRITICAL spring-webmvc advisories remain and are fixed only in 7.0.9. This is the dependency item above, repeated because it is the largest open risk. Exploitability for this app is unknown, not assessed. Needs your decision (Boot 4 migration). |
+| Medium | `web/pom.xml` / actuator | GHSA-qrf8-rpgm-gx6r (CRITICAL) has no listed fix for 3.5. Mitigation seen: `web/src/main/resources/application.yml:35-41` exposes only `health` with `show-details: never`, and `docker-compose.yml:17` binds the port to 127.0.0.1. I did not confirm the advisory's precondition. |
+| Low | `web/src/main/resources/application.yml:12`, `docker-compose.yml:22` | Session cookie `secure` and `APP_COOKIE_SECURE` default to `false`, and HSTS is then disabled (`SecurityConfig.java:44-48`). Acceptable on localhost; must be set to true behind HTTPS before any public deployment. |
+| Low | `agent/Dockerfile:25` | `ENV AGENT_HMAC_SECRET=test-secret-...` in the test stage only (build lint warning). A dummy value, not in the runtime stage (`USER` and `EXPOSE` at lines 35-36 belong to the runtime stage). Could be passed at run time instead. |
+| Low | `agent/app/main.py:188`, `agent/app/security.py:80-82` | The HMAC replay cache is in memory (`TTLCache`, 100,000 entries). A restart or a second agent replica allows replay of a captured request inside the skew window. A replay needs a captured valid signed request; the agent is not published on any port. |
+| Low | `agent/app/orchestration/enrich.py:500` | Broad `except Exception` around an LLM enrichment step. Deliberate and annotated (`noqa: BLE001`): it logs only `type(exc).__name__` (no content, no PII) and falls back to rule-based text. Not a security hole; it can hide a bug as an "ERROR" fallback. The same pattern repeats at lines 962 to 1623. |
+| Low | `agent/app/services/netguard.py:176` | The connection is pinned to the first resolved IP only (`ips[0]`), after all addresses passed the public check. No bypass found; just no failover. |
+| None found | `agent/app/services/netguard.py`, `agent/app/tools/web.py` | SSRF guard reviewed: scheme and userinfo checks, IP-literal and single-label host rejection, internal suffix list, all resolved IPs must be global, IPv4-mapped IPv6 unwrapped, IP pinning with SNI, manual redirects (max 3) re-validated per hop, size and content-type caps. |
+| None found | `agent/app/security.py`, `web/.../client/HmacSigner.java` | HMAC: constant-time compares (`hmac.compare_digest`), timestamp skew, nonce length limit, nonce stored only after a valid signature, rotation key, all secrets compared to keep timing uniform. The Java signer uses `MessageDigest`/HMAC from the JDK; body hash matches the contract. |
+| None found | `web/.../config/SecurityConfig.java:28-31, 38-52` | CSP has no `unsafe-inline` or `unsafe-eval`, `object-src 'none'`, `frame-ancestors 'none'`, frame deny, referrer policy, nosniff; CSRF enabled; session fixation migration. |
+| None found | `docker-compose.yml:17`, `docker-compose.host-llm.yml` | Only `web` publishes a port, on 127.0.0.1. The `OLLAMA_HOST=0.0.0.0` setting (line 253) is inside internal networks with no published port; the host-llm file itself warns about LAN exposure. |
+| None found | `agent/Dockerfile:32-35`, `web/Dockerfile:28-31` | Both runtime images run as non-root uid 10001 with a nologin shell; web and others use `cap_drop: [ALL]`, `no-new-privileges`, read-only root filesystem (`docker-compose.yml:36-40, 240-296`). Not verified: which user the upstream `ollama` and `searxng` images run as. |
+| None found | Spring actuator | Only `health` exposed, details hidden, `/actuator/health` the only actuator path permitted without login. |
