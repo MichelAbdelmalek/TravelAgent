@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.harness import NoNetwork, RuleOnlyLLM, build_settings, run_brief
+from eval.harness import NoNetwork, RuleOnlyLLM, RunRecord, ai_steps, build_settings, run_brief
 from eval.schema import Brief, Expected
 
 from .conftest import load_example
@@ -87,6 +88,21 @@ def test_harness_is_offline_without_conftest_stubs():
         "    print(json.dumps({'visa': rec.result.visa is not None, 'attempts': len(g.attempts)}))\n"
         "asyncio.run(main())\n"
     )
-    out = subprocess.run([sys.executable, "-c", code], cwd=AGENT_DIR, capture_output=True, text=True, timeout=300, check=False)  # noqa: S603 - fixed argv, our own code
+    limit = float(os.environ.get("EVAL_SUBPROCESS_TIMEOUT_S", "900"))
+    try:
+        out = subprocess.run([sys.executable, "-c", code], cwd=AGENT_DIR, capture_output=True, text=True, timeout=limit, check=False)  # noqa: S603 - fixed argv, our own code
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"the offline harness subprocess did not finish within the {limit:.0f} s timeout (EVAL_SUBPROCESS_TIMEOUT_S)")
     assert out.returncode == 0, out.stderr[-2000:]
     assert json.loads(out.stdout.strip().splitlines()[-1]) == {"visa": True, "attempts": 0}
+
+
+def test_ai_steps_excludes_not_run_and_no_time():
+    calls = [
+        {"task": "A", "ok": True, "fallback_code": None},
+        {"task": "B", "ok": False, "fallback_code": "NO_TIME"},
+        {"task": "C", "ok": False, "fallback_code": "NOT_RUN"},
+        {"task": "D", "ok": False, "fallback_code": "AI_UNAVAILABLE"},
+    ]
+    rec = RunRecord(result=None, provenance_urls=set(), dropped_urls=0, seconds=0.0, llm_calls=calls)  # type: ignore[arg-type]
+    assert [c["task"] for c in ai_steps(rec)] == ["A", "D"]

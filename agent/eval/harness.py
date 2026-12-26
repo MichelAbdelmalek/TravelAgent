@@ -100,7 +100,22 @@ class RunRecord:
     provenance_urls: set[str]
     dropped_urls: int  # count of `link_dropped` log lines (app.services.link_policy) during the run
     seconds: float
-    llm_calls: list[dict] = field(default_factory=list)  # keys: task (str), ok (bool), fallback_code (str | None)
+    llm_calls: list[dict] = field(default_factory=list)
+    """One entry per enrich step (not per raw chat call), keys `task` (str), `ok` (bool), `fallback_code` (str | None).
+
+    `ok` is False only when an `ai_fallback` log line was logged for that step, so ok=True also covers steps that never
+    ran. `fallback_code` is one of TIMEOUT, NO_TIME, UNREADABLE, FAILED_CHECKS, MODEL_UNRELIABLE, AI_UNAVAILABLE, ERROR,
+    NOT_RUN. Validator rejections are FAILED_CHECKS and UNREADABLE; outages are AI_UNAVAILABLE, TIMEOUT and ERROR.
+    Consumers computing AI-text rates must exclude NOT_RUN and NO_TIME steps: use `ai_steps(rec)`.
+    """
+
+
+NOT_ATTEMPTED_CODES = frozenset({"NOT_RUN", "NO_TIME"})
+
+
+def ai_steps(rec: RunRecord) -> list[dict]:
+    """The llm_calls entries of steps that actually ran (fallback_code NOT_RUN and NO_TIME are excluded)."""
+    return [c for c in rec.llm_calls if c["fallback_code"] not in NOT_ATTEMPTED_CODES]
 
 
 class _DropCounter(logging.Handler):
@@ -203,11 +218,13 @@ async def run_brief(brief: Brief, *, llm: LlmLike) -> RunRecord:
     enrich_log = logging.getLogger("app.orchestration.enrich")
     old_levels = (link_log.level, enrich_log.level)
     patches = _stubs()
+    started_patches: list[Any] = []
     http = httpx.AsyncClient(transport=httpx.MockTransport(_net_handler))
     started = 0.0
     try:
         for p in patches:
             p.start()
+            started_patches.append(p)
         link_log.addHandler(handler)
         enrich_log.addHandler(handler)
         link_log.setLevel(logging.INFO)
@@ -232,11 +249,8 @@ async def run_brief(brief: Brief, *, llm: LlmLike) -> RunRecord:
         enrich_log.removeHandler(handler)
         link_log.setLevel(old_levels[0])
         enrich_log.setLevel(old_levels[1])
-        for p in reversed(patches):
-            try:
-                p.stop()
-            except RuntimeError:  # never started
-                pass
+        for p in reversed(started_patches):  # only patches that were started (stop on a never-started one raises)
+            p.stop()
         await http.aclose()
     calls = [
         {"task": step, "ok": step not in handler.fallbacks, "fallback_code": handler.fallbacks.get(step)}
