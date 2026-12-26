@@ -13,7 +13,7 @@ notes: 'Requirement req.eg.schengen. Schengen deadline: 45 + 7 + 21 = 73 days be
   lists the ids expected with status REQUIRED for that traveller. Label keys: ''visa.per_traveler.<ref>.requirement'' maps
   from TravelerVisa.fact (OFFICIAL = origin CURATED, draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel''
   maps from VisaApplication (OFFICIAL = channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed
-  curated centre; channel_origin stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+  curated centre; channel_origin stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED). The diet axis only guarantees the diet input is exercised by the plan; diet behaviour is not scored here.'
 request:
   contract_version: '1.0'
   locale: en
