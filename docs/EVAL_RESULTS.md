@@ -2,7 +2,7 @@
 
 - Date: 2026-12-30
 - Model tag: qwen3:4b-instruct-2507-q4_K_M
-- Commit: 410685d
+- Commit: 8d35978
 - Briefs: 25
 - Expectations checked (provenance excluded, it counts links): 22 confirmed, 50 unconfirmed
 

@@ -19,7 +19,7 @@ data, uses a small local model only for short text on top, and says plainly when
 
 ## Results
 
-Offline, deterministic run of 25 test briefs (2026-12-27, model `qwen3:4b-instruct-2507-q4_K_M`, commit 004ca44). Full file with the caveats: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md). CI runs this check and fails on a regression.
+Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instruct-2507-q4_K_M`, commit 410685d). Full file with the caveats: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md). CI runs this check and fails on a regression.
 
 **Confirmed data** (checked against human-confirmed rows)
 
@@ -45,12 +45,20 @@ Offline, deterministic run of 25 test briefs (2026-12-27, model `qwen3:4b-instru
 | Honesty: required warnings present | 7/7 (100.0%) |
 | Budget: cost tier and lean plan | 9/9 (100.0%) |
 
+**AI-written text** (replayed offline from real-model outputs recorded on 6 of the 25 briefs, on the default CPU model)
+
+| Metric | Result |
+| --- | --- |
+| AI text that passed the fact validator | 40/46 (87.0%) |
+| Correct rule-based fallback when a check failed | 1/1 (100.0%) |
+| Latency per plan (model calls only) | about 432 s on average over 6 plans |
+
 How to read this:
 
 - A score is the share of our own written expectations that the app met. It is not an accuracy rate for real visa advice, and the expectations and the app share an author.
 - Denominators are small, so scores are shown as fractions; read 3/3 as three checks, not a large sample. n/a means no expectation of that kind rests on confirmed data.
 - The run uses saved web pages and no network. It does not call Google Places or live sites.
-- AI-text and latency metrics are not in CI. They stay "not recorded" (n/a) until outputs from a real model are recorded.
+- AI-text and latency metrics are not in CI. They depend on a model, so CI only runs the deterministic checks above. The AI rows come from one recording of 6 briefs (small sample, one model, one CPU machine); re-record with `EVAL_RECORD=1 python -m eval.record` (see `docs/process/README.md`).
 
 ## What it produces
 
