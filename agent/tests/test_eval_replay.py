@@ -147,3 +147,33 @@ def test_record_unknown_brief_exits_nonzero(monkeypatch):
 
     monkeypatch.setenv("EVAL_RECORD", "1")
     assert record.main(["--briefs", "zzz", "--model", "m", "--base-url", "http://127.0.0.1:9"]) == 2
+
+
+async def test_run_replayed_fallback_mismatch_raises():
+    rec = RecordingLLM(GarbageLLM(), model="m")
+    await run_brief(brief(), llm=rec)
+    with pytest.raises(ReplayMismatch, match="fallbacks differ"):
+        await run_replayed(brief(), rec.calls, [{"step": "ITINERARY", "code": "TIMEOUT"}])
+
+
+async def test_run_replayed_with_matching_fallbacks_passes(tmp_path):
+    rec = RecordingLLM(GarbageLLM(), model="m")
+    first = await run_brief(brief(), llm=rec)
+    fallbacks = [{"step": c["task"], "code": c["fallback_code"]} for c in first.llm_calls if not c["ok"]]
+    rec.save("bY", tmp_path, fallbacks=fallbacks)
+    from eval.llm_replay import load_fallbacks
+    assert load_fallbacks("bY", tmp_path) == fallbacks
+    assert load_fallbacks("nope", tmp_path) is None
+    again = await run_replayed(brief(), rec.calls, load_fallbacks("bY", tmp_path))
+    assert again.llm_calls == first.llm_calls
+
+
+async def test_replay_beyond_recording_times_out_only_when_recorded_timeout():
+    from eval.llm_replay import ReplayLLM
+    strict = ReplayLLM("bZ", [])
+    with pytest.raises(ReplayMismatch):
+        await strict.chat("m", [{"role": "system", "content": "s"}])
+    lenient = ReplayLLM("bZ", [], timeout_beyond=True)
+    with pytest.raises(TimeoutError):
+        await lenient.chat("m", [{"role": "system", "content": "s"}])
+    assert not lenient.mismatches

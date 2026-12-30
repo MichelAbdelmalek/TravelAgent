@@ -55,7 +55,7 @@ def test_unconfirmed_rows_reported_separately():
 
 def test_latency_row_labelled_recorded():
     md = render_markdown(_scores(latency_seconds=12.5, latency_plans=2), META)
-    assert "recorded, 2 plans" in md
+    assert "2 recorded plans" in md and "6 s per plan" in md
 
 
 def _thr(tmp_path: Path, value: float) -> str:

@@ -209,9 +209,11 @@ def _stubs() -> list[Any]:
     ]
 
 
-async def run_brief(brief: Brief, *, llm: LlmLike) -> RunRecord:
+async def run_brief(brief: Brief, *, llm: LlmLike, settings_update: dict[str, Any] | None = None) -> RunRecord:
     """Run one brief through the classic hybrid orchestrator. No network, frozen clock, stubs removed afterwards."""
     settings = build_settings()
+    if settings_update:  # recording only: real-model time limits instead of the offline 5 s ones
+        settings = settings.model_copy(update=settings_update)
     req = PlanRequest.model_validate(brief.request)
     handler = _DropCounter()
     link_log = logging.getLogger("app.services.link_policy")

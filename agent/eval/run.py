@@ -11,7 +11,7 @@ from typing import Any
 
 from eval.ai_metrics import score_ai_text
 from eval.harness import NoNetwork, RuleOnlyLLM, run_brief
-from eval.llm_replay import load_recording, run_replayed
+from eval.llm_replay import load_fallbacks, load_recording, run_replayed
 from eval.metrics import (
     Score,
     merge,
@@ -33,7 +33,7 @@ async def _run_all(briefs: list[Brief], use_recordings: bool) -> dict[str, Any]:
     for brief in briefs:
         recording = load_recording(brief.id) if use_recordings else None
         if recording is not None:
-            rec = await run_replayed(brief, recording)
+            rec = await run_replayed(brief, recording, load_fallbacks(brief.id))
             scores["ai_text"] = merge(scores["ai_text"], score_ai_text(rec))
             scores["latency_seconds"] = (scores["latency_seconds"] or 0.0) + sum(float(c["seconds"]) for c in recording)
             scores["latency_plans"] += 1

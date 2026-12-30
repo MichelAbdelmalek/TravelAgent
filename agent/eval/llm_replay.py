@@ -53,8 +53,9 @@ def load_recording(brief_id: str, root: Path = LLM_FIXTURES) -> list[dict] | Non
 
 
 class ReplayLLM:
-    def __init__(self, brief_id: str, recording: list[dict]) -> None:
+    def __init__(self, brief_id: str, recording: list[dict], timeout_beyond: bool = False) -> None:
         self.brief_id, self.recording, self.index = brief_id, recording, 0
+        self.timeout_beyond = timeout_beyond  # the recorded run had a step cut by its time budget: a call beyond the recording times out
         self.mismatches: list[ReplayMismatch] = []
 
     async def chat(self, model, messages, tools=None, response_format=None, temperature=None, max_tokens=None, tool_choice=None):  # noqa: ARG002
@@ -62,6 +63,8 @@ class ReplayLLM:
         self.index += 1
         got = task_of(messages)
         if i >= len(self.recording):
+            if self.timeout_beyond:
+                raise TimeoutError  # the recorded run never made this call (its time budget ran out); the outcome is checked in run_replayed
             self._fail(ReplayMismatch(self.brief_id, i, None, got, "call beyond the recording"))
         rec = self.recording[i]
         h = request_hash(messages, _params(tools, response_format, temperature, max_tokens, tool_choice))
@@ -80,14 +83,28 @@ class ReplayLLM:
         return None
 
 
-async def run_replayed(brief: Any, recording: list[dict]) -> Any:
+def load_fallbacks(brief_id: str, root: Path = LLM_FIXTURES) -> list[dict] | None:
+    """The fallbacks the recorded run had, or None for an older recording that did not store them (strict replay)."""
+    path = root / f"{brief_id}.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8")).get("fallbacks")
+
+
+async def run_replayed(brief: Any, recording: list[dict], recorded_fallbacks: list[dict] | None = None) -> Any:
     """Run a brief against a recording; fail loudly on any drift, unrecorded call or unused recorded call."""
     from eval.harness import run_brief
 
-    llm = ReplayLLM(brief.id, recording)
+    timeout_beyond = any(f.get("code") == "TIMEOUT" for f in (recorded_fallbacks or []))
+    llm = ReplayLLM(brief.id, recording, timeout_beyond=timeout_beyond)
     rec = await run_brief(brief, llm=llm)
     if llm.mismatches:
         raise llm.mismatches[0]
+    if recorded_fallbacks is not None:
+        got = sorted((c["task"], str(c["fallback_code"])) for c in rec.llm_calls if not c["ok"])
+        want = sorted((f["step"], str(f["code"])) for f in recorded_fallbacks)
+        if got != want:
+            raise ReplayMismatch(brief.id, llm.index, None, None, f"fallbacks differ from the recording: replay {got}, recorded {want}")
     if llm.unconsumed():
         raise ReplayMismatch(brief.id, llm.index, None, None, f"{llm.unconsumed()} of {len(recording)} recorded calls were never made")
     return rec
@@ -108,10 +125,12 @@ class RecordingLLM:
     async def aclose(self) -> None:
         await self.client.aclose()
 
-    def save(self, brief_id: str, root: Path = LLM_FIXTURES) -> Path:
+    def save(self, brief_id: str, root: Path = LLM_FIXTURES, fallbacks: list[dict] | None = None) -> Path:
         root.mkdir(parents=True, exist_ok=True)
         path = root / f"{brief_id}.json"
         calls = [{k: c[k] for k in ("task", "request_hash", "content", "seconds")} for c in self.calls]
-        path.write_text(json.dumps({"model": self.model, "recorded_on": dt.date.today().isoformat(), "calls": calls},
-                                   indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        doc: dict[str, Any] = {"model": self.model, "recorded_on": dt.date.today().isoformat(), "calls": calls}
+        if fallbacks is not None:
+            doc["fallbacks"] = fallbacks  # [{"step", "code"}] the recorded run fell back on; replay must reproduce exactly these
+        path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return path

@@ -38,7 +38,7 @@ def render_markdown(scores: dict[str, Any], meta: dict[str, Any]) -> str:
     ai = scores.get("ai_text", {})
     n_lat = int(scores.get("latency_plans", 0))
     lat = scores.get("latency_seconds")
-    latency = f"{lat:.1f} s total over recorded model calls (recorded, {n_lat} plans)" if n_lat and lat is not None else "not recorded"
+    latency = f"{lat / n_lat:.0f} s per plan on average, model calls only, on the default CPU model ({n_lat} recorded plans)" if n_lat and lat is not None else "not recorded"
     lines = [
         "# Eval results",
         "",

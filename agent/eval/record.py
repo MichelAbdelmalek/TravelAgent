@@ -31,10 +31,11 @@ async def _record(ids: list[str], model: str, base_url: str) -> int:
             continue
         rec = RecordingLLM(LLMClient(settings), model=model)
         try:
-            await run_brief(brief, llm=rec)
+            run = await run_brief(brief, llm=rec, settings_update={"llm_timeout_s": 600})
         finally:
             await rec.aclose()
-        rec.save(brief.id)
+        fallbacks = [{"step": c["task"], "code": c["fallback_code"]} for c in run.llm_calls if not c["ok"]]
+        rec.save(brief.id, fallbacks=fallbacks)
         print(f"{brief.id}: recorded {len(rec.calls)} calls")
     return status
 
