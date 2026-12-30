@@ -23,6 +23,7 @@ from unittest.mock import patch
 import httpx
 import openai
 import time_machine
+from pydantic import SecretStr
 
 from app.config import PipelineMode, Settings
 from app.jobs.store import JobStore
@@ -138,10 +139,10 @@ def build_settings() -> Settings:
     """The harness settings: hybrid pipeline, no link checks, Places off (flag false and no key, whatever the env says)."""
     env = {k: v for k, v in os.environ.items() if k not in {"PLACES_ENABLED", "GOOGLE_PLACES_API_KEY"}}
     with patch.dict(os.environ, env, clear=True):
-        s = Settings(
-            agent_hmac_secret=_SECRET,
+        s = Settings(  # type: ignore[call-arg]  # the places_* fields are filled from the environment (and overridden below)
+            agent_hmac_secret=SecretStr(_SECRET),
             llm_base_url="http://llm.invalid/v1",
-            llm_api_key="ollama",
+            llm_api_key=SecretStr("ollama"),
             searxng_url="http://searx.invalid",
             llm_timeout_s=5,
             link_check_enabled=False,

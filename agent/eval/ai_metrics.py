@@ -32,16 +32,16 @@ def _ai_text_survived(rec: RunRecord, step: str) -> bool | None:
         return None
     ro = ContentOrigin.RULES
     if step == "ITINERARY":
-        return bool(r.itinerary) and (r.itinerary.content_origin != ro or any(i.ai_generated for d in r.itinerary.days for i in d.items))
+        return r.itinerary is not None and (r.itinerary.content_origin != ro or any(i.ai_generated for d in r.itinerary.days for i in d.items))
     if step == "DINING":
-        return bool(r.dining) and (r.dining.content_origin != ro or any(x.ai_generated for x in r.dining.restaurants))
+        return r.dining is not None and (r.dining.content_origin != ro or any(x.ai_generated for x in r.dining.restaurants))
     if step == "HOTELS":
-        return bool(r.hotels) and (r.hotels.content_origin != ro or any(h.ai_generated for c in r.hotels.city_stays for h in c.recommendations))
+        return r.hotels is not None and (r.hotels.content_origin != ro or any(h.ai_generated for c in r.hotels.city_stays for h in c.recommendations))
     if step == "VISA_EXPLAIN":
-        return bool(r.visa) and r.visa.content_origin != ro
+        return r.visa is not None and r.visa.content_origin != ro
     if step == "LEAN_TEXT":
         lean = getattr(r.budget, "lean_plan", None)
-        return bool(lean) and bool(lean.intro_ai_generated)
+        return lean is not None and bool(lean.intro_ai_generated)
     return None
 
 

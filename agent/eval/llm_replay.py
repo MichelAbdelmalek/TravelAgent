@@ -112,7 +112,8 @@ async def run_replayed(brief: Any, recording: list[dict], recorded_fallbacks: li
 
 class RecordingLLM:
     def __init__(self, client: Any, model: str) -> None:
-        self.client, self.model, self.calls = client, model, []
+        self.client, self.model = client, model
+        self.calls: list[dict[str, Any]] = []
 
     async def chat(self, model, messages, tools=None, response_format=None, temperature=None, max_tokens=None, tool_choice=None):
         t0 = time.perf_counter()
