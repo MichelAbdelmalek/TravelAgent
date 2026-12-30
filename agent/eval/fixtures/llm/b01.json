@@ -1,0 +1,48 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "fab68f88baa1e211e55378fefa06e49597b6c99eb81bf387f7ccf8c809ebece4",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"Paris Arrival & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the Louvre\",\"place\":\"Louvre Museum\",\"note\":\"See the iconic halls and history collections\"}]},{\"day\":2,\"theme\":\"Culture & History\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Explore the Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Discover Impressionist masterpieces in a historic building\"}]},{\"day\":3,\"theme\":\"Historic Paris\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Walk through the Sainte-Chapelle\",\"place\":\"Sainte-Chapelle\",\"note\":\"Admire the stunning stained glass in this medieval chapel\"}]}]}",
+      "seconds": 91.95
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "b22467b273f080bfe9755bbc8099674e8405b8c0311555a5794ef7597c0903d0",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"History & Museums in Paris\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Louvre Museum\",\"place\":\"Louvre Museum\",\"note\":\"See the Mona Lisa in its historic setting\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Admire Impressionist masterpieces in a historic building\"},{\"time\":\"EVENING\",\"title\":\"Stroll in Sainte-Chapelle\",\"place\":\"Sainte-Chapelle\",\"note\":\"Enjoy the stunning stained glass in this medieval chapel\"}]},{\"day\":5,\"theme\":\"Cultural Exploration in Paris\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Tour the Panthéon\",\"place\":\"Panthéon\",\"note\":\"Visit this historic monument and admire its architecture\"},{\"time\":\"MIDDAY\",\"title\":\"Walk through Montmartre\",\"place\":\"Montmartre\",\"note\":\"Discover the artistic heritage of this iconic Parisian district\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit the Centre Pompidou\",\"place\":\"Centre Pompidou\",\"note\":\"Explore modern art in this vibrant cultural hub\"}]},{\"day\":6,\"theme\":\"Parisian Culture & Reflection\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Walk along the Seine River\",\"place\":\"Seine River\",\"note\":\"Enjoy views of Parisian landmarks from the riverbank\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit the Jardin des Tuileries\",\"place\":\"Jardin des Tuileries\",\"note\":\"Relax in this elegant park with historic surroundings\"},{\"time\":\"EVENING\",\"title\":\"Dinner in Le Marais\",\"place\":\"Le Marais\",\"note\":\"Experience local culture in this vibrant neighborhood\"}]}]}",
+      "seconds": 77.86
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "9d504b451077d541e8f44da17fe1fb859febfc694d55ab463c8722ee5eada5a0",
+      "content": "{\"days\":[{\"day\":7,\"theme\":\"Culture & History in Paris\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Impressionist masterpieces in a historic building\"}]},{\"day\":8,\"theme\":\"Paris Departure & Reflection\",\"items\":[{\"time\":\"EVENING\",\"title\":\"Seine River View\",\"place\":\"Seine River\",\"note\":\"Final view of Paris as departure nears\"}]}]}",
+      "seconds": 31.27
+    },
+    {
+      "task": "You are a travel assistant. Today is 2026-11-30. Write in en",
+      "request_hash": "a654d0b124e37a9bdc029073158b3414855086539e05cec2db3ad701dd62cb50",
+      "content": "{\"summary\":\"Prepare the online application on France-Visas first. Apply between 2026-11-10 and 2027-04-25. Book your appointment by 2027-02-26. The passport issue date and blank pages, passport copies, photo, and itinerary need verification on the official source.\",\"priority_ids\":[\"fr.form\"]}",
+      "seconds": 44.27
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "e07322caf043f448c53189db7436dd86552f11d73d31b71bfdc8625fb4ee1a51",
+      "content": "{\"diet_summary\":\"\",\"ideas\":[{\"city\":\"Paris\",\"title\":\"Le Comptoir du Relais\",\"cuisine\":\"French\",\"area\":\"Le Marais\",\"dishes\":[\"Coq au Vin\",\"Potée\",\"Daube\"],\"note\":\"Classic French dishes, rich and hearty\"}],\"tips\":[\"Explore Le Marais for historic charm\",\"Visit during weekday evenings for quieter hours\",\"Try local wines with meals\",\"Pair dishes with seasonal produce\"]}",
+      "seconds": 41.8
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "0e0a77549e7254919f136bc9dbff57fffbaf0acd62c85c0e5223bc307535e810",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"Paris\",\"hotels\":[{\"name\":\"Hôtel du Louvre\",\"area\":\"Le Marais\",\"why\":\"Central location near cultural sites, mid-range option in historic district\"},{\"name\":\"Hôtel Plaza Athénée\",\"area\":\"Saint-Germain-des-Prés\",\"why\":\"Well-known cultural hub, mid-range stay near artistic neighborhoods\"}]}]}",
+      "seconds": 41.2
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "acf4961318fe4fbc24ba5bbe67769cfb75a53820c1e3f9db5cb9eb4bf0821708",
+      "content": "{\n  \"title\": \"Paris Trip to France in May 2027\",\n  \"summary\": \"A 7-night trip to Paris, France, starting May 10, 2027, and ending May 17, 2027. The traveler is from Beirut, Lebanon, and a visa is required for entry. The flight from Beirut to Paris is a nonstop journey of about 3,187 km, taking approximately 270 minutes. All itinerary days are in Paris. A single restaurant is included in the plan. The budget is under the estimated range, and visa details are verified from an official source.\",\n  \"highlights\": [\n    \"7-night stay in Paris, France, from May 10 to May 17, 2027\",\n    \"Flight from Beirut (BEY) to Charles de Gaulle (CDG) is nonstop, about 3,187 km\",\n    \"Traveler requires a visa to enter France from Lebanon\",\n    \"All days of the trip are spent in Paris\",\n    \"Flight duration estimated at 270 minutes with no stopovers\"\n  ]\n}",
+      "seconds": 89.74
+    }
+  ]
+}

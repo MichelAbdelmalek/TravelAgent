@@ -1,0 +1,48 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "4b9ea13059b3bb7cf0239b96d9eee8c146b4f675816387a3440f11f23923e3ba",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"Arrival in Lyon\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Lyon Old Town\",\"place\":\"Old Town\",\"note\":\"Stroll through historic streets and architecture\"}]},{\"day\":2,\"theme\":\"Culture & History\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Lyon Museum of Fine Arts\",\"place\":\"Museum of Fine Arts\",\"note\":\"Explore art and history collections\"}]},{\"day\":3,\"theme\":\"History & Culture\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Visit Roman Lyon Museum\",\"place\":\"Roman Lyon Museum\",\"note\":\"Discover ancient history and archaeological finds\"}]}]}",
+      "seconds": 63.83
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "fd0a5c0ad60f8ccdde55c8604379b050c9163de14b37f7862a3aeb17053208c3",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"Culture & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Roman Lyon Museum\",\"place\":\"Roman Lyon Museum\",\"note\":\"Near Old Town, key historical site\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore Lyon's Old Town\",\"place\":\"Old Town\",\"note\":\"Historic district with cultural ambiance\"},{\"time\":\"EVENING\",\"title\":\"Museum of Fine Arts\",\"place\":\"Museum of Fine Arts\",\"note\":\"Major museum with art and history displays\"}]},{\"day\":5,\"theme\":\"Museums & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Museum of Fine Arts\",\"place\":\"Museum of Fine Arts\",\"note\":\"Focus on art and historical collections\"},{\"time\":\"AFTERNOON\",\"title\":\"Lyon History Walk\",\"place\":\"Old Town\",\"note\":\"Stroll through historic streets and landmarks\"},{\"time\":\"EVENING\",\"title\":\"Cultural Evening in Lyon\",\"place\":\"\",\"note\":\"Relax in a local cultural venue\"}]},{\"day\":6,\"theme\":\"Cultural Experience\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Lyon's Art Galleries\",\"place\":\"Museum of Fine Arts\",\"note\":\"Explore modern and historical art\"},{\"time\":\"AFTERNOON\",\"title\":\"History & Culture Tour\",\"place\":\"Old Town\",\"note\":\"Guided walk through cultural landmarks\"},{\"time\":\"EVENING\",\"title\":\"Cultural Dinner in Lyon\",\"place\":\"\",\"note\":\"Enjoy local cuisine in a historic setting\"}]}]}",
+      "seconds": 79.04
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "b9de457bb5465fae2a273d5340ba132caeb6ffef78d43fdb9003c7d4e5e68341",
+      "content": "{\"days\":[{\"day\":7,\"theme\":\"Culture & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Roman Lyon Museum\",\"place\":\"Roman Lyon Museum\",\"note\":\"Explore ancient ruins and history\"},{\"time\":\"AFTERNOON\",\"title\":\"Museum of Fine Arts\",\"place\":\"Museum of Fine Arts\",\"note\":\"View art collections in a cultural setting\"},{\"time\":\"EVENING\",\"title\":\"Stroll in Old Town\",\"place\":\"Old Town\",\"note\":\"Enjoy historic streets and local ambiance\"}]},{\"day\":8,\"theme\":\"Departure\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Check out at hotel\",\"place\":\"\",\"note\":\"Final preparations before departure\"},{\"time\":\"AFTERNOON\",\"title\":\"Transfer to airport\",\"place\":\"\",\"note\":\"Arrive at airport for flight\"}]}]}",
+      "seconds": 42.08
+    },
+    {
+      "task": "You are a travel assistant. Today is 2026-11-30. Write in en",
+      "request_hash": "ec39d8dfc78237480cd99da38f64701de41e5db7b72e9278d9b262367779e4ed",
+      "content": "{\"summary\":\"Prepare the online application (fr.form) first. Apply between 2026-11-03 and 2027-04-18. Book your appointment by 2027-02-19. The passport issue date and blank pages (schengen.passport_age_pages) must be verified on the official source. Copies of passport data and previous visas (schengen.passport_copies) must be verified on the official source. Recent photo (schengen.photo) and itinerary (schengen.itinerary) must be verified on the official source.\",\"priority_ids\":[\"schengen.passport\",\"fr.form\",\"schengen.fee\"]}",
+      "seconds": 68.1
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "fa6ec95817046a790fd6a863c53aaef16d4e58b86e0108107f7147fac5a818da",
+      "content": "{\"diet_summary\":\"\",\"ideas\":[{\"city\":\"Lyon\",\"title\":\"La Côte de Lyon\",\"cuisine\":\"French\",\"area\":\"Old Town\",\"dishes\":[\"Coq au vin\",\"Tarte tatin\",\"Lemon tart\"],\"note\":\"Classic French dishes in a historic setting\"}],\"tips\":[\"Explore local markets for fresh produce\",\"Try regional specialties like lyonnais sausage\",\"Visit nearby vineyards for wine pairings\",\"Lyon offers diverse culinary experiences\"]}",
+      "seconds": 47.73
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "ff4021a606c2467d5fcb326d4f6ff228372c4351c885c0073029c9f960e5d882",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"Lyon\",\"hotels\":[{\"name\":\"Hôtel de la Paix\",\"area\":\"Vieux Lyon\",\"why\":\"Central location, close to cultural sites and historic districts\"},{\"name\":\"Le Bristol Lyon\",\"area\":\"La Part-Dieu\",\"why\":\"Modern mid-range option near major cultural venues\"},{\"name\":\"Hôtel du Palais\",\"area\":\"Croix-Rousse\",\"why\":\"Well-connected to cultural and artistic areas of Lyon\"}]}]}",
+      "seconds": 43.77
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "d3d9775bab63ea464559314120c2824eb4acbcc609b57afb9ef99ceffe8887e5",
+      "content": "{\n  \"title\": \"7-Night Lyon Trip to France from Beirut\",\n  \"summary\": \"A 7-night trip to Lyon, France, starting May 3, 2027, and ending May 10, 2027. The journey from Beirut to Lyon covers 2,892 km and takes about 245 minutes without stops. A single traveler is included. A visa is required for entry. Flight prices are unverified estimates. The budget is under the planned amount.\",\n  \"highlights\": [\n    \"Travel from Beirut to Lyon in 245 minutes over 2,892 km\",\n    \"7 nights in Lyon with no city changes\",\n    \"Visa required for entry to France\",\n    \"Flight details unverified; prices not confirmed\",\n    \"Budget is under planned amount\"\n  ]\n}",
+      "seconds": 81.2
+    }
+  ]
+}

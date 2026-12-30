@@ -1,8 +1,8 @@
 # Eval results
 
-- Date: 2026-12-27
+- Date: 2026-12-30
 - Model tag: qwen3:4b-instruct-2507-q4_K_M
-- Commit: e23d6bd
+- Commit: 410685d
 - Briefs: 25
 - Expectations checked (provenance excluded, it counts links): 22 confirmed, 50 unconfirmed
 
@@ -14,7 +14,7 @@
 | Visa: apply-by date | 0/0 (n/a) |
 | Visa: required documents | 0/0 (n/a) |
 | Source labels | 13/13 (100.0%) |
-| Provenance: links the agent actually saw | 629/629 (100.0%) |
+| Provenance: links the agent actually saw | 663/663 (100.0%) |
 | Honesty: required warnings present | 0/0 (n/a) |
 | Budget: cost tier and lean plan | 0/0 (n/a) |
 
@@ -26,16 +26,16 @@
 | Visa: apply-by date | 8/8 (100.0%) |
 | Visa: required documents | 4/4 (100.0%) |
 | Source labels | 5/5 (100.0%) |
-| Provenance: links the agent actually saw | 1126/1126 (100.0%) |
+| Provenance: links the agent actually saw | 1202/1202 (100.0%) |
 | Honesty: required warnings present | 7/7 (100.0%) |
 | Budget: cost tier and lean plan | 9/9 (100.0%) |
 
 ## Other
 
 - Links dropped by the provenance check: 0
-- AI text, validator pass: not recorded
-- AI text, correct fallback when a check failed: not recorded
-- Latency: not recorded
+- AI text, validator pass: 40/46 (87.0%)
+- AI text, correct fallback when a check failed: 1/1 (100.0%)
+- Latency: 432 s per plan on average, model calls only, on the default CPU model (6 recorded plans)
 
 ## How to read this
 
