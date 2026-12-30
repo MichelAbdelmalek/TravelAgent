@@ -1,6 +1,6 @@
 # Curated. Every fact needs an official source URL and a last_checked date. Verify before editing. Regenerate CHECKSUMS after any change.
 #
-# V2 curation, 2026-12-01 (PLAN_AMENDMENT_VISA A3.2.4). Honesty rules:
+# V2 curation, 2026-12-01 (docs/process/PLAN_AMENDMENT_VISA.md A3.2.4). Honesty rules:
 #  - last_checked 2026-12-01 only where the figure or statement was read in the fetched text of the cited official page.
 #  - last_checked null = DRAFT (loader forces VERIFY/LOW). Seed values from the plan that could not be read on an official
 #    page stay drafts and are marked "SEED, human to confirm" below. EUR-Lex returned no readable body to this

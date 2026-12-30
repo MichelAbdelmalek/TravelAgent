@@ -1,4 +1,4 @@
-"""VISA_EXPLAIN (PLAN_AMENDMENT_VISA A3.5, on by default by user decision): the 'Your document pack' text.
+"""VISA_EXPLAIN (docs/process/PLAN_AMENDMENT_VISA.md A3.5, on by default by user decision): the 'Your document pack' text.
 
 The model only turns server-built facts into 3 to 5 plain sentences. It never sees a URL, a name, a nationality, a
 fetched page or free text from the user. Its output is accepted only if ALL of these hold, otherwise the rule-based

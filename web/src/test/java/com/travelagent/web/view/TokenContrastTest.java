@@ -20,7 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Recomputes the WCAG 2.x contrast pairs of PLAN_AMENDMENT_UI.md A4.2.4 from the first :root block of app.css,
+ * Recomputes the WCAG 2.x contrast pairs of docs/process/PLAN_AMENDMENT_UI.md A4.2.4 from the first :root block of app.css,
  * so a token edit that breaks accessibility fails the build (A4.9.3).
  */
 class TokenContrastTest {

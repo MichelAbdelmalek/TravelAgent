@@ -1,4 +1,4 @@
-"""Visa page scope filter (PLAN_AMENDMENT_FLIGHTS A2.11.3c).
+"""Visa page scope filter (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.11.3c).
 
 ``scope_of`` decides whether a page found for a visa search belongs to the trip's country pair. It is a pure
 function and it only ever removes results: the allowlist classification in ``link_policy`` stays a precondition

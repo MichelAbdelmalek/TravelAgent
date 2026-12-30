@@ -1,4 +1,4 @@
-"""Deterministic extraction from official visa pages (PLAN_AMENDMENT_VISA A3.3.4). No LLM, no network.
+"""Deterministic extraction from official visa pages (docs/process/PLAN_AMENDMENT_VISA.md A3.3.4). No LLM, no network.
 
 A `SourceProfile` (built from a `visa_sources.yaml` entry) names a heading regex (`anchor`). The first `h1`-`h4`
 heading matching it starts a block; list items (or table rows, or paragraphs for fee and delay pages) are collected

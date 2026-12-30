@@ -29,7 +29,7 @@ import org.springframework.mock.web.MockHttpSession;
 
 /**
  * Writes standalone HTML snapshots of the UI to web/target/ui-snapshots/*.html for visual verification in a
- * browser pane (PLAN_AMENDMENT_UI.md A4.9.4). Each file gets {@code <base href="http://localhost:8080/">} after
+ * browser pane (docs/process/PLAN_AMENDMENT_UI.md A4.9.4). Each file gets {@code <base href="http://localhost:8080/">} after
  * {@code <head>} so CSS, WebJars and JS load from a running dev server. Status variants also get a stub script
  * (snapshot file only, never a template) that replaces window.fetch with canned status.json bodies.
  *

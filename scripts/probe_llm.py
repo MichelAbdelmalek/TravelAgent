@@ -1,4 +1,4 @@
-"""Non-thinking probe (PLAN_AMENDMENT_FLIGHTS A2.11.1). Run inside the agent container:
+"""Non-thinking probe (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.11.1). Run inside the agent container:
 
     make probe-llm MODEL=qwen3:4b-instruct-2507-q4_K_M
     docker compose exec -T agent python - <model> [--quick] < scripts/probe_llm.py

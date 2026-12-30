@@ -4,7 +4,7 @@ Open Claude Code in `~/Downloads/TravelAgent` and paste the prompt below.
 
 ---
 
-Read CLAUDE.md, then PLAN_AMENDMENT_OSS.md, and skim PLAN.md. The coding is complete. Your job is to build, test and run the full stack in Docker on this Mac and fix whatever breaks. Work in this order and stop to show me any decision that changes architecture or security.
+Read CLAUDE.md, then docs/process/PLAN_AMENDMENT_OSS.md, and skim PLAN.md. The coding is complete. Your job is to build, test and run the full stack in Docker on this Mac and fix whatever breaks. Work in this order and stop to show me any decision that changes architecture or security.
 
 1. **Prereqs**: check `docker version` and `docker compose version` (need v2.20+). Check that Docker Desktop has at least 16 GB of memory; tell me if it has less.
 2. **Java build** (never compiled so far): run `make test-java`. It runs `mvn test` in a maven:3.9.11-eclipse-temurin-21 container. Fix compile and test failures with minimal changes. Watch these first:

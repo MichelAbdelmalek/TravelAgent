@@ -1,0 +1,52 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "5a1a2c0769e5071bb789914a7fde6f10487dd2afc629351a5c680014ec65b5c4",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"Paris Arrival & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the Louvre Museum\",\"place\":\"Louvre Museum\",\"note\":\"See the iconic glass pyramid and major art collections\"}]},{\"day\":2,\"theme\":\"Culture & History Walk\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Explore the Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Discover Impressionist masterpieces in a historic building\"}]},{\"day\":3,\"theme\":\"Historic Paris Highlights\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Stroll through the Louvre Gardens\",\"place\":\"Louvre Gardens\",\"note\":\"Relax in a historic park with elegant fountains and views\"}]}]}",
+      "seconds": 56.98
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "1491f7c37a308e13159b3ada484a3ec3f5530b541135861e9b23c9e915484607",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"Culture & History Walk\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Modern art in a historic building\"}]},{\"day\":5,\"theme\":\"Museums & History Deep Dive\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Explore Louvre Museum\",\"place\":\"Louvre Museum\",\"note\":\"Focus on history and classical art\"}]},{\"day\":6,\"theme\":\"Departure & Final Views\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Stroll in Louvre Gardens\",\"place\":\"Louvre Gardens\",\"note\":\"Relax before departure\"}]}]}",
+      "seconds": 41.47
+    },
+    {
+      "task": "You are a travel assistant. Today is 2026-11-30. Write in en",
+      "request_hash": "f5c675ff3b078e17e4cf60090534ae492529c9c6e5cd5190aeb7c98397fae98b",
+      "content": "{\"summary\":\"Prepare the schengen.passport, fr.form, schengen.biometrics, schengen.fee, schengen.accommodation, schengen.funds, schengen.return_intent, and schengen.purpose_docs first. Book your appointment by 2027-04-23. The earliest application date is 2027-01-05, and the latest is 2027-06-20. The schengen.passport_age_pages, schengen.passport_copies, and schengen.photo status is VERIFY — to be verified on the official source.\",\"priority_ids\":[\"schengen.passport\",\"fr.form\",\"schengen.biometrics\",\"schengen.fee\",\"schengen.accommodation\\\",\\\"schengen.funds\\\",\\\"schengen.return_intent\\\",\\\"schengen.purpose_docs\"]}",
+      "seconds": 72.07
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "2460aa5c05eeab24d09e192117d23d620f10a8127389a6dec5bbe9bfc5315f00",
+      "content": "{\"diet_summary\":\"\",\"ideas\":[{\"city\":\"Paris\",\"title\":\"Le Comptoir du Relais\",\"cuisine\":\"French\",\"area\":\"Le Marais\",\"dishes\":[\"Coq au Vin\",\"Potatoes\",\"Herbed Butter\"],\"note\":\"Classic French dishes, all vegetarian-friendly options available\"}],\"tips\":[\"Explore Le Marais for authentic local flavors\",\"Visit during weekdays for fewer crowds\",\"Try local wines with meals\",\"Check for seasonal vegetarian specials\"]}",
+      "seconds": 37.99
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "9fc6edc6d49533ff763266866af8e1567af5c20c2fa0f5e4038cd0751e7ea99e",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"Paris\",\"hotels\":[{\"name\":\"Ibis Paris Marais\",\"area\":\"Marais\",\"why\":\"Budget-friendly, central location near cultural sites\"}]}]}",
+      "seconds": 26.25
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "a0dd4e031b3df528518de706cdfef01deb87fe792df8cd89e28a3258f51ff558",
+      "content": "{\n  \"title\": \"Paris Trip to France in July 2027\",\n  \"summary\": \"A 5-night trip to Paris, France, starting July 5, 2027, and ending July 10, 2027. The journey from Beirut to Paris covers 3,187 km with a nonstop flight estimated at 270 minutes. A single traveler is included. A visa is required for entry. The total estimated cost exceeds the declared budget. Official sources must be consulted for visa details and entry rules.\",\n  \"highlights\": [\n    \"5 nights in Paris, France, from July 5 to July 10, 2027\",\n    \"Flight from Beirut (BEY) to Charles de Gaulle (CDG) covers 3,187 km\",\n    \"Nonstop flight takes about 270 minutes\",\n    \"Visa required for entry to France\",\n    \"Estimated cost exceeds declared budget\"\n  ]\n}",
+      "seconds": 75.84
+    }
+  ],
+  "fallbacks": [
+    {
+      "step": "ITINERARY",
+      "code": "NO_TIME"
+    },
+    {
+      "step": "SYNTH",
+      "code": "FAILED_CHECKS"
+    }
+  ]
+}

@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * CSP and art safety (PLAN_AMENDMENT_UI.md A4.9.2): every rendered page and every template/static file must keep
+ * CSP and art safety (docs/process/PLAN_AMENDMENT_UI.md A4.9.2): every rendered page and every template/static file must keep
  * the strict CSP intact (no inline script or style, no handlers, no embeds, same-origin assets, accessible SVG).
  * The login page is covered by {@link MarkupSafetyLoginTest} because it needs the auth profile switched on.
  */

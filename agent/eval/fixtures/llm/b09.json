@@ -1,0 +1,48 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "fab68f88baa1e211e55378fefa06e49597b6c99eb81bf387f7ccf8c809ebece4",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"Paris Arrival & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the Louvre Museum\",\"place\":\"Louvre Museum\",\"note\":\"Start with the iconic halls and the Mona Lisa\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore the historic Centre Pompidou\",\"place\":\"Centre Pompidou\",\"note\":\"Discover modern art in a historic building\"},{\"time\":\"EVENING\",\"title\":\"Stroll along the Seine River\",\"place\":\"Seine River\",\"note\":\"Enjoy the city lights and views from the banks\"}]},{\"day\":2,\"theme\":\"Cultural History Tour\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Tour the Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"See Impressionist masterpieces in a historic building\"},{\"time\":\"AFTERNOON\",\"title\":\"Walk through the historic Sainte-Chapelle\",\"place\":\"Sainte-Chapelle\",\"note\":\"Admire the stunning stained glass windows\"},{\"time\":\"EVENING\",\"title\":\"Visit the Panthéon\",\"place\":\"Panthéon\",\"note\":\"Explore the historic monument and its grand interior\"}]},{\"day\":3,\"theme\":\"Paris Culture & Heritage\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the Musée de Cluny\",\"place\":\"Musée de Cluny\",\"note\":\"Explore medieval history and artifacts\"},{\"time\":\"AFTERNOON\",\"title\":\"Stroll through the Place de la Concorde\",\"place\":\"Place de la Concorde\",\"note\":\"A historic square with grand architecture\"},{\"time\":\"EVENING\",\"title\":\"Take a guided tour of the Eiffel Tower\",\"place\":\"Eiffel Tower\",\"note\":\"Enjoy panoramic views of Paris at dusk\"}]}]}",
+      "seconds": 136.95
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "56f81ef21335d6fa018bf96d5bcad8d427d726fe4362fd06749d32aaf4250121",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"Paris Culture & Heritage\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Impressionist masterpieces in a historic building\"}]},{\"day\":5,\"theme\":\"Cultural History Tour\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Explore Centre Pompidou\",\"place\":\"Centre Pompidou\",\"note\":\"Modern art and iconic architecture\"}]},{\"day\":6,\"theme\":\"Paris History & Legacy\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Walk around Place de la Concorde\",\"place\":\"Place de la Concorde\",\"note\":\"Historic square with panoramic views\"}] }]}",
+      "seconds": 45.39
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "9fffc9a48286ff8b95f8027d5a32127645514ead5d99af0f4d8e86bd68d9e2c5",
+      "content": "{\"days\":[{\"day\":7,\"theme\":\"Paris Culture & Heritage\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Musée d'Orsay\",\"place\":\"Musée d'Orsay\",\"note\":\"Impressionist masterpieces in a historic building\"}]},{\"day\":8,\"theme\":\"Departure & Final Farewell\",\"items\":[{\"time\":\"EVENING\",\"title\":\"Final View of Eiffel Tower\",\"place\":\"Eiffel Tower\",\"note\":\"Last sight of Paris as you depart\"}]}]}",
+      "seconds": 31.72
+    },
+    {
+      "task": "You are a travel assistant. Today is 2026-11-30. Write in en",
+      "request_hash": "a654d0b124e37a9bdc029073158b3414855086539e05cec2db3ad701dd62cb50",
+      "content": "{\"summary\":\"Prepare the online application on France-Visas first. Apply between 2026-11-10 and 2027-04-25. Book your appointment by 2027-02-26. The passport issue date and blank pages, passport copies, photo, and itinerary need verification on the official source.\",\"priority_ids\":[\"fr.form\"]}",
+      "seconds": 52.49
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "e07322caf043f448c53189db7436dd86552f11d73d31b71bfdc8625fb4ee1a51",
+      "content": "{\"diet_summary\":\"\",\"ideas\":[{\"city\":\"Paris\",\"title\":\"Le Comptoir du Relais\",\"cuisine\":\"French\",\"area\":\"Le Marais\",\"dishes\":[\"Coq au Vin\",\"Potée\",\"Daube\"],\"note\":\"Classic French dishes, rich and hearty\"}],\"tips\":[\"Explore Le Marais for historic charm\",\"Try local wines with meals\",\"Visit during weekend for lively atmosphere\",\"Book tables in advance for peak times\"]}",
+      "seconds": 44.91
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "0e0a77549e7254919f136bc9dbff57fffbaf0acd62c85c0e5223bc307535e810",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"Paris\",\"hotels\":[{\"name\":\"Hôtel du Louvre\",\"area\":\"Le Marais\",\"why\":\"Central location near cultural sites, mid-range option in historic district\"},{\"name\":\"Hôtel Plaza Athénée\",\"area\":\"Saint-Germain-des-Prés\",\"why\":\"Well-known cultural hub, mid-range stay near artistic areas\"}]}]}",
+      "seconds": 55.75
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "acf4961318fe4fbc24ba5bbe67769cfb75a53820c1e3f9db5cb9eb4bf0821708",
+      "content": "{\n  \"title\": \"Paris Trip to France in May 2027\",\n  \"summary\": \"A 7-night trip to Paris, France, starting May 10, 2027, and ending May 17, 2027. The traveler is based in Beirut, Lebanon. A visa is required for entry. Flight details show a route from BEY to CDG with an estimated nonstop flight time of 270 minutes. The budget is under the planned amount. Only one restaurant is included in the itinerary.\",\n  \"highlights\": [\n    \"7 nights in Paris, France, from May 10 to May 17, 2027\",\n    \"Flight from Beirut to Paris CDG, 3187 km, about 270 minutes nonstop\",\n    \"Visa required for entry from Lebanon to France\",\n    \"Budget is under the planned amount\",\n    \"One restaurant included in the itinerary\"\n  ]\n}",
+      "seconds": 89.7
+    }
+  ]
+}

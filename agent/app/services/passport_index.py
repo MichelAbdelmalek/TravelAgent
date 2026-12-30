@@ -1,4 +1,4 @@
-"""Indicative entry-type lookup (PLAN_AMENDMENT_VISA A3.2.8). Nationality only, never official.
+"""Indicative entry-type lookup (docs/process/PLAN_AMENDMENT_VISA.md A3.2.8). Nationality only, never official.
 
 Reads an optional bundled tidy CSV (`passport,destination,requirement`, ISO2 codes) plus its licence and meta files from
 `data/`, all three pinned in `data/CHECKSUMS`. The files are NOT shipped until the user approves the dataset; with the

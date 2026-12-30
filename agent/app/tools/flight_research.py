@@ -1,4 +1,4 @@
-"""Free flight price research (PLAN_AMENDMENT_FLIGHTS A2.5). A fixed pipeline, NOT LLM-driven.
+"""Free flight price research (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.5). A fixed pipeline, NOT LLM-driven.
 
 * up to FLIGHT_RESEARCH_MAX_SEARCHES SearXNG queries built from city names, IATA codes and the month only;
 * only official airline domains (airlines.yaml) are ever fetched (no Wikipedia, ever); OTA/metasearch

@@ -1,0 +1,103 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b10
+title: 'Lebanese vegetarian in Beirut to Berlin: deadline and documents'
+axes:
+- diet_vegetarian
+- dates_fixed
+confirmed_rows: []
+notes: 'Requirement req.lb.schengen. Schengen deadline: 45 + 7 + 21 = 73 days before the start date. 2027-06-14 - 73: -14
+  to 05-31, -31 to 04-30, -28 = 2027-04-02. Documents: rules.de.lb (residence LB) over the core with its overrides and adds;
+  adult citizen, tourism, no prior visas; REQUIRED = checked rows with status_default REQUIRED; de.ties_occupation and de.funding_sponsor
+  are LIKELY; de.student (age 18-25), de.residence_permit, de.previous_visas, de.host_invitation, minors do not apply. Diet:
+  vegetarian path runs; no diet code is asserted (none is deterministic offline). Conventions: apply_by is the recommended
+  appointment booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute: start - (days_extended 45 of
+  schengen.decision_time, else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen today); apply_by null and documents
+  [] mean ''not asserted''. documents lists the ids expected with status REQUIRED for that traveller. Label keys: ''visa.per_traveler.<ref>.requirement''
+  maps from TravelerVisa.fact (OFFICIAL = origin CURATED, draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel''
+  maps from VisaApplication (OFFICIAL = channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed
+  curated centre; channel_origin stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED). The diet axis only guarantees the diet input is exercised by the plan; diet behaviour is not scored here.'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: LB
+    status: CITIZEN
+  origin:
+    city: Beirut
+    airport_iata: BEY
+  destination:
+    country: DE
+    cities:
+    - Berlin
+  dates:
+    mode: EXACT
+    start_date: 2027-06-14
+    end_date: 2027-06-22
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - LB
+    passport_expiry: 2031-01-01
+    prior_visas: []
+  budget:
+    amount: 6000
+    currency: USD
+    scope: TOTAL
+    covers:
+    - ACCOMMODATION
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags:
+    - VEGETARIAN
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: VISA_REQUIRED
+      apply_by: 2027-04-02
+      documents:
+      - de.form
+      - de.photo
+      - schengen.passport
+      - de.passport_rules
+      - de.passport_copy
+      - schengen.biometrics
+      - de.fee
+      - de.insurance
+      - de.flight
+      - de.accommodation
+      - de.ties_financial
+      - schengen.return_intent
+      - de.family_ties
+      - schengen.purpose_docs
+      - de.translations
+      - de.travel_plan

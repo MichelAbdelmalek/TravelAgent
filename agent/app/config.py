@@ -206,17 +206,17 @@ class Settings(BaseSettings):
     # A flight choice can start a new plan (contract 1.21); keeps the trip request in agent memory until the plan expires.
     flight_replan_enabled: bool = False
 
-    # ---- visa knowledge base and indicative entry-type data (PLAN_AMENDMENT_VISA A3.2)
+    # ---- visa knowledge base and indicative entry-type data (docs/process/PLAN_AMENDMENT_VISA.md A3.2)
     visa_kb_stale_days: int = Field(default=180, ge=1)
     passport_index_stale_months: int = Field(default=6, ge=1)
 
-    # ---- visa official-page research (PLAN_AMENDMENT_VISA A3.3.3). Exact pages from visa_sources.yaml (fetch: true) only.
+    # ---- visa official-page research (docs/process/PLAN_AMENDMENT_VISA.md A3.3.3). Exact pages from visa_sources.yaml (fetch: true) only.
     visa_source_max_fetches: int = Field(default=5, ge=0, le=8)  # live page fetches per job
     visa_source_cache_ttl: int = Field(default=0, ge=0)  # 0 = live on every request (no cross-job cache); >0 caches extracted items only
     visa_provider_fetch: bool = False  # VFS/TLScontact/BLS pages are never fetched unless a maintainer enables this
     visa_research_deadline_s: float = Field(default=30.0, ge=1.0, le=90.0)  # overall visa research deadline
 
-    # ---- entry-type research (PLAN_AMENDMENT_RESEARCH A6.2; Wikipedia/Wikivoyage NOT used, A6.D).
+    # ---- entry-type research (docs/process/PLAN_AMENDMENT_RESEARCH.md A6.2; Wikipedia/Wikivoyage NOT used, A6.D).
     # Official-domain search + rule extraction + an optional LLM fallback that reads short windows of fetched text.
     entry_research_enabled: bool = True
     entry_research_llm: bool = True  # false -> deterministic extraction only (no fetched text reaches a prompt)

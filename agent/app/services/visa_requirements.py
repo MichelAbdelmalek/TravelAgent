@@ -1,4 +1,4 @@
-"""Requirement classifier (PLAN_AMENDMENT_VISA A3.2.6, A3.4.7). Pure: no network, no LLM.
+"""Requirement classifier (docs/process/PLAN_AMENDMENT_VISA.md A3.2.6, A3.4.7). Pure: no network, no LLM.
 
 Per traveller (nationalities, destination, residence), returns the entry type, where it came from and the
 `checklist_kind` it selects. Source order for one (nationality, destination) pair:

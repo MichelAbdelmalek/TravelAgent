@@ -93,7 +93,7 @@
 
 **Interfaces:** none.
 
-- [ ] **Step 1: Search the docs for the old behaviour.** Run: `grep -rn "CONFIRMED_CURATED\|confirmed by a person.*research\|not researched" docs README.md PLAN_AMENDMENT_CYCLE9.md | head`. Update any sentence that says confirmed pairs are never researched.
+- [ ] **Step 1: Search the docs for the old behaviour.** Run: `grep -rn "CONFIRMED_CURATED\|confirmed by a person.*research\|not researched" docs README.md docs/process/PLAN_AMENDMENT_CYCLE9.md | head`. Update any sentence that says confirmed pairs are never researched.
 - [ ] **Step 2: Write the STATUS bullet and the CLAUDE.md handoff line**: what changed (checks last, quiet, no LLM, MEDIUM), what did not (no watcher, contract 1.13, no data change), and that a person still confirms every row.
 - [ ] **Step 3: Lint and types.** Run `ruff check --no-cache`, `mypy --cache-dir=/tmp/mypy app`, `python /repo/scripts/probe_visa_sources.py --check`. Expected: all clean.
 - [ ] **Step 4: Full suite** (`--ignore` `test_bench_tasks.py`, then it alone). Expected: all pass; record the count.

@@ -1,0 +1,48 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "3a340747d6af9ca9470028931ec1d7d42a188549c29e263560d84ba241d18c9b",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"Berlin Arrival & History\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Berlin Wall Memorial\",\"place\":\"Berlin Wall Memorial\",\"note\":\"Key historical site near Tiergarten\"}]},{\"day\":2,\"theme\":\"Culture & Museums\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Berlin Museum Island\",\"place\":\"Museum Island\",\"note\":\"Home to world-class museums and history\"}]},{\"day\":3,\"theme\":\"History & Culture\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Reichstag Building Tour\",\"place\":\"Reichstag Building\",\"note\":\"Iconic historical landmark with panoramic views\"}]}]}",
+      "seconds": 60.74
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "96df17bb2a0d72aae7ebcea3a71852d1fa048b07a273d26ee825f34a61b2dc1e",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"Berlin History & Museums\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Berlin Wall Memorial\",\"place\":\"Berlin Wall Memorial\",\"note\":\"Reflect on Cold War history at this iconic site\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore Museum Island\",\"place\":\"Museum Island\",\"note\":\"Stroll through world-class museums in one of Europe's finest cultural enclaves\"},{\"time\":\"EVENING\",\"title\":\"View Reichstag Building\",\"place\":\"Reichstag Building\",\"note\":\"Admire the glass dome and panoramic views of Berlin\"}]},{\"day\":5,\"theme\":\"Culture & Art in Berlin\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Tour Berlin Museum of Modern Art\",\"place\":\"Berlin Museum of Modern Art\",\"note\":\"Discover contemporary art and design in a dynamic setting\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit the Berlin Cathedral\",\"place\":\"Berlin Cathedral\",\"note\":\"Experience a blend of history and architectural beauty\"},{\"time\":\"EVENING\",\"title\":\"Stroll through Mitte District\",\"place\":\"Mitte District\",\"note\":\"Enjoy the vibrant atmosphere of Berlin's central area\"}]},{\"day\":6,\"theme\":\"Berlin Culture & Reflection\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Walk through Potsdamer Platz\",\"place\":\"Potsdamer Platz\",\"note\":\"Explore a modern urban space with historical significance\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit the Berlin Jewish Museum\",\"place\":\"Berlin Jewish Museum\",\"note\":\"Honor cultural heritage with a thoughtful visit\"},{\"time\":\"EVENING\",\"title\":\"Relax in a Berlin café\",\"place\":\"\",\"note\":\"Savor local culture in a relaxed, social setting\"}]}]}",
+      "seconds": 77.41
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "6d8d99534a081870d1c37f8b94e5d560e2cf8110bccf89ee1745f142fcb368c0",
+      "content": "{\"days\":[{\"day\":7,\"theme\":\"Culture & Museums\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Museum Island\",\"place\":\"Museum Island\",\"note\":\"Key museum complex with historic architecture and art collections\"}]},{\"day\":8,\"theme\":\"History & Culture\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Explore Berlin Wall Memorial\",\"place\":\"Berlin Wall Memorial\",\"note\":\"Historic site reflecting Cold War history and reunification\"}]},{\"day\":9,\"theme\":\"Berlin Departure\",\"items\":[{\"time\":\"AFTERNOON\",\"title\":\"Final Walk in Mitte District\",\"place\":\"Mitte District\",\"note\":\"Iconic central area with historic buildings and city views\"}]}]}",
+      "seconds": 50.04
+    },
+    {
+      "task": "You are a travel assistant. Today is 2026-11-30. Write in en",
+      "request_hash": "a3592cee6fbaddf45211f6155eeb3b256dc6805bf253edd8afb7c8f1d86c150d",
+      "content": "{\"summary\":\"Prepare the schengen.passport, de.passport_rules, de.passport_copy, de.form, de.photo, schengen.biometrics, de.fee, de.flight, de.accommodation, de.ties_financial, de.insurance, and schengen.return_intent. Book your appointment by 2027-04-02. Apply no earlier than 2026-12-14 and no later than 2027-05-30. The de.passport_rules and de.ties_financial status is VERIFY; check official sources for confirmation.\",\"priority_ids\":[\"schengen.passport\",\"de.passport_rules\",\"de.passport_copy\",\"de.form\",\"de.photo\"]}",
+      "seconds": 62.1
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "0a7a6d294c1bcf5435e0a348da78fab62e6f79955d4d5a797c973a710798ac22",
+      "content": "{\"diet_summary\":\"VEGETARIAN-friendly options available in Berlin\",\"ideas\":[{\"city\":\"Berlin\",\"title\":\"Kellerhof Vegetarian Restaurant\",\"cuisine\":\"German\",\"area\":\"Mitte\",\"dishes\":[\"Roasted vegetable stew\",\"Crispy beetroot salad\",\"Spiced lentil curry\"],\"note\":\"Known for hearty, traditional vegetarian dishes in a cozy setting\"}],\"tips\":[\"Check if the restaurant offers gluten-free options\",\"Look for seasonal vegetables in the menu\",\"Ask about side dishes like bread or greens\",\"Visit during weekdays for quieter hours\"]}",
+      "seconds": 60.62
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "3285bfb1d148b9fec0d8f6ee73c45a5a70a95c5b190b50653fbd6317b244ea3a",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"Berlin\",\"hotels\":[{\"name\":\"Hotel Adlon\",\"area\":\"Mitte\",\"why\":\"Central location near museums and cultural sites\"},{\"name\":\"Ibis Berlin Mitte\",\"area\":\"Mitte\",\"why\":\"Mid-range option in a historic district with easy access to culture\"}]}]}",
+      "seconds": 60.91
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "8819dd37a9a0230cb3ab5fec8fb8e9e0ba23d7f9e5477e4b27623246810ef85b",
+      "content": "{\n  \"title\": \"Berlin Trip to Germany in June 2027\",\n  \"summary\": \"A 8-night trip to Berlin, Germany, starting June 14, 2027, and ending June 22, 2027. The traveler is one adult from Beirut, Lebanon. A visa is required for entry. Flight details show a 2,705 km journey with a nonstop estimate of 235 minutes. Budget is under allocated, and flight prices are unverified estimates. No restaurant bookings are included.\",\n  \"highlights\": [\n    \"8 nights in Berlin, Germany, from June 14 to June 22, 2027\",\n    \"Visa required for entry from Lebanon to Germany\",\n    \"Flight from Beirut to Berlin covers 2,705 km in about 235 minutes\",\n    \"Budget is under allocated, no restaurant bookings\",\n    \"Flight prices are unverified estimates\"\n  ]\n}",
+      "seconds": 100.74
+    }
+  ]
+}

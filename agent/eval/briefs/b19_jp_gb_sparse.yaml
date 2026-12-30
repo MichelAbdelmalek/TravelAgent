@@ -1,0 +1,49 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b19
+title: Japanese citizen to the UK, only the required fields
+axes:
+- sparse_optional
+- unknown_route
+- dates_fixed
+confirmed_rows: []
+notes: 'Sparse request: no cities, no diet, default preferences, options and covers. No requirements row for JP to GB (only
+  req.lb.gb exists) and no passport-index table: UNKNOWN plus ENTRY_DATA_UNAVAILABLE. GB has no apply window: no deadline.
+  Conventions: apply_by is the recommended appointment booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute:
+  start - (days_extended 45 of schengen.decision_time, else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen
+  today); apply_by null and documents [] mean ''not asserted''. documents lists the ids expected with status REQUIRED for
+  that traveller. Label keys: ''visa.per_traveler.<ref>.requirement'' maps from TravelerVisa.fact (OFFICIAL = origin CURATED,
+  draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel'' maps from VisaApplication (OFFICIAL =
+  channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed curated centre; channel_origin
+  stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  residence:
+    country: JP
+    status: CITIZEN
+  origin:
+    city: Tokyo
+  destination:
+    country: GB
+    cities: []
+  dates:
+    mode: EXACT
+    start_date: 2027-10-04
+    end_date: 2027-10-09
+  travelers:
+  - ref: t1
+    age_at_departure: 30
+    age_group: ADULT
+    nationalities:
+    - JP
+    passport_expiry: 2032-05-01
+  budget:
+    amount: 3000
+    currency: USD
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: UNKNOWN
+      apply_by: null
+      documents: []
+  must_say:
+  - ENTRY_DATA_UNAVAILABLE

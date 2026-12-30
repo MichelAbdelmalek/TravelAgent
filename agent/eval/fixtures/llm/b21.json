@@ -1,0 +1,48 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "recorded_on": "2026-12-30",
+  "calls": [
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "745a2c4e91c41c6b893d6d5c85d9e46b64f98bc85467484275a4cc96a677f439",
+      "content": "{\"days\":[{\"day\":1,\"theme\":\"History Arrival in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the Statue of Liberty\",\"place\":\"Statue of Liberty\",\"note\":\"Iconic arrival point, historic significance\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore the Metropolitan Museum of Art\",\"place\":\"The Met\",\"note\":\"Major museum with rich history and culture\"}]},{\"day\":2,\"theme\":\"Cultural Exploration in New York\",\"items\":[{\"time\":\"MIDDAY\",\"title\":\"Tour the Museum of Modern Art\",\"place\":\"MoMA\",\"note\":\"Highlights modern art and design history\"},{\"time\":\"EVENING\",\"title\":\"Walk through Central Park\",\"place\":\"Central Park\",\"note\":\"Historic park with cultural and scenic value\"}]},{\"day\":3,\"theme\":\"History & Culture Deep Dive\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the 9/11 Memorial & Museum\",\"place\":\"9/11 Memorial\",\"note\":\"Important historical site honoring the events\"},{\"time\":\"AFTERNOON\",\"title\":\"See the American Museum of Natural History\",\"place\":\"American Museum of Natural History\",\"note\":\"Rich history and cultural exhibits\"}]}]}",
+      "seconds": 78.71
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "4508cef71ade64de2a27a984c71f9f178a50a38fd1b558afd6cf4bad3aa00ca9",
+      "content": "{\"days\":[{\"day\":4,\"theme\":\"History & Culture in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit 9/11 Memorial\",\"place\":\"9 11 Memorial\",\"note\":\"Reflect at the memorial site honoring the 9/11 events\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore The Met\",\"place\":\"The Met\",\"note\":\"See major art and historical collections\"},{\"time\":\"EVENING\",\"title\":\"Walk through Central Park\",\"place\":\"Central Park\",\"note\":\"Stroll along the park's historic paths\"}]},{\"day\":5,\"theme\":\"Museums & Historical Deep Dive\",\"items\":[{\"time\":\"MORNING\",\"title\":\"American Museum of Natural History\",\"place\":\"American Museum of Natural History\",\"note\":\"Discover exhibits on natural history and evolution\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit MoMA\",\"place\":\"MoMA\",\"note\":\"Explore modern art and design collections\"},{\"time\":\"EVENING\",\"title\":\"Cultural Walk in Manhattan\",\"place\":\"\",\"note\":\"Enjoy views of the city's cultural landmarks\"}]},{\"day\":6,\"theme\":\"Cultural Reflection in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Tour Statue of Liberty\",\"place\":\"Statue of Liberty\",\"note\":\"Admire the iconic symbol of freedom\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit The Met again\",\"place\":\"The Met\",\"note\":\"Return for a different perspective on art and history\"},{\"time\":\"EVENING\",\"title\":\"Evening in Manhattan\",\"place\":\"\",\"note\":\"Relax in a cultural neighborhood with local ambiance\"}]}]}",
+      "seconds": 77.26
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "b889e40dc92fc0ad58c8c160422a08e7b920e417ce4721cb4ebb8b7dfde9422f",
+      "content": "{\"days\":[{\"day\":7,\"theme\":\"History & Culture in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit 9/11 Memorial\",\"place\":\"9 11 Memorial\",\"note\":\"Reflect at the memorial site\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore The Met\",\"place\":\"The Met\",\"note\":\"View art and history in one of the world's great museums\"},{\"time\":\"EVENING\",\"title\":\"Walk through Central Park\",\"place\":\"Central Park\",\"note\":\"Enjoy the park's scenic paths and views\"}]},{\"day\":8,\"theme\":\"Museums & Historical Deep Dive\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit American Museum of Natural History\",\"place\":\"American Museum of Natural History\",\"note\":\"See iconic exhibits like the dinosaur hall\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore MoMA\",\"place\":\"MoMA\",\"note\":\"Discover modern art and design collections\"},{\"time\":\"EVENING\",\"title\":\"Cultural Walk in Manhattan\",\"place\":\"\",\"note\":\"Stroll through historic neighborhoods and cultural spots\"}]},{\"day\":9,\"theme\":\"Cultural Reflection in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit Statue of Liberty\",\"place\":\"Statue of Liberty\",\"note\":\"Admire the iconic symbol of freedom\"},{\"time\":\"AFTERNOON\",\"title\":\"Visit The Met again\",\"place\":\"The Met\",\"note\":\"Revisit favorite exhibits for a deeper experience\"},{\"time\":\"EVENING\",\"title\":\"Evening in Manhattan\",\"place\":\"\",\"note\":\"Relax in a cultural district with local ambiance\"}]}]}",
+      "seconds": 100.15
+    },
+    {
+      "task": "You are the Itinerary Planner inside \"TravelAgent\". Today is",
+      "request_hash": "92f754d623094fd7f6f0f544ce3539a01f9c5ad5285b14e89899bc4f8980b399",
+      "content": "{\"days\":[{\"day\":10,\"theme\":\"History & Culture in New York\",\"items\":[{\"time\":\"MORNING\",\"title\":\"Visit the 9/11 Memorial\",\"place\":\"9 11 Memorial\",\"note\":\"Reflect at the memorial site honoring the 9/11 events\"},{\"time\":\"AFTERNOON\",\"title\":\"Explore The Metropolitan Museum of Art\",\"place\":\"The Met\",\"note\":\"Cultural highlights in one of the world's great museums\"},{\"time\":\"EVENING\",\"title\":\"Stroll through Central Park\",\"place\":\"Central Park\",\"note\":\"Relax in this iconic urban park\"}]}]}",
+      "seconds": 53.11
+    },
+    {
+      "task": "You are the Food Guide inside \"TravelAgent\". Today is 2026-1",
+      "request_hash": "350d24043036f07dd6a66b2b72c4c7336c6620c5df28e58a2f8bbb5a87203ea8",
+      "content": "{\"diet_summary\":\"\",\"ideas\":[{\"city\":\"New York\",\"title\":\"Central Park Dining\",\"cuisine\":\"American\",\"area\":\"Central Park\",\"dishes\":[\"Grilled salmon\",\"Roasted vegetables\",\"Quinoa salad\"],\"note\":\"Popular spot with diverse menu options, ideal for a relaxed meal in a scenic setting\"}],\"tips\":[\"Explore local markets for fresh ingredients\",\"Try seasonal dishes at outdoor venues\",\"Visit during weekdays for better availability\",\"Check for live music or events at the location\"]}",
+      "seconds": 55.14
+    },
+    {
+      "task": "You are the Stay Advisor inside \"TravelAgent\". Today is 2026",
+      "request_hash": "e0332133ba559e0463a1f31536e874a24cdae3c3df61eed3d9eb381643fd8d24",
+      "content": "{\"cities\":[{\"stay\":1,\"city\":\"New York\",\"hotels\":[{\"name\":\"The Plaza\",\"area\":\"Midtown\",\"why\":\"Iconic cultural hub with historic charm and access to major museums and art venues\"},{\"name\":\"Hotel Sainte-Clothilde\",\"area\":\"Upper West Side\",\"why\":\"Mid-range option near cultural institutions and vibrant neighborhoods\"},{\"name\":\"The Westin New York at Times Square\",\"area\":\"Times Square\",\"why\":\"Central location with proximity to cultural events and Broadway\"}]}]}",
+      "seconds": 49.3
+    },
+    {
+      "task": "You are the Lead Travel Planner inside \"TravelAgent\". Today ",
+      "request_hash": "66257a71666384ea766acbac817dec0c1c0623a05e4f5450a8e87c2eae261a9b",
+      "content": "{\n  \"title\": \"New York Trip in United States (2027)\",\n  \"summary\": \"A 10-night trip to New York from Beirut starts August 16, 2027, and ends August 26, 2027. The journey involves a flight from Beirut to JFK with an estimated nonstop flight time of 705 minutes. A visa is required for entry, but the rule is not confirmed and travelers should verify it at the official portal. The budget is under the planned amount, and only one traveler is included in the plan.\",\n  \"highlights\": [\n    \"Trip spans 10 nights in New York, starting August 16, 2027.\",\n    \"Flight from Beirut to JFK covers 9,019 km and takes about 705 minutes.\",\n    \"Visa is required; entry rules must be verified at official sources.\",\n    \"Only one adult traveler is included in the itinerary.\",\n    \"Budget is under, with no restaurant bookings or hotel details provided.\"\n  ]\n}",
+      "seconds": 93.86
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""T35'/T36'/T37': classic vs graph parity on main's pipeline (PLAN_AMENDMENT_LANGGRAPH A3.3, A13.P1.5).
+"""T35'/T36'/T37': classic vs graph parity on main's pipeline (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.3, A13.P1.5).
 
 Every scenario runs through BOTH orchestrators with the same scripted LLM, the same fake clock injected into the
 DeadlineScheduler and the same mock transports, through the real JobRunner (timeout, cancellation, INTERNAL). The two

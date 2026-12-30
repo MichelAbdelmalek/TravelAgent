@@ -1,4 +1,4 @@
-"""Per-task model routing (PLAN_AMENDMENT_LANGGRAPH A3.5).
+"""Per-task model routing (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.5).
 
 `LLM_TASK_MODELS` maps a task to a ladder of model tags. A task that is not in the map resolves to its role variable
 (`LLM_MODEL_PLANNER`, `LLM_MODEL_SPECIALIST`, or `LLM_MODEL_SYNTH` for the enrichment steps), and all three default to

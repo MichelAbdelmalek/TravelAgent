@@ -1,4 +1,4 @@
-"""T39: per-task model routing (PLAN_AMENDMENT_LANGGRAPH A3.5): defaults, the map, validation, the ladder rule,
+"""T39: per-task model routing (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.5): defaults, the map, validation, the ladder rule,
 per-model EWMA, the swap penalty, the cache key and the model-pull list."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Deterministic price extraction for flight research (PLAN_AMENDMENT_FLIGHTS A2.5.5).
+"""Deterministic price extraction for flight research (docs/process/PLAN_AMENDMENT_FLIGHTS.md A2.5.5).
 
 No LLM, no network. Every input is bounded and every regex is linear on bounded input:
 

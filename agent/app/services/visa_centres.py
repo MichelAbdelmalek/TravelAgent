@@ -1,4 +1,4 @@
-"""Deterministic application-centre resolver (PLAN_AMENDMENT_VISA A3.3.1). Pure: no network, no LLM.
+"""Deterministic application-centre resolver (docs/process/PLAN_AMENDMENT_VISA.md A3.3.1). Pure: no network, no LLM.
 
 Inputs are the curated `visa_centres.yaml` entry (if any) and already-fetched search results (url, title). Results are
 kept only if `classify` is GOVERNMENT or AUTHORIZED_PROVIDER and `visa_scope.scope_of` is MATCH. The resolver never

@@ -1,0 +1,100 @@
+# Hand-written eval brief. Expectations come from the curated data and rules named in `notes`, never from a run.
+id: b24
+title: Lebanese citizen to Paris on a very small budget
+axes:
+- over_budget_lean
+- dates_fixed
+confirmed_rows: []
+notes: 'Budget: FR MID ground = 160 + 60 + 30 + 12 = 262; ground budget 300 / 1 / 5 = 60; ratio 0.23 < 1.0 -> BUDGET. At BUDGET
+  the table alone is (90 + 35 + 15 + 6) x 5 = 730 > 300: OVER, so BUDGET_OVER (postprocess) and a lean plan (lean_plan_trigger
+  OVER_OR_WITHIN). Schengen deadline: 45 + 7 + 21 = 73 days before the start date. 2027-07-05 - 73: -5 to 06-30, -30 to 05-31,
+  -31 to 04-30, -7 = 2027-04-23. Documents: rules.fr.delta (base rules.schengen.core, override schengen.form->fr.form); adult
+  citizen, tourism, no prior visas; REQUIRED = documents with last_checked set and status_default REQUIRED (fr.form, passport,
+  biometrics, fee, accommodation, funds, return_intent, purpose_docs); drafts (last_checked null) are VERIFY; residence_permit,
+  student, host_attestation, previous_visas and minor items do not apply. Conventions: apply_by is the recommended appointment
+  booking date (visa.timeline item BOOK_APPOINTMENT) from visa_deadlines.compute: start - (days_extended 45 of schengen.decision_time,
+  else days) - 7 - 21 lead days, never earlier than 2026-11-30 (frozen today); apply_by null and documents [] mean ''not asserted''.
+  documents lists the ids expected with status REQUIRED for that traveller. Label keys: ''visa.per_traveler.<ref>.requirement''
+  maps from TravelerVisa.fact (OFFICIAL = origin CURATED, draft false, stale false; DRAFTED = fact.draft true); ''visa.application.channel''
+  maps from VisaApplication (OFFICIAL = channel_confirmed true, which visa_centres.resolve_centre sets only for a fresh person-confirmed
+  curated centre; channel_origin stays null on that path); ''budget.lines.FOOD'' maps from BudgetLine.basis (ESTIMATED).'
+request:
+  contract_version: '1.0'
+  locale: en
+  trip_purpose: TOURISM
+  residence:
+    country: LB
+    status: CITIZEN
+  origin:
+    city: Beirut
+    airport_iata: BEY
+  destination:
+    country: FR
+    cities:
+    - Paris
+  dates:
+    mode: EXACT
+    start_date: 2027-07-05
+    end_date: 2027-07-10
+  travelers:
+  - ref: t1
+    age_at_departure: 35
+    age_group: ADULT
+    nationalities:
+    - LB
+    passport_expiry: 2031-01-01
+    prior_visas: []
+  budget:
+    amount: 300
+    currency: USD
+    scope: TOTAL
+    covers:
+    - ACCOMMODATION
+    - FOOD
+    - ACTIVITIES
+    - LOCAL_TRANSPORT
+  dietary:
+    tags: []
+    allergies: []
+    notes: ''
+  preferences:
+    pace: BALANCED
+    travel_styles:
+    - CULTURE
+    interests:
+    - museums
+    accommodation:
+      min_stars: null
+      max_stars: null
+      types:
+      - HOTEL
+      rooms: 1
+      must_have: []
+      arranged: false
+    flights:
+      cabin_class: ECONOMY
+      max_stops: 1
+      preferred_airlines: []
+      avoid_overnight: false
+      checked_bags: 0
+    output_language: en
+    notes: ''
+expected:
+  basis: unconfirmed
+  per_traveler:
+    t1:
+      requirement: VISA_REQUIRED
+      apply_by: 2027-04-23
+      documents:
+      - fr.form
+      - schengen.passport
+      - schengen.biometrics
+      - schengen.fee
+      - schengen.accommodation
+      - schengen.funds
+      - schengen.return_intent
+      - schengen.purpose_docs
+  cost_tier: BUDGET
+  lean_expected: true
+  must_say:
+  - BUDGET_OVER

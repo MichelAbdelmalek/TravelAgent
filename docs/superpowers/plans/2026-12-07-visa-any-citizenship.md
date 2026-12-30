@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12 (agent), pycountry, YAML data, pytest in Docker (`travelagent-agent:test-c10`, `--network none`, `caffeinate -i`).
 
-**Spec:** none written yet. Design calls made in the brainstorm of 2026-12-07 (assumption: Michel has not yet answered whether the long tail may stay "not verified"; this plan assumes it may, and says so on the page). Related: `docs/superpowers/specs/2026-12-07-human-pasted-sources-design.md`, `docs/superpowers/plans/2026-12-07-human-pasted-sources-visa.md`, `PLAN_AMENDMENT_CYCLE8.md` (H9b ETIAS).
+**Spec:** none written yet. Design calls made in the brainstorm of 2026-12-07 (assumption: Michel has not yet answered whether the long tail may stay "not verified"; this plan assumes it may, and says so on the page). Related: `docs/superpowers/specs/2026-12-07-human-pasted-sources-design.md`, `docs/superpowers/plans/2026-12-07-human-pasted-sources-visa.md`, `docs/process/PLAN_AMENDMENT_CYCLE8.md` (H9b ETIAS).
 
 ## Global Constraints
 

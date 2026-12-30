@@ -1,5 +1,5 @@
 """Entry-type research for (nationality, destination) pairs the curated list and the dataset cannot answer
-(PLAN_AMENDMENT_RESEARCH A6.2 as amended by A6.D). A fixed pipeline, NOT LLM-driven:
+(docs/process/PLAN_AMENDMENT_RESEARCH.md A6.2 as amended by A6.D). A fixed pipeline, NOT LLM-driven:
 
 1. SearXNG queries built from ISO2 country names only (no traveller data), restricted to the destination's official
    domains; results are kept only when the server classifies them GOVERNMENT and the visa scope filter keeps them;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-task model benchmark (PLAN_AMENDMENT_LANGGRAPH A3.5 / T40).
+"""Per-task model benchmark (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.5 / T40).
 
     make bench-tasks MODELS="qwen3:4b-instruct-2507-q4_K_M other:tag" TASKS="ITINERARY DINING HOTELS SYNTH FLIGHTS_SUMMARY VISA_EXPLAIN LEAN_TEXT"
 

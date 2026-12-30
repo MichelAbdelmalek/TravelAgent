@@ -13,7 +13,7 @@ REPO         := $(CURDIR)
 AGENT_TEST_IMAGE ?= travelagent-agent:test
 
 .PHONY: help init check-env build up health-note up-gpu up-hostllm pull-models logs ps down clean \
-        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb curate-visa curate-list bench-tasks
+        test test-py test-java lint audit audit-py lock hmac-vectors bench-llm probe-llm probe-visa-sources check-visa-kb curate-visa curate-list bench-tasks eval eval-ci eval-live
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -75,7 +75,7 @@ test-java: ## java tests (in a Maven container; repo mounted so ../contracts is 
 lint: ## ruff + mypy (in a container)
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
 	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent $(AGENT_TEST_IMAGE) \
-	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app"
+	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app eval"
 
 audit-py: ## pip-audit of the hash-locked agent requirements only (in a container)
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
@@ -137,3 +137,19 @@ bench-tasks: ## per-task benchmark with INSTALLED models only, never pulls (make
 	$(COMPOSE) run --rm --no-deps -e PYTHONPATH=/srv/agent -e BENCH_CONTRACTS=/contracts/examples \
 	  -v "$(REPO)/contracts":/contracts:ro -v "$(REPO)/scripts/bench_tasks.py":/bench/bench_tasks.py:ro \
 	  agent python /bench/bench_tasks.py --models $(MODELS) --tasks $(TASKS) $(BENCH_ARGS)
+
+eval: ## offline eval of the 25 labeled briefs, writes docs/EVAL_RESULTS.md (no network; docs/ is the only writable mount)
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm --network none -v "$(REPO)":/repo:ro -v "$(REPO)/docs":/repo/docs -w /repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
+	  $(AGENT_TEST_IMAGE) python -m eval.run --out /repo/docs/EVAL_RESULTS.md --commit "$$(git rev-parse --short HEAD)" --date "$$(date +%F)" --model $(MODEL)
+	@cat docs/EVAL_RESULTS.md
+
+eval-ci: ## eval gate: exit 1 if a deterministic metric is below eval/thresholds.yaml (no recordings; writes no file, the repo mount is read-only)
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONDONTWRITEBYTECODE=1 \
+	  $(AGENT_TEST_IMAGE) python -m eval.run --ci
+
+eval-live: ## live eval (refused unless EVAL_LIVE=1; not wired in this version, exits 2)
+	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
+	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent -e PYTHONDONTWRITEBYTECODE=1 -e EVAL_LIVE \
+	  $(AGENT_TEST_IMAGE) python -m eval.run --live

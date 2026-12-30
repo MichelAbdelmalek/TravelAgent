@@ -1,4 +1,4 @@
-"""Personalised visa checklist engine (PLAN_AMENDMENT_VISA A3.4). Pure: no network, no LLM, no clock except `today`.
+"""Personalised visa checklist engine (docs/process/PLAN_AMENDMENT_VISA.md A3.4). Pure: no network, no LLM, no clock except `today`.
 
 Inputs are server-side facts that are already in `PlanRequest` / `TripBrief` (no names, no dates of birth, no free
 text), the per-traveller classification (`visa_requirements.classify_party`), the resolved application centre

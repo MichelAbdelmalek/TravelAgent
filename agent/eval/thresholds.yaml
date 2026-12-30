@@ -1,0 +1,9 @@
+# Minimum pooled (confirmed + unconfirmed) score per metric, each a float from 0 to 1.
+# Set on 2026-12-26 to the first real run (all 1.0). Raising a threshold is allowed; lowering one needs a reason in the commit message.
+visa_entry_rule: 1.0
+visa_deadline: 1.0
+visa_documents: 1.0
+labels: 1.0
+provenance: 1.0
+honesty: 1.0
+budget: 1.0

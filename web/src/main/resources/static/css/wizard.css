@@ -1,4 +1,4 @@
-/* U5 wizard: stepper, step cards, traveler/prior-visa rows, review, sticky nav (PLAN_AMENDMENT_UI.md A4.3.4, A4.5 M3).
+/* U5 wizard: stepper, step cards, traveler/prior-visa rows, review, sticky nav (docs/process/PLAN_AMENDMENT_UI.md A4.3.4, A4.5 M3).
    Tokens only, logical properties, 4px grid. Loads after app.css, which owns the shared form, chip and segmented-control styles. */
 
 .ta-narrow { max-width: 52rem; margin-inline: auto; }

@@ -55,7 +55,7 @@ select = ["E", "F", "I", "B", "UP", "S", "TID"]
 ignore = ["S101", "B008", "E501"]  # long prompt strings and URLs; formatter handles code
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-# Telemetry-off policy (PLAN_AMENDMENT_LANGGRAPH A3.4). Only text `draw_mermaid()` is allowed (tests/docs): the
+# Telemetry-off policy (docs/process/PLAN_AMENDMENT_LANGGRAPH.md A3.4). Only text `draw_mermaid()` is allowed (tests/docs): the
 # `draw_mermaid_png` renderer calls a remote service and is also rejected by tests/test_no_telemetry.py.
 "langsmith".msg = "LangSmith tracing is banned; only tests/test_no_telemetry.py may import it."
 "langchain".msg = "Only langgraph and langchain-core are allowed from the LangChain family."

@@ -1,7 +1,7 @@
 # Everything builds and runs inside Docker: no Python is needed on the host.
 # Pin the base image by digest for production builds:
-#   docker buildx imagetools inspect python:3.12.8-slim-bookworm   ->  python:3.12.8-slim-bookworm@sha256:<digest>
-ARG PY_IMAGE=python:3.12.8-slim-bookworm
+#   docker buildx imagetools inspect python:3.12.16-slim-bookworm   ->  python:3.12.16-slim-bookworm@sha256:<digest>
+ARG PY_IMAGE=python:3.12.16-slim-bookworm
 
 FROM ${PY_IMAGE} AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
