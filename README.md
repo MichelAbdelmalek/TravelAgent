@@ -180,6 +180,9 @@ Honest list, as of 2026-12-03 (the data items were refreshed 2026-12-07):
 - **Small local model.** The default CPU model (Qwen3 4B Instruct) limits how rich the AI text can be. A larger model through a host Ollama is possible (`make up-hostllm`).
 - **Prices are estimates.** Fare sources are optional and off by default; without them flight figures are teaser prices or a distance estimate, labelled as such. Cost levels are rough planning figures.
 - **Not yet done:** a mobile-width visual check, a clean dependency audit (see [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md): OSV-Scanner, Trivy, pip-audit and gitleaks ran; OWASP Dependency-Check did not complete without an NVD key and two image scans failed; after the patch upgrades 9 Java advisories remain (4 critical, 2 high, 3 moderate; 8 need the Spring Boot 4 / Spring Framework 7 major, 1 has no fix listed) and 4 orjson advisories have no fixed release), and the Docker end-to-end comparison of the two orchestrators. The LangGraph orchestrator is merged into `main`; `ORCHESTRATOR=classic` is the default (see [docs/ORCHESTRATOR.md](docs/ORCHESTRATOR.md)).
-- **No licence has been chosen yet.** Add one before reusing the code.
 
 How the project was built and reviewed: [docs/process/README.md](docs/process/README.md). Status details by cycle: [docs/STATUS.md](docs/STATUS.md).
+
+## Licence
+
+The code is under the [Apache License 2.0](LICENSE). Models and dependencies keep their own licences: Qwen3 is Apache-2.0, and Llama models (optional) use the Llama Community License, which you accept yourself. See [SECURITY.md](SECURITY.md) for the dependency licence check.
