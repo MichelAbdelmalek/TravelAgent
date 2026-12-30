@@ -45,3 +45,18 @@ These are not tied to a review cycle. The older ones were written before the rev
 | [PLAN_AMENDMENT_RESEARCH](PLAN_AMENDMENT_RESEARCH.md) (A6) | 1.4 | Research instead of "Unknown", honest labels, verified places |
 
 The amendment numbers (A1 to A16) are the ones used inside the files. Where two files carry the same number (A3), the filename is the safe reference.
+
+## Re-recording the eval
+
+`make eval` replays real-model outputs stored in `agent/eval/fixtures/llm/<brief>.json` (the prompt is stored only as a hash). If a prompt or the model changes, replay fails with a mismatch and the recordings must be redone. Recording needs the running stack's Ollama and takes about 7 minutes per brief on the default CPU model:
+
+```bash
+docker run --rm --network travelagent_llm \
+  -v "$PWD":/repo:ro -v "$PWD/agent/eval/fixtures/llm":/repo/agent/eval/fixtures/llm \
+  -w /repo/agent -e EVAL_RECORD=1 travelagent-agent:test \
+  python -m eval.record --briefs b01 b09 b10 b15 b21 b24 \
+  --model qwen3:4b-instruct-2507-q4_K_M --base-url http://ollama:11434/v1
+```
+
+The container sits on the internal model network only, so it has no internet. Places is forced off by the harness. CI never replays recordings (it runs `make eval-ci`).
+

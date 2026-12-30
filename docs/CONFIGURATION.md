@@ -27,3 +27,9 @@ All settings are environment variables (see `.env.example`). Key ones:
 
 **Google Places (New):** enable "Places API (New)" in Google Cloud, create a key, restrict it to that API and your
 server IP, set a daily quota of 30 and a USD 1 budget alert, put the key in `GOOGLE_PLACES_API_KEY` and set `PLACES_ENABLED=true`. The key alone no longer enables Places. Every call is counted in a shared monthly counter (UTC month, file on the `places_usage` volume, default cap 800); if the counter cannot be read, no Google call is made. Google text is never sent to the local LLM. Attribution is shown wherever Places data appears.
+
+## Outbound fetching and links (moved from the README safety section)
+
+- **SSRF guard** on every outbound fetch (`netguard.py`), with an official-domain allowlist for visa pages and polite fetching (robots.txt, pacing, circuit breakers). Bot protection, CAPTCHAs and refusals are never bypassed.
+- **URL provenance:** every link in the output must come from a search result, a fetch or a link builder; unknown URLs are dropped. A link checker marks dead links, and blocked sites are shown as "does not allow automatic checks", never as broken.
+

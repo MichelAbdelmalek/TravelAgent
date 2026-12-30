@@ -137,7 +137,9 @@ class _DropCounter(logging.Handler):
 
 def build_settings() -> Settings:
     """The harness settings: hybrid pipeline, no link checks, Places off (flag false and no key, whatever the env says)."""
-    env = {k: v for k, v in os.environ.items() if k not in {"PLACES_ENABLED", "GOOGLE_PLACES_API_KEY"}}
+    drop = {"PLACES_ENABLED", "GOOGLE_PLACES_API_KEY", "TRAVELPAYOUTS_TOKEN", "DUFFEL_TOKEN"}
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env.update({"FARE_SOURCES_ENABLED": "false", "FLIGHT_HUBS_ENABLED": "false", "DUFFEL_LINKS_ENABLED": "false"})  # shell flags must not reach the eval
     with patch.dict(os.environ, env, clear=True):
         s = Settings(  # type: ignore[call-arg]  # the places_* fields are filled from the environment (and overridden below)
             agent_hmac_secret=SecretStr(_SECRET),

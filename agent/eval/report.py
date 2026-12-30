@@ -65,17 +65,17 @@ def render_markdown(scores: dict[str, Any], meta: dict[str, Any]) -> str:
         "",
         "## How to read this",
         "",
-        "This run is offline and deterministic: it uses saved web pages and no network, so the same code gives the same numbers. "
+        "This run is offline and deterministic: it makes no network calls (search returns nothing, every page fetch answers 404, and visa, entry, place and dining research is stubbed to return nothing), so the same code gives the same numbers. The visa scores therefore test the curated data and the rules, not live search or page reading. "
         "Denominators are small, so every score is shown as a fraction on purpose; read 3/3 as three checks, not as a large sample. "
-        'AI text and latency come from recorded real-model outputs and read "not recorded" '
-        "until those outputs are recorded; latency is never measured by this offline run. "
+        'AI text and latency come from real-model outputs recorded once and replayed here; they read "not recorded" '
+        "for briefs without a recording, and latency is only summed from the recording, never measured by this offline run. "
         "Diet briefs are not scored on diet behaviour. Nothing here calls Google Places or live sites. "
         "Only entry rule, source labels and provenance are checked against human-confirmed data. Apply-by date, documents, honesty "
         "and budget are n/a in the confirmed table because those expectations rest on agent-curated rows, so they appear only in the unconfirmed table. "
         "A score is the share of our own written expectations that the app met. It is not an accuracy rate for real visa advice, "
         "and the expectations and the app share an author. "
         "Unconfirmed means the expected answer is a draft that a person has not confirmed; treat those rows as regression checks, not correctness. "
-        "Provenance counts every link in the plans (thousands) and mostly reflects the link check working, so read it separately from the other rows.",
+        "Provenance counts every link in the plans (thousands) and mostly reflects the provenance filter (a link the agent did not see is dropped before the plan is built), so read it separately from the other rows. The recordings are replayed by `make eval` only, not by CI, so a prompt change fails `make eval` loudly but leaves CI green, and the AI-text rows then go stale until someone re-records.",
         "",
     ]
     return "\n".join(lines)

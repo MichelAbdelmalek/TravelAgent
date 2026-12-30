@@ -75,7 +75,7 @@ test-java: ## java tests (in a Maven container; repo mounted so ../contracts is 
 lint: ## ruff + mypy (in a container)
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent
 	docker run --rm --network none -v "$(REPO)":/repo:ro -w /repo/agent $(AGENT_TEST_IMAGE) \
-	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app"
+	  sh -c "ruff check --no-cache . && mypy --cache-dir=/tmp/mypy app eval"
 
 audit-py: ## pip-audit of the hash-locked agent requirements only (in a container)
 	docker build --target test -t $(AGENT_TEST_IMAGE) ./agent

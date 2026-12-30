@@ -200,7 +200,7 @@ Per-package detail (generated; "same-major" = fixed within the current major lin
 
 | Package | From | To | Type |
 |---|---|---|---|
-| spring-boot parent (and managed spring-boot*, actuator) | 3.5.6 | 3.5.15 | patch |
+| spring-boot parent (and managed spring-boot*, actuator) | 3.5.6 | 3.5.16 (applied; the scan suggested 3.5.15) | patch |
 | spring-framework (beans/core/expression/web/webmvc) | 6.2.11 | 6.2.19 | patch (managed by Boot) |
 | spring-security (core, web) | 6.5.5 | 6.5.11 | patch (managed by Boot) |
 | tomcat-embed-core | 10.1.46 | 10.1.62 | patch (managed by Boot) |
@@ -295,7 +295,7 @@ Notes: `python:3.12.8-slim-bookworm` is old (Debian 12.9), 9 CRITICAL / 150 HIGH
 
 ## 4. Pinning check
 
-Pinned well: Python direct deps in `agent/pyproject.toml` are all `==`; `agent/requirements.txt` is hash-locked (`pip install --require-hashes --no-deps`); pip-audit and dev tools are `==`; Maven parent 3.5.6 and every property version in `web/pom.xml` are exact; `dependency-check-maven` 10.0.4 and `maven-enforcer` 3.5.0 are exact; images use exact tags (`python:3.12.8-slim-bookworm`, `maven:3.9.11-eclipse-temurin-21`, `eclipse-temurin:21.0.8_9-jre`, `ollama/ollama:0.9.6`, `searxng/searxng:2026.11.30-ac80ddb03`); no `:latest` anywhere in compose, Dockerfiles, Makefile or CI.
+Pinned well (state at audit time, before the upgrades in section 7: Boot parent and image tags below are the old ones): Python direct deps in `agent/pyproject.toml` are all `==`; `agent/requirements.txt` is hash-locked (`pip install --require-hashes --no-deps`); pip-audit and dev tools are `==`; Maven parent 3.5.6 and every property version in `web/pom.xml` are exact; `dependency-check-maven` 10.0.4 and `maven-enforcer` 3.5.0 are exact; images use exact tags (`python:3.12.8-slim-bookworm`, `maven:3.9.11-eclipse-temurin-21`, `eclipse-temurin:21.0.8_9-jre`, `ollama/ollama:0.9.6`, `searxng/searxng:2026.11.30-ac80ddb03`); no `:latest` anywhere in compose, Dockerfiles, Makefile or CI.
 
 Unpinned or weakly pinned:
 
