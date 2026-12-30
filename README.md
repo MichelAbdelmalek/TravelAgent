@@ -75,6 +75,10 @@ How to read this:
 
 ## Screenshots
 
+Demo (a real run on the local model with made-up data: form, progress, then each result tab):
+
+![TravelAgent demo](docs/images/travelagent-demo.gif)
+
 Trip form (traveller names stay on the server and are never sent to the AI):
 
 ![Trip form](docs/images/01-trip-form.jpg)
