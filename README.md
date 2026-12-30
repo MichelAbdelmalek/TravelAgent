@@ -41,7 +41,7 @@ Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instru
 | Visa: apply-by date | 8/8 (100.0%) |
 | Visa: required documents | 4/4 (100.0%) |
 | Source labels | 5/5 (100.0%) |
-| Provenance: links the agent actually saw | 3/3
+| Provenance: links the agent actually saw | 1202/1202 (100.0%) |
 / (100.0%) |
 | Honesty: required warnings present | 7/7 (100.0%) |
 | Budget: cost tier and lean plan | 9/9 (100.0%) |
