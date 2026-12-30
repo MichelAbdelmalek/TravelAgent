@@ -19,7 +19,7 @@ data, uses a small local model only for short text on top, and says plainly when
 
 ## Results
 
-Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instruct-2507-q4_K_M`, commit 410685d). Full file with the caveats: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md). CI runs this check and fails on a regression.
+Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instruct-2507-q4_K_M`, commit 983d8ef). Full file with the caveats: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md). CI runs this check and fails on a regression.
 
 **Confirmed data** (checked against human-confirmed rows)
 
@@ -29,7 +29,7 @@ Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instru
 | Visa: apply-by date | 0/0 (n/a) |
 | Visa: required documents | 0/0 (n/a) |
 | Source labels | 13/13 (100.0%) |
-| Provenance: links the agent actually saw | 629/629 (100.0%) |
+| Provenance: links the agent actually saw | 663/663 (100.0%) |
 | Honesty: required warnings present | 0/0 (n/a) |
 | Budget: cost tier and lean plan | 0/0 (n/a) |
 
@@ -41,7 +41,8 @@ Offline, deterministic run of 25 test briefs (2026-12-30, model `qwen3:4b-instru
 | Visa: apply-by date | 8/8 (100.0%) |
 | Visa: required documents | 4/4 (100.0%) |
 | Source labels | 5/5 (100.0%) |
-| Provenance: links the agent actually saw | 1126/1126 (100.0%) |
+| Provenance: links the agent actually saw | 3/3
+/ (100.0%) |
 | Honesty: required warnings present | 7/7 (100.0%) |
 | Budget: cost tier and lean plan | 9/9 (100.0%) |
 
@@ -57,8 +58,8 @@ How to read this:
 
 - A score is the share of our own written expectations that the app met. It is not an accuracy rate for real visa advice, and the expectations and the app share an author.
 - Denominators are small, so scores are shown as fractions; read 3/3 as three checks, not a large sample. n/a means no expectation of that kind rests on confirmed data.
-- The run uses saved web pages and no network. It does not call Google Places or live sites.
-- AI-text and latency metrics are not in CI. They depend on a model, so CI only runs the deterministic checks above. The AI rows come from one recording of 6 briefs (small sample, one model, one CPU machine); re-record with `EVAL_RECORD=1 python -m eval.record` (see `docs/process/README.md`).
+- The run uses no network: search returns nothing, page fetches answer 404 and research steps are stubbed, so the visa scores test the curated data and rules, not live search. It does not call Google Places or live sites.
+- AI-text and latency metrics are not in CI. They depend on a model, so CI only runs the deterministic checks above. The AI rows come from one recording of 6 briefs (small sample, one model, one CPU machine); recordings are replayed by `make eval` only (not CI), so they go stale if a prompt changes; to re-record, see [How to re-record](docs/process/README.md#re-recording-the-eval).
 
 ## What it produces
 
@@ -172,7 +173,7 @@ Troubleshooting:
 
 ## Limitations and next steps
 
-Honest list, as of 2026-12-03 (the data items were refreshed 2026-12-07):
+Honest list, last refreshed 2026-12-30 (the data items were refreshed 2026-12-07):
 
 - **Some data is drafted and not human-confirmed.** Since 2026-12-07 a person has confirmed the Lebanon, Egypt and US Schengen rows (original 2018 text of Regulation (EU) 2018/1806, later amendments not checked) and four application centres (EG to NL, LB to NL, LB to DE, LB to FR); the UK and Canada rows were AI-checked only. Pending: Egypt to Greece (H10), the residence-permit rule (H15), ETIAS, and the flight data checks. The plan pages label these as drafts.
 - **Human data tasks (H0 to H8):** confirm those entry rows, add plug types, emergency numbers and the EES border note, add a German rail rate, review the German diet phrases and country-facts aliases, re-read the seasonal events file each cycle, and review the Dutch cost levels. See `docs/process/PLAN_AMENDMENT_CYCLE5.md`.
